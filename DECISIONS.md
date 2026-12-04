@@ -199,3 +199,39 @@ written. Newest at the bottom. Each entry says what was decided and why.
   limits every parser checks before decoding (config 1 MiB, JWS 128 KiB, JWK
   set 1 MiB, wrapped value about 214 KiB); seed corpora live in each
   package's `testdata/fuzz`.
+
+## Phase 3
+
+- **Extra reason `idp_forbidden`.** The plan asks for a 403 "when policy
+  forbids the IdP" but lists no reason for it. Added `idp_forbidden` so the
+  status, the log line and the metric all say the same thing.
+- **Requests that carry nothing to check.** A guard request with no bearer
+  token, no protected form field and no countersignature (a static file, a
+  page behind the app's own session cookie) is not a login. It is forwarded
+  without a decision or a log line, as in 0.2; the app applies its own
+  rules. Every request that does carry a token or assertion goes through
+  the policy engine, so "no signature is never allowed" holds for logins.
+- **Route `mode: off` is a real mode.** 0.2 treated `off` as monitor. The
+  engine now passes such requests unchanged with outcome `off`
+  (`policy_off`), still unwrapping valid countersignatures; `RouteMode`
+  and `pqproxy check` report it as off.
+- **A key only speaks for its own IdP.** A guard trusts each key folder for
+  one IdP. A countersignature whose `idp` names a different IdP than the
+  one whose folder holds the key fails as `unknown_kid`, so one edge's key
+  cannot vouch for another IdP's logins.
+- **No matching rule means enforce.** The default rule always matches, but
+  an engine built without one enforces rather than passing requests.
+- **Decision log queue.** When the 10,000-line queue is full: an incoming
+  allow is dropped; any other line evicts the oldest queued allow; with no
+  allow left, a `monitor_pass` or `off` line is dropped; denies and policy
+  changes are always queued, even past the limit. Lines queued after
+  shutdown starts are dropped.
+- **Decision log timestamps** have millisecond precision in UTC, as in the
+  plan's example line; policy_change lines use the same format.
+- **Subject HMAC key** must be at least 32 bytes (a trailing newline is
+  ignored); a shorter key stops startup with the command to make one.
+- **Changing `decision_log` needs a restart,** like moving a listener: the
+  log stays open for the life of the process.
+- **Old expvar guard counters removed.** `pq_tokens_verified`,
+  `pq_assertions_verified`, `pq_rejected_by_reason` and
+  `pq_passed_in_monitor_mode` are replaced by `pqproxy_decisions_total`.

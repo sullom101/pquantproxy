@@ -18,3 +18,8 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-04 | 2.5 Countersignature v2 | `go test ./internal/countersign ./pkg/verify ./internal/proxy` (each reason, header sizes 4,767 / 6,525 bytes, wire-format vectors in both packages); `./scripts/demo.sh` |
 | 2026-12-04 | 2.6 Known-answer vectors | `./scripts/fetch-vectors.sh` (reproducible, 4.9 MB); `make vectors` (26 ACVP groups / 120 tests, 87 Wycheproof tests; 57 groups skipped with listed reasons, see DECISIONS) |
 | 2026-12-04 | 2.7 Fuzz targets (initial) | `make fuzz-smoke` (5 targets × 20s, no failures; later targets arrive in Phases 4 and 5) |
+| 2026-12-04 | 3.1 Decision type and reasons | `go test ./internal/decision -run 'Status|WriteDeny|Reason|Passes'` (status per reason, exact deny body and WWW-Authenticate, countersign reasons map 1:1) |
+| 2026-12-04 | 3.2 IdP resolution | `go test ./internal/policy -run 'Resolve'` (countersig → native → unverified iss/SAML Issuer → unknown; SCIM by path or use; SAML 2.0 and WS-Fed SAML 1.1); `go test ./cmd/pqproxy -run InitThenCheck` (overlap warning) |
+| 2026-12-04 | 3.3 Rule evaluation | `go test ./internal/policy -run 'Decide|Evaluate|Overlap|Property'` (every table row, ordering, route shorthand first, 20,000-case property: no signature is never allow); `go test ./internal/proxy -run Guard` (engine wired into the inline guard) |
+| 2026-12-04 | 3.4 Decision log | `go test -race ./internal/decision -run 'Rotation|Sampling|DropOrder|Redaction|DecisionLine'`; `go test ./internal/proxy -run GuardLogRedaction`; `go test ./internal/runtime -run Decisions`; `./scripts/demo.sh` |
+| 2026-12-04 | Phase 3 check | `make check` (lint 0 issues, no reachable vulnerabilities, 6 fuzz targets, coverage 83.5%) |

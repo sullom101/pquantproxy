@@ -340,3 +340,63 @@ func TestSameListeners(t *testing.T) {
 		t.Error("isLoopback")
 	}
 }
+
+// A guard decision is counted and written to the decision log.
+func TestDecisionsCountedAndLogged(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "enforce")
+	f.start(t)
+	cl := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}}} //nolint:gosec // test against a self-signed certificate
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "https://"+f.srv.Load().Addrs()["inline"]+"/x", nil)
+	req.Header.Set("Authorization", "Bearer not-countersigned")
+	req.Header.Set("X-Request-Id", "rt-1")
+	resp, err := cl.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("got %d, want 401", resp.StatusCode)
+	}
+	if v := f.m.Decisions.Value("app", "unknown", "oidc", "deny", "missing", "none"); v != 1 {
+		t.Fatalf("pqproxy_decisions_total = %v", v)
+	}
+	f.cancel()
+	waitFor(t, "decision line", func() bool {
+		b, _ := os.ReadFile(f.log)
+		return strings.Contains(string(b), `"type":"decision","request_id":"rt-1","route":"app","idp":"unknown","protocol":"oidc","outcome":"deny","reason":"missing","verified_by":"none","rule":"route:app","mode":"enforce","front":"inline","tls_group":"X25519MLKEM768"`)
+	})
+}
+
+func TestDecisionLogChangeNeedsRestart(t *testing.T) {
+	half := 0.5
+	a := &config.Config{DecisionLog: config.DecisionLog{Path: "a"}}
+	b := &config.Config{DecisionLog: config.DecisionLog{Path: "a", SampleAllowed: config.Float(1)}}
+	if err := sameListeners(a, b); err != nil {
+		t.Fatalf("same settings refused: %v", err)
+	}
+	b.DecisionLog.SampleAllowed = &half
+	if err := sameListeners(a, b); err == nil || !strings.Contains(err.Error(), "decision_log") {
+		t.Fatal(err)
+	}
+}
+
+func TestSubjectKeyFile(t *testing.T) {
+	m := metrics.NewSet(metrics.NewRegistry())
+	dir := t.TempDir()
+	short := filepath.Join(dir, "k")
+	_ = os.WriteFile(short, []byte("short"), 0o600)
+	if _, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: short}, m); err == nil || !strings.Contains(err.Error(), "subject_hmac_key_file") {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "g")
+	_ = os.WriteFile(good, []byte(strings.Repeat("k", 40)), 0o600)
+	l, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: good}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(l.Subject("alice"), "hmac-sha256:") {
+		t.Fatal(l.Subject("alice"))
+	}
+	_ = l.Close()
+}

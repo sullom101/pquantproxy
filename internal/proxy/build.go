@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/decision"
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/upstream"
 )
@@ -37,9 +39,10 @@ type route struct {
 
 // Build validates everything a config points at (certificates, keys,
 // upstream URLs) and returns a Runtime, or an error that names the problem.
+// onDecision (may be nil) receives every guard decision.
 // Only inline routes get a handler here; authz routes are served by the
 // gateway front doors.
-func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
+func Build(c *config.Config, log *slog.Logger, onDecision func(decision.Decision)) (*Runtime, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := &Runtime{certs: map[string]*tls.Certificate{}, pools: map[string]*upstream.Pool{}, cancel: cancel}
 	ok := false
@@ -70,9 +73,13 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 			return nil, err
 		}
 	}
-	verifier, algs, err := loadVerifier(c, log)
+	verifier, owners, algs, err := loadVerifier(c, log)
 	if err != nil {
 		return nil, err
+	}
+	engine, registry := policy.New(c), policy.NewRegistry(c.IDPs)
+	if onDecision == nil {
+		onDecision = func(decision.Decision) {}
 	}
 	skew := c.ClockSkew.D()
 
@@ -113,13 +120,10 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
 			})
 		case config.RoleGuard:
-			mode := GuardMode(RouteMode(c, r))
-			if mode == Monitor {
-				rlog.Warn("guard is in monitor mode: it logs but does not block. Switch to enforce once pqproxy_decisions_total{decision=\"monitor_pass\"} stays at zero")
-			}
 			h = NewGuard(GuardConfig{
 				Backend: pool, PreserveHost: *r.PreserveHost, Verifier: verifier,
-				Mode: mode, FormFields: r.FormFields, Log: rlog,
+				Route: r.Name, Policy: engine, Registry: registry, KeyOwners: owners, OnDecision: onDecision,
+				FormFields: r.FormFields, Log: rlog,
 				Algs: algs, Skew: skew, MaxLifetime: MaxCountersigLifetime,
 			})
 		case config.RoleEgress:
@@ -162,10 +166,9 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 	return rt, nil
 }
 
-// RouteMode is the guard mode for a route until the policy engine decides
-// per request: the route's own mode, else the first rule that names only
-// this route, else the policy default. Off is treated as monitor for now
-// (log, never block).
+// RouteMode is the mode most requests on a route get, for summaries: the
+// route's own mode, else the first rule that names only this route, else
+// the policy default. Requests are decided one by one by the policy engine.
 func RouteMode(c *config.Config, r *config.Route) string {
 	m := r.Mode
 	if m == "" {
@@ -176,9 +179,6 @@ func RouteMode(c *config.Config, r *config.Route) string {
 				break
 			}
 		}
-	}
-	if m == config.ModeOff {
-		m = config.ModeMonitor
 	}
 	return m
 }
@@ -211,11 +211,12 @@ func loadSigner(s *config.Signer) (keys.Signer, keys.Verifier, error) {
 }
 
 // loadVerifier merges the trusted keys of every IdP. Each IDP contributes
-// only keys of the algorithms it accepts. It also returns every accepted
-// algorithm.
-func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, []keys.Algorithm, error) {
+// only keys of the algorithms it accepts. It also returns, for every key,
+// the IdPs that trust it, and every accepted algorithm.
+func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, map[string][]string, []keys.Algorithm, error) {
 	var vs []keys.Verifier
 	var algs []keys.Algorithm
+	owners := map[string][]string{}
 	for _, d := range c.IDPs {
 		cb := d.CountersignedBy
 		if cb == nil || cb.KeysDir == "" {
@@ -223,7 +224,7 @@ func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, []keys.Alg
 		}
 		st, err := local.Load(cb.KeysDir)
 		if err != nil {
-			return nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
+			return nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
 		}
 		if st.HasPrivate() {
 			log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
@@ -244,15 +245,16 @@ func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, []keys.Alg
 		for _, pk := range st.Keys() {
 			if slices.Contains(allowed, pk.Alg) {
 				pks = append(pks, pk)
+				owners[pk.KID] = append(owners[pk.KID], d.Name)
 			}
 		}
 		set, err := keys.NewSet(pks...)
 		if err != nil {
-			return nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
+			return nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
 		}
 		vs = append(vs, set)
 	}
-	return keys.Merge(vs...), algs, nil
+	return keys.Merge(vs...), owners, algs, nil
 }
 
 // GetCertificate picks a tenant certificate by TLS server name.

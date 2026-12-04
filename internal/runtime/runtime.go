@@ -95,19 +95,19 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	rt, err := proxy.Build(cfg, opts.Log)
-	if err != nil {
-		return err
-	}
 	s := &Server{opts: opts, log: opts.Log, m: opts.Metrics}
 	empty := ""
 	s.lastErr.Store(&empty)
-	dlog, err := decision.Open(cfg.DecisionLog.Path)
+	dlog, err := openDecisionLog(cfg.DecisionLog, s.m)
 	if err != nil {
-		rt.Close()
-		return fmt.Errorf("decision_log.path: cannot open %s: %w", cfg.DecisionLog.Path, err)
+		return err
 	}
 	s.dlog = dlog
+	rt, err := proxy.Build(cfg, opts.Log, s.record)
+	if err != nil {
+		_ = dlog.Close()
+		return err
+	}
 	st := &state{cfg: cfg, rt: rt, fp: config.Fingerprint(cfg), modes: policyModes(cfg), at: time.Now()}
 	s.cur.Store(st)
 	s.recordPolicy(nil, st.modes)
@@ -324,7 +324,7 @@ func (s *Server) Reload(why string, force bool) {
 		err = sameListeners(old.cfg, cfg)
 	}
 	if err == nil {
-		rt, err = proxy.Build(cfg, s.log)
+		rt, err = proxy.Build(cfg, s.log, s.record)
 	}
 	if err != nil {
 		msg := err.Error()
@@ -347,8 +347,57 @@ func (s *Server) Reload(why string, force bool) {
 	time.AfterFunc(time.Minute, old.rt.Close)
 }
 
-// sameListeners refuses reloads that move a listener: those need a restart.
+// openDecisionLog opens the decision log described by the config.
+func openDecisionLog(c config.DecisionLog, m *metrics.Set) (*decision.Log, error) {
+	o := decision.Options{
+		Path: c.Path, MaxSize: int64(c.MaxSize), MaxFiles: c.MaxFiles, SampleAllowed: 1,
+		OnDrop: func(outcome string) { m.DecisionLogDropped.Inc(outcome) },
+	}
+	if c.SampleAllowed != nil {
+		o.SampleAllowed = *c.SampleAllowed
+	}
+	if c.SubjectHMACKeyFile != "" {
+		k, err := decision.ReadSubjectKey(c.SubjectHMACKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("decision_log.subject_hmac_key_file: %w", err)
+		}
+		o.SubjectKey = k
+	}
+	l, err := decision.Open(o)
+	if err != nil {
+		return nil, fmt.Errorf("decision_log.path: cannot open %s: %w", c.Path, err)
+	}
+	return l, nil
+}
+
+// record counts and logs one guard decision.
+func (s *Server) record(d decision.Decision) {
+	s.m.Decisions.Inc(d.Route, d.IDP, d.Protocol, string(d.Outcome), string(d.Reason), d.VerifiedBy)
+	s.m.ClientDecisions.Inc(d.IDP, d.ClientID, string(d.Outcome))
+	if !d.Time.IsZero() {
+		s.m.DecisionSeconds.Observe(time.Since(d.Time).Seconds(), d.Front)
+	}
+	s.dlog.Decision(d)
+}
+
+func sameDecisionLog(a, b config.DecisionLog) bool {
+	sa, sb := 1.0, 1.0
+	if a.SampleAllowed != nil {
+		sa = *a.SampleAllowed
+	}
+	if b.SampleAllowed != nil {
+		sb = *b.SampleAllowed
+	}
+	return a.Path == b.Path && a.MaxSize == b.MaxSize && a.MaxFiles == b.MaxFiles && sa == sb &&
+		a.SubjectHMACKeyFile == b.SubjectHMACKeyFile
+}
+
+// sameListeners refuses reloads that move a listener or change the
+// decision log: those need a restart.
 func sameListeners(a, b *config.Config) error {
+	if !sameDecisionLog(a.DecisionLog, b.DecisionLog) {
+		return errors.New("decision_log changed; restart pqproxy to apply that change")
+	}
 	if a.Listen != b.Listen || a.Admin != b.Admin || (a.TLS == nil) != (b.TLS == nil) || a.HasInline() != b.HasInline() {
 		return errors.New("listen, admin or tls was added, removed or moved; restart pqproxy to apply that change")
 	}

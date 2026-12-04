@@ -60,7 +60,7 @@ pqproxy check -config ./pq-app/pqproxy.json
 pqproxy -config ./pq-app/pqproxy.json
 ```
 
-The app proxy starts in **monitor** mode: it logs logins that lack the new signature but lets them through, so nothing breaks on day one. When the counter `pq_passed_in_monitor_mode` stays at zero, change `"mode": "monitor"` to `"mode": "enforce"` in the config. The proxy notices the change by itself; no restart.
+The app proxy starts in **monitor** mode: it logs logins that lack the new signature but lets them through, so nothing breaks on day one. When the counter `pqproxy_decisions_total{decision="monitor_pass"}` stays at zero, change `"mode": "monitor"` to `"mode": "enforce"` in the config. The proxy notices the change by itself; no restart.
 
 **3. Beside a program that calls another service** (SCIM provisioning, backend jobs):
 

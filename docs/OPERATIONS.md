@@ -40,15 +40,15 @@ Shutdown sequence on SIGTERM: fail `/readyz`, wait `drain_delay` (default 5s) fo
 | `pq_config_reload_errors` | increases | Someone pushed a config or key that doesn't load. The old one is still running. |
 | `pq_upstreams` | any route with `up` = 0 | The service behind a route is unreachable. |
 | `pq_upstream_errors` | rate rises | Requests are failing at the service. |
-| `pq_rejected_by_reason` | `unknown_kid` or `expired` rises | Key distribution or clock problem. `missing` and `bad_signature` are what the proxy is for; investigate spikes. |
-| `pq_passed_in_monitor_mode` | not zero before you enforce | Some callers still send unsigned logins. Find them before switching to enforce. |
+| `pqproxy_decisions_total{decision="deny"}` | `reason="unknown_kid"` or `"expired"` rises | Key distribution or clock problem. `missing` and `bad_signature` are what the proxy is for; investigate spikes. The decision log has one line per request with the rule and IdP. |
+| `pqproxy_decisions_total{decision="monitor_pass"}` | not zero before you enforce | Some callers still send unsigned logins. Find them (by `idp` and `client_id` in the decision log) before switching to enforce. |
 | `pq_tls_handshakes_by_group` | a non-MLKEM group appears | Classical connections are being accepted (`pq-preferred`). |
 
 ## Rolling out
 
 1. Deploy guards in `monitor` mode, optionally with `"tls_policy": "pq-preferred"` if some clients can't do ML-KEM yet.
 2. Deploy the edge. Logins now carry signatures.
-3. Watch `pq_passed_in_monitor_mode` and `pq_tls_handshakes_by_group`. Fix the callers they reveal.
+3. Watch `pqproxy_decisions_total{decision="monitor_pass"}` and `pq_tls_handshakes_by_group`. Fix the callers they reveal.
 4. Set `"mode": "enforce"` and `"tls_policy": "pq-only"`, one route at a time.
 
 Rolling back is the same edit in reverse and takes effect within `reload_interval` (default 30s), or at once with `kill -HUP`.
@@ -73,7 +73,7 @@ Measured on a 2.1 GHz Xeon core (`go test ./internal/countersign -bench .`): sig
 | Symptom | Likely cause |
 | --- | --- |
 | `curl` can't connect: handshake failure | Your curl/OpenSSL has no ML-KEM (OpenSSL older than 3.5). That is the `pq-only` policy working. Use a newer client, or `pq-preferred` during rollout. |
-| 401 `post-quantum countersignature missing or invalid` | The request did not come through the edge or egress, or the guard lacks the signer's public key. Check `pq_rejected_by_reason`. |
+| 401 with `"error":"pq_signature_required"` | The request did not come through the edge or egress, or the guard lacks the signer's public key. The `reason` field in the body says which check failed; the decision log line with the same `request_id` says which rule decided. |
 | 421 `TLS server name and Host header do not match` | A client connected using one host name and asked for another. |
 | 502 | The service behind the proxy is down; see `/status`. |
 | Tokens rejected by a load balancer in front | Header size limit. Wrapped tokens are about 5 KB; raise the limit or use `"wrap": false`. |

@@ -20,6 +20,7 @@ import (
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/proxy"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
@@ -97,7 +98,7 @@ func check(path string, offline bool) *checkResult {
 		return res
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	rt, err := proxy.Build(cfg, quiet)
+	rt, err := proxy.Build(cfg, quiet, nil)
 	if err != nil {
 		res.Problems = []config.Problem{{Problem: err.Error(), Fix: "see the message for what to change"}}
 		return res
@@ -154,6 +155,9 @@ func check(path string, offline bool) *checkResult {
 		case config.RoleGuard:
 			mode := proxy.RouteMode(cfg, r)
 			what := "Blocks logins and API calls without a valid post-quantum signature."
+			if mode == config.ModeOff {
+				what = "Not checked (mode off): requests pass unchanged."
+			}
 			if mode == config.ModeMonitor {
 				what = "Only logs logins and API calls without a post-quantum signature (monitor mode). Nothing is blocked yet."
 				add(`Route %s is in monitor mode, so it does not protect yet. When pqproxy_decisions_total{route="%s",decision="monitor_pass"} stays at 0, switch it on with: pqproxy enforce -config %s -route %s`, r.Name, r.Name, path, r.Name)
@@ -184,6 +188,9 @@ func check(path string, offline bool) *checkResult {
 				}
 			}
 		}
+	}
+	for _, w := range policy.OverlapWarnings(cfg) {
+		add("%s", w)
 	}
 	for _, t := range cfg.Tunnels {
 		if t.Mode == "in" {

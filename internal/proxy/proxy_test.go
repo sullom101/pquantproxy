@@ -134,8 +134,8 @@ func (s *stack) call(t *testing.T, bearer string, extra map[string]string) (int,
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var m map[string]any
-	// The demo API answers JSON; the guard's rejections are plain text, so
-	// only successful answers are decoded (as before).
+	// Only successful answers (from the demo API) are decoded; the
+	// guard's JSON deny bodies are checked by the guard policy tests.
 	if resp.StatusCode < 300 {
 		if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
 			t.Fatal(err)

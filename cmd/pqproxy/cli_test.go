@@ -233,6 +233,22 @@ func TestInitThenCheck(t *testing.T) {
 	if code != cli.OK || !strings.Contains(out, `"will_start": true`) || !strings.Contains(out, "CNSA 2.0") {
 		t.Fatalf("check -json exit %d:\n%s", code, out)
 	}
+	// Two IdPs that share an issuer, one monitored and one enforced.
+	appCfg := filepath.Join(app, "pqproxy.yaml")
+	b, err := os.ReadFile(filepath.Clean(appCfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlap := strings.Replace(string(b), "idps:\n  - name: idp\n", "idps:\n  - name: partner\n    issuers: [https://login.example]\n    countersigned_by: {keys_dir: trust}\n  - name: idp\n    issuers: [https://login.example]\n", 1) +
+		"policy:\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: idp}, mode: enforce}\n"
+	overlapCfg := filepath.Clean(filepath.Join(app, "overlap.yaml"))
+	if err := os.WriteFile(overlapCfg, []byte(overlap), 0o600); err != nil { //nolint:gosec // test writes inside t.TempDir()
+		t.Fatal(err)
+	}
+	code, out, _ = runCLI(t, nil, "check", "-offline", "-config", overlapCfg)
+	if code != cli.OK || !strings.Contains(out, "both IdPs use the issuer https://login.example") {
+		t.Fatalf("check should warn about overlapping issuers: exit %d\n%s", code, out)
+	}
 	// Online check reports an upstream that is not running.
 	_, out, _ = runCLI(t, nil, "check", "-config", filepath.Join(idp, "pqproxy.yaml"))
 	if !strings.Contains(out, "Could not connect to http://127.0.0.1:9000") {
