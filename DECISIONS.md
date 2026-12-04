@@ -117,3 +117,85 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Metric overflow.** When a metric reaches its series cap, the whole new
   label set is folded into one series whose labels are all `other`, so the
   output keeps a fixed label set.
+
+## Phase 2
+
+- **SLH-DSA library.** Go 1.27's standard library has no SLH-DSA, so
+  `internal/slhdsa` wraps `github.com/cloudflare/circl/sign/slhdsa` at
+  v1.6.5 (the newest release). The package exists at that version and passes
+  the ACVP keyGen, sigGen and sigVer vectors for SHAKE-128s and SHAKE-256s.
+  circl brings `golang.org/x/crypto` v0.54.0 and `golang.org/x/sys` v0.47.0
+  as indirect dependencies; nothing in pqproxy imports them directly.
+- **ML-DSA private keys** are stored as the 32-byte FIPS 204 seed; SLH-DSA
+  private keys as the FIPS 205 private key encoding (64 or 128 bytes),
+  because FIPS 205 has no shorter seed form that circl accepts.
+- **Hedged signing.** ML-DSA signs through `crypto/mldsa` `Sign`, which is
+  hedged; SLH-DSA through circl `SignRandomized` with `crypto/rand`.
+- **Key folder.** The `next` file holds the staged KID on its first line and
+  `staged=<RFC 3339 time>` on the second, so `rotate --promote` can tell when
+  `max_ttl` has passed without trusting file times. `--promote` takes
+  `-max-ttl` (default 1h, the edge default) because the key folder does not
+  know which config uses it. The first key generated in a folder becomes
+  active; later `keys generate` calls add keys without switching (switching
+  is what `rotate` is for). Seed files with any group or other permission
+  bit are refused (`0400` and `0600` load). Key folders from pqproxy 0.2 (an
+  `alg` file and date-based key names) are refused with a message to create
+  new keys: 0.2 countersignatures stop working anyway (see migration), so
+  guards must receive new public keys in either case. Publishing staged keys
+  to guards through key sets comes with Phase 5; until then `--stage` tells
+  the operator to run `keys export-public`.
+- **Removed `internal/keyring` and the v1 countersignature code.** Replaced
+  by `internal/keys`, `internal/keys/local` and countersignature v2; their
+  tests were replaced by tests of the new packages, not dropped.
+- **Field names.** PLAN writes `IdP` in Go APIs; the code uses `IDP` (Go
+  initialism style, which the linter enforces). The JSON name stays `idp`.
+- **Countersignature checks, order.** Parse and allowlist (`malformed`,
+  `alg_not_allowed`), payload shape (`malformed`), KID lookup
+  (`unknown_kid`), header alg must equal the trusted key's alg
+  (`alg_not_allowed`; the key decides how to verify, never the header),
+  signature (`bad_signature`), then token hash, use and times. Nothing about
+  the token or times is reported before the signature verifies. `exp` is
+  compared with skew on both sides; `exp <= iat` is `malformed`.
+- **Edge `iss` and guard lifetime.** The edge writes `iss` as
+  `https://<route match.host>` (empty when the route has no host) and `idp`
+  as the route's `idp`. Guards reject countersignatures that live longer
+  than 24h, the largest `max_ttl` an edge accepts. Per-IdP algorithm lists
+  filter which trusted keys each IdP contributes; the guard accepts the
+  union of all IdPs' algorithms until per-IdP resolution in Phase 3.
+- **Forms.** The edge marks a countersignature on a `wresult` field as
+  `use: wsfed` and any other form field as `use: saml`.
+- **JOSE.** Size limits: 128 KiB compact JWS (largest SLH-DSA signature is
+  about 40 KB encoded), 4 KiB header, 1 MiB JWK set, JSON depth 16. Unknown
+  header members are ignored except `crit` and `b64`, which are refused. A
+  JWK with any private member (`priv`, `d`, ...) fails the whole set. AKP
+  JWKs may carry the IdP's own `kid`; only keys from pqproxy key sets must
+  carry the derived KID.
+- **`pkg/verify` API.** Own exported types (no internal types leak):
+  `NewKeySet`, `LoadDir`, `Verify`, `Unwrap`, `Reason`, `IsWrapped`. Zero
+  `Options` mean: any use, now, 60s skew, no lifetime limit, all algorithms.
+- **Known-answer vectors, sources.** ACVP-Server commit `c719d09b…`
+  (`ML-DSA-keyGen-FIPS204`, `ML-DSA-sigGen-FIPS204-tr1` because only that
+  revision gives seed-format keys, `ML-DSA-sigVer-FIPS204`, and the three
+  `SLH-DSA-*-FIPS205` sets) and Wycheproof commit `c0cfeee0…` (the three
+  `mldsa_*_verify_test.json`). Trimming keeps one positive test per runnable
+  group (shortest first), every negative sigVer test of runnable groups, and
+  for Wycheproof every group and every flag at least once: 4.9 MB in all.
+  The trimmer is Go (`test/vectors/trim`) so the script needs only git and go.
+- **Known-answer vectors, the 30 % skip rule is impossible as written.**
+  ACVP now ships many interface variants that `crypto/mldsa` does not expose
+  (expanded private keys, caller-supplied `rnd`, HashML-DSA, the internal
+  interface on raw messages, external-mu verification) and circl does not
+  expose the SLH-DSA internal interface. 57 of 83 groups (69 %) cannot run,
+  none of them used by pqproxy. Closest safe alternative, enforced by
+  `TestVectorsACVP`: every skip must come from the fixed list of
+  unsupported interfaces in `test/vectors/support.go` and is logged with its
+  reason; any group of an interface pqproxy relies on (keyGen, pure external
+  signing with seed keys, pure external verification) must run, for every
+  supported parameter set and mode; a runnable group with no tests fails.
+  Groups that cannot run are kept with an empty test list so the record of
+  what was skipped stays in the repository. SLH-DSA pre-hash and randomized
+  groups run against circl directly.
+- **Fuzzing limits.** "No allocation over 64 MiB" is enforced by the size
+  limits every parser checks before decoding (config 1 MiB, JWS 128 KiB, JWK
+  set 1 MiB, wrapped value about 214 KiB); seed corpora live in each
+  package's `testdata/fuzz`.

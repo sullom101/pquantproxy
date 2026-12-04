@@ -1,15 +1,10 @@
 package main
 
 import (
-	"crypto/mldsa"
 	"flag"
 
 	"github.com/sullom101/pqproxy/internal/cli"
 )
-
-func verifyMLDSA(pk *mldsa.PublicKey, msg, sig []byte, context string) error {
-	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context})
-}
 
 // notYet is the body of commands whose feature is not in this build yet.
 func notYet(name string) func(*flag.FlagSet) func(*cli.Env, []string) int {

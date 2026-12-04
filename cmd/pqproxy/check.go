@@ -19,7 +19,7 @@ import (
 
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/proxy"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
@@ -136,7 +136,7 @@ func check(path string, offline bool) *checkResult {
 	}
 	for _, d := range cfg.IDPs {
 		if cb := d.CountersignedBy; cb != nil && cb.KeysDir != "" {
-			if ring, err := keyring.Load(cb.KeysDir); err == nil && ring.HasPrivate() && (cfg.Signer == nil || cfg.Signer.Local == nil || cfg.Signer.Local.Dir != cb.KeysDir) {
+			if st, err := local.Load(cb.KeysDir); err == nil && st.HasPrivate() && (cfg.Signer == nil || cfg.Signer.Local == nil || cfg.Signer.Local.Dir != cb.KeysDir) {
 				add("%s (trusted for IdP %s) holds private signing keys, but this proxy only needs public keys there. Copy only the public keys: pqproxy keys export-public -dir %s -out <folder>", cb.KeysDir, d.Name, cb.KeysDir)
 			}
 		}

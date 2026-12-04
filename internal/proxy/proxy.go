@@ -1,7 +1,7 @@
 // Package proxy implements the HTTP roles of the post-quantum auth proxy.
 //
 //   - Edge sits in front of an identity provider. Clients reach it over
-//     hybrid ML-KEM TLS. It adds an ML-DSA countersignature to what the IdP
+//     hybrid ML-KEM TLS. It adds a post-quantum countersignature to what the IDP
 //     issues: OAuth/OIDC tokens in token-endpoint responses, and SAML or
 //     WS-Federation assertions in browser-posted forms.
 //   - Guard sits in front of an app or API. It requires a valid
@@ -15,6 +15,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -34,19 +35,19 @@ import (
 	"time"
 
 	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 )
 
 // Headers set or consumed by the proxy. Inbound copies are always stripped so
 // a client can't spoof them.
 const (
-	HeaderCountersig  = "PQ-Countersig"
+	HeaderCountersig  = countersign.Header
 	HeaderVerifiedKID = "PQ-Verified-KID"
 	HeaderTLSGroup    = "PQ-TLS-Group"
 	// FormCountersig is the hidden form field the edge adds beside a
 	// SAMLResponse (or wresult) field.
-	FormCountersig = "PQCountersig"
+	FormCountersig = countersign.FormField
 )
 
 const maxInspectBody = 1 << 20 // largest body the proxy will parse
@@ -133,8 +134,10 @@ func setBody(h http.Header, b []byte) (io.ReadCloser, int64) {
 type EdgeConfig struct {
 	Backend      http.RoundTripper
 	PreserveHost bool
-	Signer       keyring.SignVerifier
-	KIDs         []string
+	Signer       keys.Signer
+	Keys         keys.Verifier // keys served at /.well-known/pq-keys and trusted for unwrapping
+	Iss          string        // "iss" in countersignatures: this edge's public URL
+	IDP          string        // "idp" in countersignatures: the IdP's name in the config
 	TokenPaths   []string      // paths whose JSON responses carry tokens
 	Wrap         bool          // wrap access tokens (true) or add a detached field (false)
 	MaxTTL       time.Duration // cap on token countersignature lifetime
@@ -200,22 +203,41 @@ func NewEdge(c EdgeConfig) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		stripSpoofable(r.Header)
 		r.Header.Set(HeaderTLSGroup, noteTLS(r, c.Log))
-		// Ask the IdP for uncompressed bodies so responses can be read.
+		// Ask the IDP for uncompressed bodies so responses can be read.
 		// The transport still negotiates gzip itself and decodes it.
 		r.Header.Del("Accept-Encoding")
-		// Wrapped tokens sent back to the IdP (userinfo, introspection,
-		// revocation) are unwrapped so the IdP sees what it issued.
+		// Wrapped tokens sent back to the IDP (userinfo, introspection,
+		// revocation) are unwrapped so the IDP sees what it issued.
 		if tok, ok := bearer(r); ok && countersign.IsWrapped(tok) {
-			res, err := countersign.Unwrap(c.Signer, tok, c.Now())
+			orig, err := c.unwrap(tok)
 			if err != nil {
 				reject(w, c.Log, "edge-unwrap", err)
 				return
 			}
-			r.Header.Set("Authorization", "Bearer "+res.Token)
+			r.Header.Set("Authorization", "Bearer "+string(orig))
 		}
 		rp.ServeHTTP(w, r)
 	})
 	return mux
+}
+
+// unwrap verifies a wrapped token this edge issued and returns the original.
+func (c EdgeConfig) unwrap(v string) ([]byte, error) {
+	tok, jws, err := countersign.Unwrap(v)
+	if err != nil {
+		return nil, err
+	}
+	_, err = countersign.Verify(c.Keys, tok, jws, countersign.Expect{
+		Uses: countersign.BearerUses, Now: c.Now(), Skew: time.Minute, Algs: keys.Algorithms(),
+	})
+	return tok, err
+}
+
+// sign countersigns value for use, expiring at exp.
+func (c EdgeConfig) sign(value, use string, now time.Time, exp int64) (string, error) {
+	return countersign.Sign(context.Background(), c.Signer, []byte(value), countersign.Claims{
+		Use: use, IDP: c.IDP, Iss: c.Iss, IAT: now.Unix(), Exp: exp,
+	})
 }
 
 func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
@@ -226,29 +248,25 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 	now := c.Now()
 	if at, ok := m["access_token"].(string); ok && at != "" {
 		exp := countersign.Expiry(at, now, c.MaxTTL)
+		d, err := c.sign(at, countersign.UseAccessToken, now, exp)
+		if err != nil {
+			return nil, err
+		}
 		if c.Wrap {
-			w, err := countersign.Wrap(c.Signer, at, exp)
-			if err != nil {
-				return nil, err
-			}
-			m["access_token"] = w
+			m["access_token"] = countersign.Wrap([]byte(at), d)
 		} else {
-			d, err := countersign.Detached(c.Signer, at, exp)
-			if err != nil {
-				return nil, err
-			}
-			m["pq_access_token_countersig"] = d
+			m[countersign.AccessTokenField] = d
 		}
 		mCountersign.Add(1)
 	}
 	// ID tokens are parsed by clients, so they always get a detached
 	// countersignature and stay byte-for-byte unchanged.
 	if it, ok := m["id_token"].(string); ok && it != "" {
-		d, err := countersign.Detached(c.Signer, it, countersign.Expiry(it, now, c.MaxTTL))
+		d, err := c.sign(it, countersign.UseIDToken, now, countersign.Expiry(it, now, c.MaxTTL))
 		if err != nil {
 			return nil, err
 		}
-		m["pq_id_token_countersig"] = d
+		m[countersign.IDTokenField] = d
 		mCountersign.Add(1)
 	}
 	m["pq_alg"] = c.Signer.Algorithm()
@@ -272,7 +290,8 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 	for _, f := range c.FormFields {
 		want[f] = true
 	}
-	exp := c.Now().Add(c.FormTTL).Unix()
+	now := c.Now()
+	exp := now.Add(c.FormTTL).Unix()
 	var firstErr error
 	out := inputTagRE.ReplaceAllFunc(page, func(tag []byte) []byte {
 		var name, value string
@@ -287,7 +306,7 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 		if !want[name] || value == "" {
 			return tag
 		}
-		cs, err := countersign.Detached(c.Signer, value, exp)
+		cs, err := c.sign(value, formUse(name), now, exp)
 		if err != nil {
 			firstErr = err
 			return tag
@@ -298,21 +317,28 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 	return out, firstErr
 }
 
+// formUse maps a form field to the countersignature use.
+func formUse(field string) string {
+	if strings.EqualFold(field, "wresult") {
+		return countersign.UseWSFed
+	}
+	return countersign.UseSAML
+}
+
 func (c EdgeConfig) serveKeys(w http.ResponseWriter, _ *http.Request) {
 	type key struct {
-		KID string `json:"kid"`
-		Alg string `json:"alg"`
-		Pub string `json:"pub"`
+		KID    string `json:"kid"`
+		Alg    string `json:"alg"`
+		Pub    string `json:"pub"`
+		Status string `json:"status,omitempty"`
 	}
-	var keys []key
-	for _, kid := range c.KIDs {
-		if pk, ok := c.Signer.PublicKey(kid); ok {
-			keys = append(keys, key{kid, c.Signer.Algorithm(), base64.RawURLEncoding.EncodeToString(pk.Bytes())})
-		}
+	out := []key{}
+	for _, pk := range c.Keys.Keys() {
+		out = append(out, key{pk.KID, string(pk.Alg), base64.RawURLEncoding.EncodeToString(pk.Raw), pk.Status})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	_ = json.NewEncoder(w).Encode(map[string]any{"active": c.Signer.ActiveKID(), "keys": keys})
+	_ = json.NewEncoder(w).Encode(map[string]any{"active": c.Signer.KID(), "keys": out})
 }
 
 // ---------------------------------------------------------------- guard
@@ -330,9 +356,12 @@ const (
 type GuardConfig struct {
 	Backend      http.RoundTripper
 	PreserveHost bool
-	Verifier     keyring.Verifier
+	Verifier     keys.Verifier
 	Mode         GuardMode
-	FormFields   []string // posted form fields that must be countersigned
+	FormFields   []string         // posted form fields that must be countersigned
+	Algs         []keys.Algorithm // accepted algorithms (default: all supported)
+	Skew         time.Duration    // allowed clock difference (default 60s)
+	MaxLifetime  time.Duration    // longest accepted countersignature lifetime (0: no limit)
 	Log          *slog.Logger
 	Now          func() time.Time
 }
@@ -341,6 +370,12 @@ type GuardConfig struct {
 func NewGuard(c GuardConfig) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
+	}
+	if len(c.Algs) == 0 {
+		c.Algs = keys.Algorithms()
+	}
+	if c.Skew == 0 {
+		c.Skew = time.Minute
 	}
 	rp := newReverseProxy(c.Backend, c.PreserveHost, true, c.Log)
 	// fail handles a missing or invalid countersignature. It returns true
@@ -394,11 +429,15 @@ func NewGuard(c GuardConfig) http.Handler {
 		if tok, ok := bearer(r); ok {
 			var res countersign.Result
 			var err error
+			orig := []byte(tok)
 			switch {
 			case countersign.IsWrapped(tok):
-				res, err = countersign.Unwrap(c.Verifier, tok, now)
+				var jws string
+				if orig, jws, err = countersign.Unwrap(tok); err == nil {
+					res, err = c.verify(orig, jws, countersign.BearerUses, now)
+				}
 			case cs != "":
-				res, err = countersign.VerifyDetached(c.Verifier, tok, cs, now)
+				res, err = c.verify(orig, cs, countersign.BearerUses, now)
 			default:
 				err = errMissing
 			}
@@ -409,13 +448,19 @@ func NewGuard(c GuardConfig) http.Handler {
 			} else {
 				mVerified.Add(1)
 				verifiedKID = res.KID
-				r.Header.Set("Authorization", "Bearer "+res.Token)
+				r.Header.Set("Authorization", "Bearer "+string(orig))
 			}
 		}
 		if verifiedKID != "" {
 			r.Header.Set(HeaderVerifiedKID, verifiedKID)
 		}
 		rp.ServeHTTP(w, r)
+	})
+}
+
+func (c GuardConfig) verify(token []byte, jws string, uses []string, now time.Time) (countersign.Result, error) {
+	return countersign.Verify(c.Verifier, token, jws, countersign.Expect{
+		Uses: uses, Now: now, Skew: c.Skew, MaxLifetime: c.MaxLifetime, Algs: c.Algs,
 	})
 }
 
@@ -438,7 +483,7 @@ func (c GuardConfig) checkForm(body []byte, now time.Time) (kid string, forward 
 			var last error
 			ok := false
 			for _, s := range sigs {
-				res, verr := countersign.VerifyDetached(c.Verifier, v, s, now)
+				res, verr := c.verify([]byte(v), s, countersign.FormUses, now)
 				if verr == nil {
 					kid, ok = res.KID, true
 					break
@@ -462,7 +507,8 @@ func (c GuardConfig) checkForm(body []byte, now time.Time) (kid string, forward 
 // EgressConfig configures the egress role.
 type EgressConfig struct {
 	Backend http.RoundTripper // dials the remote service, over post-quantum TLS
-	Signer  keyring.Signer
+	Signer  keys.Signer
+	Iss     string        // "iss" in countersignatures
 	TTL     time.Duration // lifetime of each countersignature (default 5m)
 	Log     *slog.Logger
 	Now     func() time.Time
@@ -494,7 +540,9 @@ func NewEgress(c EgressConfig) http.Handler {
 		if e, ok := cache[k]; ok && now.Before(e.renewAt) {
 			return e.cs, nil
 		}
-		cs, err := countersign.Detached(c.Signer, tok, now.Add(c.TTL).Unix())
+		cs, err := countersign.Sign(context.Background(), c.Signer, []byte(tok), countersign.Claims{
+			Use: countersign.UseAccessToken, Iss: c.Iss, IAT: now.Unix(), Exp: now.Add(c.TTL).Unix(),
+		})
 		if err != nil {
 			return "", err
 		}
@@ -549,14 +597,9 @@ func reasonOf(err error) string {
 		return "missing"
 	case errors.Is(err, errTooLarge):
 		return "too_large"
-	case errors.Is(err, countersign.ErrMalformed):
-		return "malformed"
-	case errors.Is(err, countersign.ErrUnknownKID):
-		return "unknown_kid"
-	case errors.Is(err, countersign.ErrExpired):
-		return "expired"
-	case errors.Is(err, countersign.ErrBadSig):
-		return "bad_signature"
+	}
+	if r := countersign.Reason(err); r != "" {
+		return r
 	}
 	return "other"
 }

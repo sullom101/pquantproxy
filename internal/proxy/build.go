@@ -2,17 +2,19 @@ package proxy
 
 import (
 	"context"
-	"crypto/mldsa"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/upstream"
 )
@@ -60,17 +62,19 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 			}
 		}
 	}
-	var signer *keyring.Ring
+	var signer keys.Signer
+	var ownKeys keys.Verifier
 	if c.Signer != nil && c.Signs() {
 		var err error
-		if signer, err = loadSigner(c.Signer); err != nil {
+		if signer, ownKeys, err = loadSigner(c.Signer); err != nil {
 			return nil, err
 		}
 	}
-	verifier, err := loadVerifier(c, log)
+	verifier, algs, err := loadVerifier(c, log)
 	if err != nil {
 		return nil, err
 	}
+	skew := c.ClockSkew.D()
 
 	var routes []route
 	for i := range c.Routes {
@@ -103,7 +107,8 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 		switch r.Role {
 		case config.RoleEdge:
 			h = NewEdge(EdgeConfig{
-				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, KIDs: signer.KIDs(),
+				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Keys: ownKeys,
+				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
 				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
 			})
@@ -115,12 +120,13 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 			h = NewGuard(GuardConfig{
 				Backend: pool, PreserveHost: *r.PreserveHost, Verifier: verifier,
 				Mode: mode, FormFields: r.FormFields, Log: rlog,
+				Algs: algs, Skew: skew, MaxLifetime: MaxCountersigLifetime,
 			})
 		case config.RoleEgress:
 			if !hasHTTPS(r.Upstreams) {
 				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
 			}
-			h = NewEgress(EgressConfig{Backend: pool, Signer: signer, TTL: r.EgressTTL.D(), Log: rlog})
+			h = NewEgress(EgressConfig{Backend: pool, Signer: signer, Iss: issuerURL(r), TTL: r.EgressTTL.D(), Log: rlog})
 		}
 		routes = append(routes, route{r.Match.Host, r.Match.PathPrefix, h})
 	}
@@ -177,49 +183,76 @@ func RouteMode(c *config.Config, r *config.Route) string {
 	return m
 }
 
-func loadSigner(s *config.Signer) (*keyring.Ring, error) {
+// MaxCountersigLifetime is the longest countersignature lifetime a guard
+// accepts. It matches the largest max_ttl an edge may be configured with.
+const MaxCountersigLifetime = 24 * time.Hour
+
+// issuerURL is the "iss" an edge or egress route writes: its public URL.
+func issuerURL(r *config.Route) string {
+	if r.Match.Host == "" {
+		return ""
+	}
+	return "https://" + r.Match.Host
+}
+
+func loadSigner(s *config.Signer) (keys.Signer, keys.Verifier, error) {
 	if s.Type != config.SignerLocal {
-		return nil, fmt.Errorf("signer.type %q is not supported by this build yet; use signer.type: local", s.Type)
+		return nil, nil, fmt.Errorf("signer.type %q is not supported by this build yet; use signer.type: local", s.Type)
 	}
-	ring, err := keyring.Load(s.Local.Dir)
+	st, err := local.Load(s.Local.Dir)
 	if err != nil {
-		return nil, fmt.Errorf("signer.local.dir: %w", err)
+		return nil, nil, fmt.Errorf("signer.local.dir: %w", err)
 	}
-	if !ring.CanSign() {
-		return nil, fmt.Errorf("signer.local.dir: %s has no private key for the active key %q, so this proxy cannot sign. Create one with: pqproxy keys generate -dir %s", s.Local.Dir, ring.ActiveKID(), s.Local.Dir)
+	sg, err := st.Signer()
+	if err != nil {
+		return nil, nil, fmt.Errorf("signer.local.dir: %w. Create a key with: pqproxy keys generate -dir %s", err, s.Local.Dir)
 	}
-	return ring, nil
+	return sg, st, nil
 }
 
-// multiVerifier looks a key ID up in every trusted key folder.
-type multiVerifier []*keyring.Ring
-
-func (m multiVerifier) PublicKey(kid string) (*mldsa.PublicKey, bool) {
-	for _, r := range m {
-		if k, ok := r.PublicKey(kid); ok {
-			return k, true
-		}
-	}
-	return nil, false
-}
-
-func loadVerifier(c *config.Config, log *slog.Logger) (multiVerifier, error) {
-	var m multiVerifier
+// loadVerifier merges the trusted keys of every IdP. Each IDP contributes
+// only keys of the algorithms it accepts. It also returns every accepted
+// algorithm.
+func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, []keys.Algorithm, error) {
+	var vs []keys.Verifier
+	var algs []keys.Algorithm
 	for _, d := range c.IDPs {
 		cb := d.CountersignedBy
 		if cb == nil || cb.KeysDir == "" {
 			continue
 		}
-		ring, err := keyring.Load(cb.KeysDir)
+		st, err := local.Load(cb.KeysDir)
 		if err != nil {
-			return nil, fmt.Errorf("IdP %q countersigned_by.keys_dir: %w", d.Name, err)
+			return nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
 		}
-		if ring.HasPrivate() {
-			log.Warn("a trusted key folder holds private signing seeds; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
+		if st.HasPrivate() {
+			log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
 		}
-		m = append(m, ring)
+		accept := cb.Algorithms
+		if len(accept) == 0 {
+			accept = config.DefaultCountersigAlgorithms
+		}
+		var allowed []keys.Algorithm
+		for _, a := range accept {
+			alg := keys.Algorithm(a)
+			allowed = append(allowed, alg)
+			if !slices.Contains(algs, alg) {
+				algs = append(algs, alg)
+			}
+		}
+		var pks []keys.PublicKey
+		for _, pk := range st.Keys() {
+			if slices.Contains(allowed, pk.Alg) {
+				pks = append(pks, pk)
+			}
+		}
+		set, err := keys.NewSet(pks...)
+		if err != nil {
+			return nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
+		}
+		vs = append(vs, set)
 	}
-	return m, nil
+	return keys.Merge(vs...), algs, nil
 }
 
 // GetCertificate picks a tenant certificate by TLS server name.

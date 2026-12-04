@@ -9,7 +9,8 @@ import (
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
 	v1 "github.com/sullom101/pqproxy/internal/config/v1"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
@@ -95,7 +96,7 @@ func checkMigrated(t *testing.T, data []byte, tenant string) {
 		switch {
 		case strings.Contains(base, "key"), strings.Contains(base, "priv"):
 			if filepath.Ext(base) == "" { // a key folder
-				if _, err := keyring.Generate(p, "ML-DSA-65"); err != nil {
+				if _, err := local.Generate(p, keys.MLDSA65); err != nil {
 					t.Fatal(err)
 				}
 				continue

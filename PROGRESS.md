@@ -11,3 +11,10 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-04 | 1.3 CLI dispatcher | `go test ./cmd/pqproxy -run 'Help\|ExitCodes'` (every subcommand's `-h`, golden help text, exit codes 0/1/2) |
 | 2026-12-04 | 1.4 Metrics package | `go test -race ./internal/metrics` (golden exposition, overflow, concurrency; promtool skipped: not installed) |
 | 2026-12-04 | 1.5 Runtime and reload | `go test -race ./internal/runtime ./cmd/pqproxy -run 'Reload\|Drain\|SIGHUP\|Serve'`; `./scripts/demo.sh`; phase gate `make check` |
+| 2026-12-04 | 2.1 Algorithm registry and key interfaces | `go test ./internal/keys` (round trip for all five algorithms, unknown algorithms rejected, pinned KID derivation, wrong-length keys rejected) |
+| 2026-12-04 | 2.2 SLH-DSA | `go test ./internal/slhdsa`; `make vectors` (ACVP keyGen, deterministic sigGen and sigVer for SHAKE-128s and SHAKE-256s pass); benchmarks in `site/content/docs/operations/sizing.md` |
+| 2026-12-04 | 2.3 Local signer and key directory | `go test ./internal/keys/local ./cmd/pqproxy -run Keys` (permissions, staged rotation timing, export never copies seeds) |
+| 2026-12-04 | 2.4 Minimal JOSE | `go test ./internal/jose`; `go test -fuzz FuzzParseCompact` and `-fuzz FuzzParseJWKS` |
+| 2026-12-04 | 2.5 Countersignature v2 | `go test ./internal/countersign ./pkg/verify ./internal/proxy` (each reason, header sizes 4,767 / 6,525 bytes, wire-format vectors in both packages); `./scripts/demo.sh` |
+| 2026-12-04 | 2.6 Known-answer vectors | `./scripts/fetch-vectors.sh` (reproducible, 4.9 MB); `make vectors` (26 ACVP groups / 120 tests, 87 Wycheproof tests; 57 groups skipped with listed reasons, see DECISIONS) |
+| 2026-12-04 | 2.7 Fuzz targets (initial) | `make fuzz-smoke` (5 targets × 20s, no failures; later targets arrive in Phases 4 and 5) |

@@ -1,116 +1,268 @@
 package countersign
 
 import (
-	"crypto/mldsa"
+	"bytes"
+	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
 )
-
-func newRing(t *testing.T, kid string) *keyring.Ring {
-	t.Helper()
-	sk, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return keyring.New(kid, sk)
-}
 
 const tok = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"
 
-func TestWrapRoundTrip(t *testing.T) {
-	r := newRing(t, "k1")
-	now := time.Unix(1_800_000_000, 0)
-	w, err := Wrap(r, tok, now.Add(time.Minute).Unix())
+func newSigner(t testing.TB, alg keys.Algorithm) *keys.SoftSigner {
+	t.Helper()
+	priv, err := keys.GeneratePrivate(alg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !IsWrapped(w) {
-		t.Fatal("IsWrapped = false")
-	}
-	res, err := Unwrap(r, w, now)
+	s, err := keys.NewSoftSigner(alg, priv, keys.BackendLocal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Token != tok || res.KID != "k1" {
-		t.Fatalf("got %+v", res)
+	return s
+}
+
+func setOf(t testing.TB, ss ...keys.Signer) *keys.Set {
+	t.Helper()
+	var pks []keys.PublicKey
+	for _, s := range ss {
+		pks = append(pks, s.Public())
+	}
+	set, err := keys.NewSet(pks...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+var t0 = time.Unix(1_800_000_000, 0)
+
+func expect() Expect {
+	return Expect{Uses: BearerUses, Now: t0.Add(time.Minute), Skew: time.Minute, MaxLifetime: time.Hour, Algs: keys.Algorithms()}
+}
+
+func claims() Claims {
+	return Claims{Use: UseAccessToken, IDP: "okta", Iss: "https://edge", IAT: t0.Unix(), Exp: t0.Add(time.Hour).Unix()}
+}
+
+func TestSignVerifyRoundTrip(t *testing.T) {
+	s := newSigner(t, keys.MLDSA65)
+	jws, err := Sign(context.Background(), s, []byte(tok), claims())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Verify(setOf(t, s), []byte(tok), jws, expect())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.KID != s.KID() || res.Alg != keys.MLDSA65 || res.IDP != "okta" || res.Iss != "https://edge" || res.Use != UseAccessToken || !res.Exp.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("%+v", res)
+	}
+	w := Wrap([]byte(tok), jws)
+	if !IsWrapped(w) || IsWrapped(tok) || IsWrapped(jws) {
+		t.Fatal("IsWrapped")
+	}
+	gotTok, gotJWS, err := Unwrap(w)
+	if err != nil || string(gotTok) != tok || gotJWS != jws {
+		t.Fatalf("unwrap: %v", err)
 	}
 }
 
-func TestDetachedRoundTrip(t *testing.T) {
-	r := newRing(t, "k1")
-	now := time.Unix(1_800_000_000, 0)
-	d, err := Detached(r, tok, now.Add(time.Minute).Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyDetached(r, tok, d, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyDetached(r, tok+"x", d, now); !errors.Is(err, ErrBadSig) {
-		t.Fatalf("other token: got %v, want ErrBadSig", err)
-	}
-}
+func TestEachError(t *testing.T) {
+	s := newSigner(t, keys.MLDSA44)
+	other := newSigner(t, keys.MLDSA44)
+	set := setOf(t, s)
+	ctx := context.Background()
+	good, _ := Sign(ctx, s, []byte(tok), claims())
+	saml := claims()
+	saml.Use = UseSAML
+	samlJWS, _ := Sign(ctx, s, []byte(tok), saml)
+	long := claims()
+	long.Exp = t0.Add(2 * time.Hour).Unix()
+	longJWS, _ := Sign(ctx, s, []byte(tok), long)
+	byOther, _ := Sign(ctx, other, []byte(tok), claims())
+	parts := strings.Split(good, ".")
+	sig := []byte(parts[2])
+	sig[3] ^= 1
+	bad := parts[0] + "." + parts[1] + "." + string(sig)
+	late := expect()
+	late.Now = t0.Add(time.Hour + time.Minute)
+	early := expect()
+	early.Now = t0.Add(-2 * time.Minute)
+	only65 := expect()
+	only65.Algs = []keys.Algorithm{keys.MLDSA65}
 
-func TestRejections(t *testing.T) {
-	r := newRing(t, "k1")
-	other := newRing(t, "k1") // same kid, different key: an impostor signer
-	now := time.Unix(1_800_000_000, 0)
-	exp := now.Add(time.Minute).Unix()
-	good, _ := Wrap(r, tok, exp)
-	p := strings.Split(good, ".")
-	forged, _ := Wrap(other, tok, exp)
-
-	cases := map[string]struct {
-		in   string
-		now  time.Time
-		want error
+	cases := []struct {
+		name  string
+		token string
+		jws   string
+		e     Expect
+		want  error
 	}{
-		"expired":           {good, now.Add(2 * time.Minute), ErrExpired},
-		"wrong key":         {forged, now, ErrBadSig},
-		"swapped token":     {strings.Join([]string{p[0], p[1], p[2], b64.EncodeToString([]byte("evil")), p[4]}, "."), now, ErrBadSig},
-		"extended expiry":   {strings.Join([]string{p[0], p[1], "9999999999", p[3], p[4]}, "."), now, ErrBadSig},
-		"unknown kid":       {strings.Join([]string{p[0], "nope", p[2], p[3], p[4]}, "."), now, ErrUnknownKID},
-		"truncated":         {strings.Join(p[:4], "."), now, ErrMalformed},
-		"garbage signature": {strings.Join([]string{p[0], p[1], p[2], p[3], "!!"}, "."), now, ErrMalformed},
+		{"malformed", tok, "x.y", expect(), ErrMalformed},
+		{"alg_not_allowed", tok, good, only65, ErrAlgNotAllowed},
+		{"unknown_kid", tok, byOther, expect(), ErrUnknownKID},
+		{"bad_signature", tok, bad, expect(), ErrBadSignature},
+		{"token_mismatch", tok + "x", good, expect(), ErrTokenMismatch},
+		{"wrong_use", tok, samlJWS, expect(), ErrWrongUse},
+		{"expired", tok, good, late, ErrExpired},
+		{"not_yet_valid", tok, good, early, ErrNotYetValid},
+		{"lifetime_too_long", tok, longJWS, expect(), ErrLifetimeTooLong},
 	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			if _, err := Unwrap(r, c.in, c.now); !errors.Is(err, c.want) {
-				t.Fatalf("got %v, want %v", err, c.want)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Verify(set, []byte(c.token), c.jws, c.e)
+			if !errors.Is(err, c.want) || Reason(err) != c.name {
+				t.Fatalf("got %v (reason %q)", err, Reason(err))
 			}
 		})
 	}
+	if Reason(nil) != "" || Reason(errors.New("x")) != "" {
+		t.Fatal("Reason of a foreign error")
+	}
+	// Any use is accepted when Uses is empty.
+	anyUse := expect()
+	anyUse.Uses = nil
+	if _, err := Verify(set, []byte(tok), samlJWS, anyUse); err != nil {
+		t.Fatal(err)
+	}
+	// No lifetime limit when MaxLifetime is 0.
+	noMax := expect()
+	noMax.MaxLifetime = 0
+	if _, err := Verify(set, []byte(tok), longJWS, noMax); err != nil {
+		t.Fatal(err)
+	}
 }
 
-func TestContextSeparation(t *testing.T) {
-	// A raw ML-DSA signature over the same bytes without our context string
-	// must not verify as a countersignature.
-	sk, _ := mldsa.GenerateKey(mldsa.MLDSA65())
-	r := keyring.New("k1", sk)
-	exp := time.Now().Add(time.Minute).Unix()
-	msg := message("k1", exp, tok)
-	raw, _ := sk.Sign(nil, msg, &mldsa.Options{})
-	d := strings.Join([]string{Prefix, "k1", strconv.FormatInt(exp, 10), b64.EncodeToString(raw)}, ".")
-	if _, err := VerifyDetached(r, tok, d, time.Now()); !errors.Is(err, ErrBadSig) {
-		t.Fatalf("got %v, want ErrBadSig", err)
+func TestSignRejects(t *testing.T) {
+	s := newSigner(t, keys.MLDSA44)
+	ctx := context.Background()
+	c := claims()
+	c.Use = "cookie"
+	if _, err := Sign(ctx, s, []byte(tok), c); err == nil {
+		t.Fatal("unknown use")
+	}
+	c = claims()
+	c.Exp = c.IAT
+	if _, err := Sign(ctx, s, []byte(tok), c); err == nil {
+		t.Fatal("exp == iat")
+	}
+	if _, err := Sign(ctx, s, make([]byte, MaxTokenSize+1), claims()); err == nil {
+		t.Fatal("oversized token")
+	}
+}
+
+func TestUnwrapRejects(t *testing.T) {
+	for _, v := range []string{"pqw2.a.b.c", "pqv1.a.b.c.d", "pqw2.!!.a.b.c", "pqw2..a.b.c", "pqw2." + strings.Repeat("a", 300<<10) + ".a.b.c"} {
+		if _, _, err := Unwrap(v); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%.40q: %v", v, err)
+		}
+	}
+}
+
+// The detached header must fit common proxy header limits.
+func TestHeaderSize(t *testing.T) {
+	c := Claims{Use: UseAccessToken, IDP: "okta-staff", Iss: "https://edge.example.com", IAT: 1796364000, Exp: 1796367600}
+	for alg, limit := range map[keys.Algorithm]int{keys.MLDSA65: 5000, keys.MLDSA87: 6600} {
+		jws, err := Sign(context.Background(), newSigner(t, alg), []byte(tok), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := Header + ": " + jws
+		if len(line) >= limit {
+			t.Errorf("%s: header is %d bytes, limit %d", alg, len(line), limit)
+		}
+		t.Logf("%s: %d bytes", alg, len(line))
 	}
 }
 
 func TestExpiry(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	jwt := func(claims string) string { return "e30." + b64.EncodeToString([]byte(claims)) + ".c2ln" }
-	if got := Expiry(jwt(`{"exp":1800000600}`), now, time.Hour); got != 1_800_000_600 {
-		t.Errorf("follows token exp: got %d", got)
+	now := time.Unix(1_000, 0)
+	jwt := func(p string) string { return "e30." + b64.EncodeToString([]byte(p)) + ".c2ln" }
+	cases := map[string]int64{
+		jwt(`{"exp":1500}`):  1500,
+		jwt(`{"exp":99999}`): 1_000 + 3600,
+		jwt(`{"exp":500}`):   1_000 + 3600,
+		jwt(`{}`):            1_000 + 3600,
+		"opaque":             1_000 + 3600,
+		"a.!!.c":             1_000 + 3600,
 	}
-	if got := Expiry(jwt(`{"exp":1900000000}`), now, time.Hour); got != now.Add(time.Hour).Unix() {
-		t.Errorf("capped at max TTL: got %d", got)
+	for in, want := range cases {
+		if got := Expiry(in, now, time.Hour); got != want {
+			t.Errorf("%s: %d want %d", in, got, want)
+		}
 	}
-	if got := Expiry("opaque-token", now, time.Hour); got != now.Add(time.Hour).Unix() {
-		t.Errorf("opaque token: got %d", got)
+}
+
+func FuzzVerify(f *testing.F) {
+	s := newSigner(f, keys.MLDSA44)
+	set := setOf(f, s)
+	good, _ := Sign(context.Background(), s, []byte(tok), claims())
+	f.Add([]byte(tok), good)
+	f.Add([]byte(tok), "e30.e30.AA")
+	f.Fuzz(func(t *testing.T, token []byte, jws string) {
+		_, err := Verify(set, token, jws, expect())
+		if err == nil && (jws != good || !bytes.Equal(token, []byte(tok))) {
+			t.Fatalf("mutated input verified: %q %q", token, jws)
+		}
+		if err != nil && Reason(err) == "" {
+			t.Fatalf("error without a reason: %v", err)
+		}
+	})
+}
+
+func FuzzUnwrap(f *testing.F) {
+	s := newSigner(f, keys.MLDSA44)
+	good, _ := Sign(context.Background(), s, []byte(tok), claims())
+	w := Wrap([]byte(tok), good)
+	f.Add(w)
+	f.Add("pqw2.a.b.c.d")
+	f.Fuzz(func(t *testing.T, v string) {
+		token, jws, err := Unwrap(v)
+		if err != nil {
+			return
+		}
+		if Wrap(token, jws) != v && IsWrapped(v) {
+			// Unwrap accepts only canonical base64url, so re-wrapping is exact.
+			t.Fatalf("not canonical: %q", v)
+		}
+		if _, err := Verify(setOf(t, s), token, jws, expect()); err == nil && v != w {
+			t.Fatalf("mutated wrapped value verified: %q", v)
+		}
+	})
+}
+
+func BenchmarkSignMLDSA65(b *testing.B) {
+	s := newSigner(b, keys.MLDSA65)
+	for b.Loop() {
+		if _, err := Sign(context.Background(), s, []byte(tok), claims()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkVerifyMLDSA65(b *testing.B) {
+	s := newSigner(b, keys.MLDSA65)
+	set := setOf(b, s)
+	jws, _ := Sign(context.Background(), s, []byte(tok), claims())
+	for b.Loop() {
+		if _, err := Verify(set, []byte(tok), jws, expect()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkVerifyMLDSA87(b *testing.B) {
+	s := newSigner(b, keys.MLDSA87)
+	set := setOf(b, s)
+	jws, _ := Sign(context.Background(), s, []byte(tok), claims())
+	for b.Loop() {
+		if _, err := Verify(set, []byte(tok), jws, expect()); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

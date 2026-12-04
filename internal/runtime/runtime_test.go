@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/metrics"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
@@ -46,10 +47,10 @@ tunnels: [{mode: out, listen: "127.0.0.1:0", upstream: "127.0.0.1:1"}]
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
-	if _, err := keyring.Generate(filepath.Join(dir, "keys"), "ML-DSA-65"); err != nil {
+	if _, err := local.Generate(filepath.Join(dir, "keys"), keys.MLDSA65); err != nil {
 		t.Fatal(err)
 	}
-	if err := keyring.ExportPublic(filepath.Join(dir, "keys"), filepath.Join(dir, "pub")); err != nil {
+	if _, err := local.ExportPublic(filepath.Join(dir, "keys"), filepath.Join(dir, "pub")); err != nil {
 		t.Fatal(err)
 	}
 	if err := selfsigned.Write(filepath.Join(dir, "tls"), []string{"localhost"}); err != nil {

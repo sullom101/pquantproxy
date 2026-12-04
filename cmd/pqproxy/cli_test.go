@@ -132,7 +132,8 @@ func TestKeysCommands(t *testing.T) {
 	keys, pub, tlsDir := filepath.Join(dir, "keys"), filepath.Join(dir, "pub"), filepath.Join(dir, "tls")
 	steps := [][]string{
 		{"keys", "generate", "-dir", keys, "-tls", tlsDir},
-		{"keys", "rotate", "-dir", keys},
+		{"keys", "rotate", "--stage", "-dir", keys},
+		{"keys", "rotate", "--promote", "--force", "-dir", keys},
 		{"keys", "list", "-dir", keys},
 		{"keys", "verify", "-dir", keys},
 		{"keys", "export-public", "-dir", keys, "-out", pub},
@@ -155,6 +156,32 @@ func TestKeysCommands(t *testing.T) {
 	}
 	if code, _, _ := runCLI(t, nil, "keys", "generate", "-dir", keys, "-alg", "RSA"); code != cli.Problem {
 		t.Fatal("bad algorithm accepted")
+	}
+	// Staged rotation: promoting before max-ttl has passed is refused.
+	for _, c := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"keys", "rotate", "-dir", keys}, cli.Usage, "exactly one"},
+		{[]string{"keys", "rotate", "--stage", "-dir", keys}, cli.OK, "does not sign yet"},
+		{[]string{"keys", "rotate", "--stage", "-dir", keys}, cli.Problem, "already staged"},
+		{[]string{"keys", "rotate", "--promote", "-dir", keys}, cli.Problem, "--force"},
+		{[]string{"keys", "rotate", "--promote", "-max-ttl", "0s", "-dir", keys}, cli.OK, "signs from now on"},
+		{[]string{"keys", "rotate", "--stage", "-alg", "RSA", "-dir", keys}, cli.Problem, "unknown signature algorithm"},
+		{[]string{"keys", "generate", "-dir", keys, "-alg", "SLH-DSA-SHAKE-128s"}, cli.OK, "does not sign yet"},
+		{[]string{"keys", "list", "-dir", filepath.Join(dir, "none")}, cli.Problem, "cannot read"},
+		{[]string{"keys", "verify", "-dir", filepath.Join(dir, "none")}, cli.Problem, "cannot read"},
+		{[]string{"keys", "export-public", "-dir", filepath.Join(dir, "none")}, cli.Problem, "cannot read"},
+	} {
+		code, out, errOut := runCLI(t, nil, c.args...)
+		if code != c.code || !strings.Contains(out+errOut, c.want) {
+			t.Errorf("%v: exit %d, want %d with %q\n%s%s", c.args, code, c.code, c.want, out, errOut)
+		}
+	}
+	_, out, _ = runCLI(t, nil, "keys", "list", "-dir", keys)
+	if strings.Count(out, "SLH-DSA-SHAKE-128s") != 1 || strings.Count(out, "(ML-DSA-65, active") != 1 {
+		t.Fatalf("list:\n%s", out)
 	}
 }
 

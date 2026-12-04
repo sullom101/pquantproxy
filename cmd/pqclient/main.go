@@ -149,13 +149,13 @@ func show(c *http.Client, u, token string) {
 }
 
 // unwrapUnverified pulls the inner RS256 token out of a wrapped token for the
-// demo's attack step. Real verifiers use countersign.Unwrap.
+// demo's attack step. Real verifiers use pkg/verify.VerifyWrapped.
 func unwrapUnverified(w string) string {
 	p := strings.Split(w, ".")
-	if len(p) != 5 {
+	if len(p) != 5 || p[0] != "pqw2" {
 		return w
 	}
-	b, _ := base64.RawURLEncoding.DecodeString(p[3])
+	b, _ := base64.RawURLEncoding.DecodeString(p[1])
 	return string(b)
 }
 

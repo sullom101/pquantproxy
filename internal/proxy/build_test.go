@@ -20,7 +20,8 @@ import (
 
 	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
@@ -37,10 +38,10 @@ type managed struct {
 func gatewayConfig(t *testing.T, name, idpURL, apiURL string) (*config.Config, string) {
 	t.Helper()
 	td := filepath.Join(t.TempDir(), name)
-	if _, err := keyring.Generate(filepath.Join(td, "keys"), "ML-DSA-65"); err != nil {
+	if _, err := local.Generate(filepath.Join(td, "keys"), keys.MLDSA65); err != nil {
 		t.Fatal(err)
 	}
-	if err := keyring.ExportPublic(filepath.Join(td, "keys"), filepath.Join(td, "pub")); err != nil {
+	if _, err := local.ExportPublic(filepath.Join(td, "keys"), filepath.Join(td, "pub")); err != nil {
 		t.Fatal(err)
 	}
 	login, apiHost := "login."+name+".test", "api."+name+".test"
@@ -116,7 +117,7 @@ func (m *managed) token(t *testing.T, tenant string) string {
 		t.Fatal(err)
 	}
 	at, _ := body["access_token"].(string)
-	if !strings.HasPrefix(at, "pqv1.") {
+	if !strings.HasPrefix(at, "pqw2.") {
 		t.Fatalf("tenant %s: token not countersigned: %v", tenant, body)
 	}
 	return at

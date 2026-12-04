@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"context"
-	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -20,7 +19,7 @@ import (
 
 	"github.com/sullom101/pqproxy/internal/countersign"
 	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/upstream"
 )
@@ -30,7 +29,7 @@ type stack struct {
 	egress      *httptest.Server
 	client      *http.Client
 	idpKey      *rsa.PrivateKey
-	ring        *keyring.Ring
+	signer      *keys.SoftSigner
 }
 
 func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
@@ -45,8 +44,18 @@ func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
 	api := httptest.NewServer((&demo.API{IDPKey: &idpKey.PublicKey, SCIMToken: "scim-secret"}).Handler())
 	t.Cleanup(api.Close)
 
-	sk, _ := mldsa.GenerateKey(mldsa.MLDSA65())
-	ring := keyring.New("k1", sk)
+	priv, err := keys.GeneratePrivate(keys.MLDSA65)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := keys.NewSoftSigner(keys.MLDSA65, priv, keys.BackendLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := keys.NewSet(signer.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
 	pool := func(urls ...string) *upstream.Pool {
 		p, err := upstream.New(urls, upstream.Options{})
 		if err != nil {
@@ -65,18 +74,18 @@ func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
 	}
 	st := &stack{
 		edge: pqServer(NewEdge(EdgeConfig{
-			Backend: pool(idp.URL), Signer: ring, KIDs: []string{"k1"},
+			Backend: pool(idp.URL), Signer: signer, Keys: set, Iss: "https://edge.test", IDP: "test-idp",
 			TokenPaths: []string{"/oauth/token"}, Wrap: wrap, MaxTTL: time.Hour,
 			FormFields: []string{"SAMLResponse"}, Log: log,
 		})),
 		// The guard's pool lists a dead address first, so every test
 		// also exercises failover.
 		guard: pqServer(NewGuard(GuardConfig{
-			Backend: pool("http://127.0.0.1:1", api.URL), Verifier: ring, Mode: mode,
+			Backend: pool("http://127.0.0.1:1", api.URL), Verifier: set, Mode: mode, MaxLifetime: MaxCountersigLifetime,
 			FormFields: []string{"SAMLResponse"}, Log: log,
 		})),
 		idpKey: idpKey,
-		ring:   ring,
+		signer: signer,
 	}
 	// Egress: a plain local listener that calls the guard over PQ-only TLS.
 	gcfg, _ := pqtls.ClientConfig("", pqtls.PQOnly)
@@ -85,7 +94,7 @@ func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.egress = httptest.NewServer(NewEgress(EgressConfig{Backend: epool, Signer: ring, Log: log}))
+	st.egress = httptest.NewServer(NewEgress(EgressConfig{Backend: epool, Signer: signer, Log: log}))
 	t.Cleanup(st.egress.Close)
 	// A client that, like pqclient, offers only post-quantum groups.
 	cl := st.edge.Client()
@@ -146,7 +155,7 @@ func TestWrappedTokenFlow(t *testing.T) {
 		t.Fatal("missing id token countersignature")
 	}
 	code, body := s.call(t, at, nil)
-	if code != 200 || body["pq_verified"] != true || body["pq_kid"] != "k1" {
+	if code != 200 || body["pq_verified"] != true || body["pq_kid"] != s.signer.KID() {
 		t.Fatalf("got %d %v", code, body)
 	}
 	if g, _ := body["client_tls_kex"].(string); !strings.Contains(g, "MLKEM") {
@@ -172,7 +181,7 @@ func TestDetachedTokenFlow(t *testing.T) {
 
 // The core claim: a token with a perfectly valid RS256 signature, as a
 // quantum attacker could mint after recovering the IdP's RSA key, is
-// rejected because it carries no ML-DSA countersignature.
+// rejected because it carries no post-quantum countersignature.
 func TestForgedClassicalTokenRejected(t *testing.T) {
 	s := newStack(t, Enforce, true)
 	forged, _ := demo.SignRS256(s.idpKey, "legacy-rsa-1", map[string]any{
@@ -184,7 +193,7 @@ func TestForgedClassicalTokenRejected(t *testing.T) {
 	// Re-using a real countersignature for the forged token fails too.
 	at := s.token(t)["access_token"].(string)
 	p := strings.Split(at, ".")
-	if code, _ := s.call(t, forged, map[string]string{HeaderCountersig: strings.Join([]string{p[0], p[1], p[2], p[4]}, ".")}); code != 401 {
+	if code, _ := s.call(t, forged, map[string]string{HeaderCountersig: strings.Join(p[2:], ".")}); code != 401 {
 		t.Fatalf("borrowed countersig: got %d, want 401", code)
 	}
 }
@@ -193,7 +202,7 @@ func TestSpoofedHeadersStripped(t *testing.T) {
 	s := newStack(t, Enforce, true)
 	at := s.token(t)["access_token"].(string)
 	_, body := s.call(t, at, map[string]string{HeaderVerifiedKID: "spoofed", HeaderTLSGroup: "spoofed"})
-	if body["pq_kid"] != "k1" || body["client_tls_kex"] == "spoofed" {
+	if body["pq_kid"] != s.signer.KID() || body["client_tls_kex"] == "spoofed" {
 		t.Fatalf("client-supplied PQ headers leaked upstream: %v", body)
 	}
 }
@@ -231,7 +240,7 @@ func TestPublishesKeys(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Active != "k1" || len(doc.Keys) != 1 || doc.Keys[0].Alg != "ML-DSA-65" {
+	if doc.Active != s.signer.KID() || len(doc.Keys) != 1 || doc.Keys[0].Alg != "ML-DSA-65" {
 		t.Fatalf("got %+v", doc)
 	}
 }
@@ -279,7 +288,7 @@ func TestSAMLFlow(t *testing.T) {
 	if code != 200 || body["saml_subject"] != "alice@example.com" || body["pq_verified"] != true || body["relay_state"] != "/home" {
 		t.Fatalf("got %d %v", code, body)
 	}
-	// The app must receive the form the IdP produced, nothing more.
+	// The app must receive the form the IDP produced, nothing more.
 	if body["extra_fields_seen_by_app"] != float64(0) {
 		t.Fatalf("countersignature field leaked to the app: %v", body)
 	}
@@ -306,6 +315,28 @@ func TestForgedSAMLRejected(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode == 401 && resp.Header.Get("WWW-Authenticate") != "" {
 		t.Fatal("guard rejected an ordinary form post")
+	}
+}
+
+// A SAML countersignature must not be accepted for a bearer token, even if
+// someone sends the SAML value itself as the token.
+func TestCountersigUseChecked(t *testing.T) {
+	s := newStack(t, Enforce, false)
+	form := s.samlForm(t)
+	code, _ := s.call(t, form.Get("SAMLResponse"), map[string]string{HeaderCountersig: form.Get(FormCountersig)})
+	if code != 401 {
+		t.Fatalf("SAML countersignature accepted for a bearer token: got %d", code)
+	}
+	// The edge records the IDP name and its own URL in every countersignature.
+	set, err := keys.NewSet(s.signer.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := countersign.Verify(set, []byte(form.Get("SAMLResponse")), form.Get(FormCountersig), countersign.Expect{
+		Uses: countersign.FormUses, Now: time.Now(), Algs: keys.Algorithms(),
+	})
+	if err != nil || res.IDP != "test-idp" || res.Iss != "https://edge.test" || res.Use != countersign.UseSAML {
+		t.Fatalf("%+v %v", res, err)
 	}
 }
 

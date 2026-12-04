@@ -195,8 +195,8 @@ Usage:
   pqproxy keys <command> [flags]
 
 Commands:
-  generate       create a signing key and make it the active one
-  rotate         create a new active key; old keys keep verifying until removed
+  generate       create a signing key (the first key in a folder becomes the active one)
+  rotate         replace the signing key in two steps: --stage a new key, then --promote it once guards have it
   list           list the keys in a folder
   export-public  copy the public keys to a folder you can give to guards
   verify         load every key and check that the active key can sign
@@ -205,7 +205,7 @@ Example:
   pqproxy keys generate -dir keys
 
 $ pqproxy keys generate -h
-pqproxy keys generate: create a signing key and make it the active one
+pqproxy keys generate: create a signing key (the first key in a folder becomes the active one)
 
 Usage:
   pqproxy keys generate -dir DIR [-alg ML-DSA-65]
@@ -215,7 +215,7 @@ Example:
 
 Flags:
   -alg string
-      ML-DSA-44, ML-DSA-65 or ML-DSA-87; leave the default unless you have a written reason (default ML-DSA-65)
+      ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHAKE-128s or SLH-DSA-SHAKE-256s; leave the default unless you have a written reason (default ML-DSA-65)
   -dir string
       key folder (default keys)
   -hosts string
@@ -224,17 +224,27 @@ Flags:
       also write a self-signed test TLS certificate to this folder
 
 $ pqproxy keys rotate -h
-pqproxy keys rotate: create a new active key; old keys keep verifying until removed
+pqproxy keys rotate: replace the signing key in two steps: --stage a new key, then --promote it once guards have it
 
 Usage:
-  pqproxy keys rotate -dir DIR
+  pqproxy keys rotate -dir DIR (--stage [-alg ALG] | --promote [-max-ttl 1h] [--force])
 
 Example:
-  pqproxy keys rotate -dir keys
+  pqproxy keys rotate --stage -dir keys
 
 Flags:
+  -alg string
+      with --stage: algorithm of the new key. Default: same as the active key
   -dir string
       key folder (default keys)
+  -force
+      with --promote: promote even if max-ttl has not passed since staging
+  -max-ttl duration
+      with --promote: how long guards may cache the old key set (the edge's max_ttl) (default 1h0m0s)
+  -promote
+      make the staged key the one that signs
+  -stage
+      create the next key and publish it without signing with it yet
 
 $ pqproxy keys list -h
 pqproxy keys list: list the keys in a folder

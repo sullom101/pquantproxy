@@ -7,7 +7,8 @@ import (
 
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
@@ -103,11 +104,11 @@ func (o *initOptions) run(env *cli.Env, fs *flag.FlagSet) int {
 	}
 	var steps []string
 	if o.idp != "" || o.client != "" {
-		kid, err := keyring.Generate(filepath.Join(o.dir, "keys"), alg)
+		kid, err := local.Generate(filepath.Join(o.dir, "keys"), keys.Algorithm(alg))
 		if err != nil {
 			return fail("%v", err)
 		}
-		if err := keyring.ExportPublic(filepath.Join(o.dir, "keys"), filepath.Join(o.dir, "pub")); err != nil {
+		if _, err := local.ExportPublic(filepath.Join(o.dir, "keys"), filepath.Join(o.dir, "pub")); err != nil {
 			return fail("%v", err)
 		}
 		c.Signer = &config.Signer{Local: &config.LocalSigner{Dir: "keys"}}
@@ -119,7 +120,7 @@ func (o *initOptions) run(env *cli.Env, fs *flag.FlagSet) int {
 		c.IDPs = []config.IDP{{Name: o.idpName, CountersignedBy: &config.CountersignedBy{KeysDir: "pub"}}}
 	} else if o.app != "" {
 		for _, src := range cli.SplitList(o.trust) {
-			if err := keyring.ExportPublic(src, filepath.Join(o.dir, "trust")); err != nil {
+			if _, err := local.ExportPublic(src, filepath.Join(o.dir, "trust")); err != nil {
 				return fail("could not read the public keys in %s: %v", src, err)
 			}
 			env.Printf("Copied public keys from %s.\n", src)
