@@ -1,0 +1,7 @@
+config has 3 problems:
+  - listen: route "g" is served inline, but there is no listen address
+    Fix: add listen: ":8443" and a tls section
+  - routes[1]: egress route "x" signs requests, but there is no signer
+    Fix: add signer: {local: {dir: keys}} and create the key with: pqproxy keys generate -dir keys
+  - listen: egress route "x" needs a listener for the local client
+    Fix: add listen: 127.0.0.1:8480

@@ -1,0 +1,27 @@
+config has 13 problems:
+  - profile: "fast" is not a profile
+    Fix: set profile to default or cnsa2
+  - clock_skew: 10m is more than the 5m maximum
+    Fix: set clock_skew to 5m or less, and fix the clocks with NTP
+  - reload_interval: 10ms is too short
+    Fix: set reload_interval to 1s or more (30s is usual)
+  - drain_delay: cannot be negative
+    Fix: set drain_delay to 5s or another positive duration
+  - admin: "nope" is not an address
+    Fix: write it as host:port or :port, for example 127.0.0.1:9090
+  - listen: "8443" is not an address
+    Fix: write it as host:port or :port, for example 127.0.0.1:9090
+  - tls.policy: "classic" is not a TLS policy
+    Fix: set tls.policy to pq-only, cnsa2 or pq-preferred
+  - tls.certificates[0]: needs both cert and key
+    Fix: set cert to the certificate PEM file and key to its private key file
+  - signer.type: "hsm" is not a signer type
+    Fix: set signer.type to local, aws-kms, vault-transit or vault-kv
+  - routes[0].role: "router" is not a role
+    Fix: set role to edge (in front of an IdP), guard (in front of an app or API) or egress (beside a client that calls out)
+  - decision_log.sample_allowed: 1.5 is outside 0 to 1
+    Fix: set it between 0 (log no allowed decisions) and 1 (log all)
+  - decision_log.max_files: must be at least 1
+    Fix: set max_files: 10
+  - decision_log.max_size: 1KiB is smaller than 1MiB
+    Fix: set max_size: 100MiB

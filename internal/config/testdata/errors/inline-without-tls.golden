@@ -1,0 +1,7 @@
+config has 3 problems:
+  - routes[0].match.path_prefix: "api" must start with /
+    Fix: write it like /api
+  - tls: route "g" accepts client connections, so the listener needs TLS
+    Fix: add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pqproxy init
+  - routes[0].upstreams: route "g" has no upstream
+    Fix: add upstreams: ["http://127.0.0.1:8080"] (the service behind pqproxy)

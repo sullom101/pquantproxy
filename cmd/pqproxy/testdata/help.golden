@@ -1,0 +1,407 @@
+$ pqproxy -h
+pqproxy: post-quantum signatures for logins, without changing your identity provider or apps
+
+Usage:
+  pqproxy <command> [flags]
+
+Commands:
+  run       run the proxy
+  init      create keys, a TLS certificate and a config file
+  check     explain what a config does and list what to fix
+  scan      check identity providers and apps for post-quantum readiness
+  coverage  show how much traffic carries post-quantum signatures right now
+  report    write an evidence report from decision logs
+  enforce   switch a route or IdP from monitor to enforce
+  monitor   switch a route or IdP back to monitor (log, do not block)
+  keys      create, list, rotate and share signing keys
+  root      manage the SLH-DSA root key that signs key sets
+  keyset    inspect signed key sets
+  config    convert, print and describe config files
+  version   print the version and how this binary was built
+
+Run "pqproxy <command> -h" for the flags of a command and an example.
+
+$ pqproxy run -h
+pqproxy run: run the proxy
+
+Usage:
+  pqproxy run -config FILE  |  -role edge|guard|egress -upstream URL [flags]
+
+Example:
+  pqproxy run -config pqproxy.yaml
+
+Flags:
+  -admin string
+      single-route mode: admin address for /healthz, /readyz, /status and /metrics (default 127.0.0.1:9090)
+  -cert string
+      single-route mode: TLS certificate (PEM)
+  -config string
+      config file (YAML or JSON). When set, the single-route flags are ignored
+  -form-fields string
+      single-route mode: form fields carrying assertions (default SAMLResponse,wresult; "none" to disable)
+  -health-path string
+      single-route mode: upstream health check path (default: TCP connect)
+  -idp string
+      single-route mode: IdP name used in countersignatures, logs and metrics (default default)
+  -key string
+      single-route mode: TLS private key (PEM)
+  -keys string
+      single-route mode: key folder (private keys for edge and egress, public keys for guard) (default ./keys)
+  -listen string
+      single-route mode: listener address (default :8443)
+  -max-ttl duration
+      single-route mode, edge only: longest countersignature lifetime (default 1h0m0s)
+  -mode string
+      single-route mode, guard only: enforce, monitor or off (default enforce)
+  -role string
+      single-route mode: edge (in front of an IdP), guard (in front of an app) or egress (beside a client) (default edge)
+  -tls-policy string
+      single-route mode: pq-only, cnsa2 or pq-preferred (default pq-only)
+  -token-paths string
+      single-route mode, edge only: token endpoint paths to countersign (default: common IdP paths)
+  -upstream string
+      single-route mode: URL of the protected service; comma-separate several copies for failover
+  -upstream-ca string
+      single-route mode: CA bundle for an https upstream (default: system roots)
+  -upstream-tls-policy string
+      single-route mode: key exchange policy for an https upstream
+  -wrap
+      single-route mode, edge only: wrap access tokens (false adds a detached countersignature field instead) (default true)
+
+$ pqproxy init -h
+pqproxy init: create keys, a TLS certificate and a config file
+
+Usage:
+  pqproxy init (-idp URL | -app URL -trust DIR | -client URL) [flags]
+
+Say what you want to protect:
+
+  Your identity provider (Keycloak, ADFS, your own login service):
+    pqproxy init -idp http://127.0.0.1:8080
+
+  An app or API that accepts tokens or SAML logins:
+    pqproxy init -app http://127.0.0.1:3000 -trust ./pq-idp/pub
+
+  Both, behind one gateway (needs a host name for each):
+    pqproxy init -idp http://idp:8080 -idp-host login.example.com \
+                 -app http://api:3000 -app-host api.example.com
+
+  A program that calls another service (SCIM provisioning, backend jobs):
+    pqproxy init -client https://scim.vendor.example
+
+Example:
+  pqproxy init -dir ./pq-idp -idp http://127.0.0.1:8080
+
+Flags:
+  -admin string
+      address for health checks and metrics (default 127.0.0.1:9090)
+  -app string
+      address of the app or API to protect; comma-separate several copies
+  -app-host string
+      public host name of the app or API
+  -cert string
+      your TLS certificate (default: a self-signed one for testing)
+  -client string
+      address of a remote service your program calls
+  -client-ca string
+      with -client: CA file for the remote service, if it is not publicly trusted
+  -cnsa2
+      use the CNSA 2.0 suite (ML-KEM-1024, ML-DSA-87)
+  -dir string
+      folder to create (default ./pq)
+  -enforce
+      with -app: block unsigned logins from the start (default: monitor first)
+  -idp string
+      address of your identity provider; comma-separate several copies
+  -idp-host string
+      public host name of the identity provider
+  -keep-existing
+      do nothing if the folder is already set up
+  -key string
+      your TLS private key
+  -listen string
+      listener address (default :8443, or 127.0.0.1:8480 for -client)
+  -name string
+      short name for the identity provider, used in logs and policy rules (default idp)
+  -trust pqproxy init -idp
+      with -app only: the pub folder created by pqproxy init -idp; comma-separate several
+
+$ pqproxy check -h
+pqproxy check: explain what a config does and list what to fix
+
+Usage:
+  pqproxy check -config FILE [-offline] [-json]
+
+Example:
+  pqproxy check -config pqproxy.yaml
+
+Flags:
+  -config string
+      config file to check (default pqproxy.yaml)
+  -json
+      print the result as JSON
+  -offline
+      do not connect to upstream services
+
+$ pqproxy scan -h
+pqproxy scan: check identity providers and apps for post-quantum readiness
+
+Usage:
+  pqproxy scan -idp URL [-out FILE]
+
+Example:
+  pqproxy scan -idp https://login.example.com
+
+$ pqproxy coverage -h
+pqproxy coverage: show how much traffic carries post-quantum signatures right now
+
+Usage:
+  pqproxy coverage -admin URL[,URL...] [-since 1h] [-json]
+
+Example:
+  pqproxy coverage -admin http://127.0.0.1:9090
+
+$ pqproxy report -h
+pqproxy report: write an evidence report from decision logs
+
+Usage:
+  pqproxy report -logs GLOB -config FILE [-since 30d] [-format md|html|json] -out FILE
+
+Example:
+  pqproxy report -logs '/var/log/pqproxy/*.jsonl' -config pqproxy.yaml -out report.md
+
+$ pqproxy enforce -h
+pqproxy enforce: switch a route or IdP from monitor to enforce
+
+Usage:
+  pqproxy enforce -config FILE (-route NAME | -idp NAME) [-force]
+
+Example:
+  pqproxy enforce -config pqproxy.yaml -route billing
+
+$ pqproxy monitor -h
+pqproxy monitor: switch a route or IdP back to monitor (log, do not block)
+
+Usage:
+  pqproxy monitor -config FILE (-route NAME | -idp NAME)
+
+Example:
+  pqproxy monitor -config pqproxy.yaml -route billing
+
+$ pqproxy keys -h
+pqproxy keys: create, list, rotate and share signing keys
+
+Usage:
+  pqproxy keys <command> [flags]
+
+Commands:
+  generate       create a signing key and make it the active one
+  rotate         create a new active key; old keys keep verifying until removed
+  list           list the keys in a folder
+  export-public  copy the public keys to a folder you can give to guards
+  verify         load every key and check that the active key can sign
+
+Example:
+  pqproxy keys generate -dir keys
+
+$ pqproxy keys generate -h
+pqproxy keys generate: create a signing key and make it the active one
+
+Usage:
+  pqproxy keys generate -dir DIR [-alg ML-DSA-65]
+
+Example:
+  pqproxy keys generate -dir keys
+
+Flags:
+  -alg string
+      ML-DSA-44, ML-DSA-65 or ML-DSA-87; leave the default unless you have a written reason (default ML-DSA-65)
+  -dir string
+      key folder (default keys)
+  -hosts string
+      with -tls: host names for the certificate (default localhost,127.0.0.1)
+  -tls string
+      also write a self-signed test TLS certificate to this folder
+
+$ pqproxy keys rotate -h
+pqproxy keys rotate: create a new active key; old keys keep verifying until removed
+
+Usage:
+  pqproxy keys rotate -dir DIR
+
+Example:
+  pqproxy keys rotate -dir keys
+
+Flags:
+  -dir string
+      key folder (default keys)
+
+$ pqproxy keys list -h
+pqproxy keys list: list the keys in a folder
+
+Usage:
+  pqproxy keys list -dir DIR
+
+Example:
+  pqproxy keys list -dir keys
+
+Flags:
+  -dir string
+      key folder (default keys)
+
+$ pqproxy keys export-public -h
+pqproxy keys export-public: copy the public keys to a folder you can give to guards
+
+Usage:
+  pqproxy keys export-public -dir DIR -out DIR
+
+Example:
+  pqproxy keys export-public -dir keys -out pub
+
+Flags:
+  -dir string
+      key folder (default keys)
+  -out string
+      folder to write the public keys to (default pub)
+
+$ pqproxy keys verify -h
+pqproxy keys verify: load every key and check that the active key can sign
+
+Usage:
+  pqproxy keys verify -dir DIR
+
+Example:
+  pqproxy keys verify -dir keys
+
+Flags:
+  -dir string
+      key folder (default keys)
+
+$ pqproxy root -h
+pqproxy root: manage the SLH-DSA root key that signs key sets
+
+Usage:
+  pqproxy root <command> [flags]
+
+Commands:
+  init    create a root key
+  sign    sign a key set with the root key
+  verify  check a signed key set against root public keys
+
+Example:
+  pqproxy root init -dir root
+
+$ pqproxy root init -h
+pqproxy root init: create a root key
+
+Usage:
+  pqproxy root init -dir DIR
+
+Example:
+  pqproxy root init -dir root
+
+$ pqproxy root sign -h
+pqproxy root sign: sign a key set with the root key
+
+Usage:
+  pqproxy root sign -dir DIR -in FILE -out FILE
+
+Example:
+  pqproxy root sign -dir root -in keyset.json -out keyset.signed.json
+
+$ pqproxy root verify -h
+pqproxy root verify: check a signed key set against root public keys
+
+Usage:
+  pqproxy root verify -roots FILES -in FILE
+
+Example:
+  pqproxy root verify -roots root.pub -in keyset.signed.json
+
+$ pqproxy keyset -h
+pqproxy keyset: inspect signed key sets
+
+Usage:
+  pqproxy keyset <command> [flags]
+
+Commands:
+  show  print a key set and check its signature
+
+Example:
+  pqproxy keyset show -url https://edge.internal/.well-known/pqproxy/keyset
+
+$ pqproxy keyset show -h
+pqproxy keyset show: print a key set and check its signature
+
+Usage:
+  pqproxy keyset show -url URL | -file FILE [-roots FILES]
+
+Example:
+  pqproxy keyset show -file keyset.json -roots root.pub
+
+$ pqproxy config -h
+pqproxy config: convert, print and describe config files
+
+Usage:
+  pqproxy config <command> [flags]
+
+Commands:
+  migrate         convert a pqproxy 0.2 config file to version 2
+  print-defaults  print an example config with every default filled in
+  schema          print the JSON Schema of the config file, for editors
+
+Example:
+  pqproxy config migrate -in old.json -out pqproxy.yaml
+
+$ pqproxy config migrate -h
+pqproxy config migrate: convert a pqproxy 0.2 config file to version 2
+
+Usage:
+  pqproxy config migrate -in FILE -out FILE [-tenant NAME]
+
+Example:
+  pqproxy config migrate -in pqproxy.json -out pqproxy.yaml
+
+Flags:
+  -in string
+      pqproxy 0.2 config file (JSON)
+  -out string
+      version 2 file to write (.yaml or .json); - for standard output
+  -tenant string
+      tenant to convert, for files with several tenants
+
+$ pqproxy config print-defaults -h
+pqproxy config print-defaults: print an example config with every default filled in
+
+Usage:
+  pqproxy config print-defaults [-format yaml|json]
+
+Example:
+  pqproxy config print-defaults > pqproxy.yaml
+
+Flags:
+  -format string
+      yaml or json (default yaml)
+
+$ pqproxy config schema -h
+pqproxy config schema: print the JSON Schema of the config file, for editors
+
+Usage:
+  pqproxy config schema 
+
+Example:
+  pqproxy config schema > pqproxy.schema.json
+
+$ pqproxy version -h
+pqproxy version: print the version and how this binary was built
+
+Usage:
+  pqproxy version [-json]
+
+Example:
+  pqproxy version -json
+
+Flags:
+  -json
+      print as JSON
+

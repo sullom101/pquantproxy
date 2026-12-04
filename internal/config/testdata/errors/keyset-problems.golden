@@ -1,0 +1,9 @@
+config has 4 problems:
+  - keyset.publish.path: "keyset" must start with /
+    Fix: use the default /.well-known/pqproxy/keyset
+  - keyset.publish.validity: 10m is too short; guards would reject the key set between refreshes
+    Fix: set validity to 24h or more (168h is usual)
+  - keyset.publish.root.type: "hsm" is not a root type
+    Fix: set it to local or vault-transit
+  - keyset.publish: publishing a key set needs a signer
+    Fix: add a signer section, or remove keyset.publish

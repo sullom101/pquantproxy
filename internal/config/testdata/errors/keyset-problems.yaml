@@ -1,0 +1,4 @@
+version: 2
+keyset:
+  publish: {path: keyset, validity: 10m, root: {type: hsm}}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

@@ -1,0 +1,12 @@
+version: 2
+profile: fast
+admin: nope
+clock_skew: 10m
+reload_interval: 10ms
+drain_delay: -1s
+listen: "8443"
+tls: {policy: classic, certificates: [{cert: c.pem}]}
+signer: {type: hsm}
+routes:
+  - {name: a, role: router}
+decision_log: {sample_allowed: 1.5, max_files: -1, max_size: 1KiB}

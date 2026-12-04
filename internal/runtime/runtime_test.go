@@ -1,0 +1,341 @@
+package runtime
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/metrics"
+	"github.com/sullom101/pqproxy/internal/selfsigned"
+)
+
+type fixture struct {
+	dir, cfg, log string
+	reload        chan struct{}
+	srv           atomic.Pointer[Server]
+	done          chan error
+	cancel        context.CancelFunc
+	m             *metrics.Set
+}
+
+const baseConfig = `version: 2
+admin: 127.0.0.1:0
+listen: 127.0.0.1:0
+drain_delay: 300ms
+reload_interval: 1s
+tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}
+idps: [{name: corp, countersigned_by: {keys_dir: pub}}]
+decision_log: {path: decisions.jsonl}
+routes: [{name: app, role: guard, upstreams: ["http://127.0.0.1:1"], mode: %s}]
+tunnels: [{mode: out, listen: "127.0.0.1:0", upstream: "127.0.0.1:1"}]
+`
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	if _, err := keyring.Generate(filepath.Join(dir, "keys"), "ML-DSA-65"); err != nil {
+		t.Fatal(err)
+	}
+	if err := keyring.ExportPublic(filepath.Join(dir, "keys"), filepath.Join(dir, "pub")); err != nil {
+		t.Fatal(err)
+	}
+	if err := selfsigned.Write(filepath.Join(dir, "tls"), []string{"localhost"}); err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{dir: dir, cfg: filepath.Join(dir, "pqproxy.yaml"), log: filepath.Join(dir, "decisions.jsonl"), reload: make(chan struct{}), done: make(chan error, 1), m: metrics.NewSet(metrics.NewRegistry())}
+	f.write(t, "monitor")
+	return f
+}
+
+func (f *fixture) write(t *testing.T, mode string) {
+	t.Helper()
+	f.writeRaw(t, strings.Replace(baseConfig, "%s", mode, 1))
+}
+
+func (f *fixture) writeRaw(t *testing.T, s string) {
+	t.Helper()
+	if err := os.WriteFile(f.cfg, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Make sure the modification time moves even on coarse clocks.
+	future := time.Now().Add(time.Duration(len(s)) * time.Millisecond)
+	if err := os.Chtimes(f.cfg, future, future); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) start(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	f.cancel = cancel
+	ready := make(chan struct{})
+	go func() {
+		f.done <- Run(ctx, Options{
+			Load:    func() (*config.Config, error) { return config.Load(f.cfg) },
+			Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Metrics: f.m, Version: "test", Commit: "c0ffee", Reload: f.reload,
+			Ready: func(s *Server) { f.srv.Store(s); close(ready) },
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-f.done:
+		t.Fatalf("Run: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("did not start")
+	}
+	t.Cleanup(func() {
+		cancel()
+		if err := <-f.done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+}
+
+func (f *fixture) admin(t *testing.T, path string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://"+f.srv.Load().Addrs()["admin"]+path, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+func (f *fixture) status(t *testing.T) Status {
+	t.Helper()
+	_, body := f.admin(t, "/status")
+	var s Status
+	if err := json.Unmarshal([]byte(body), &s); err != nil {
+		t.Fatalf("%v: %s", err, body)
+	}
+	return s
+}
+
+func dial(t *testing.T, addr string, timeout time.Duration) (net.Conn, error) {
+	t.Helper()
+	d := &net.Dialer{Timeout: timeout}
+	return d.DialContext(t.Context(), "tcp", addr)
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAdminEndpoints(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	if c, body := f.admin(t, "/healthz"); c != 200 || body != "ok\n" {
+		t.Fatalf("healthz %d %q", c, body)
+	}
+	if c, _ := f.admin(t, "/readyz"); c != 200 {
+		t.Fatalf("readyz %d", c)
+	}
+	s := f.status(t)
+	if s.Version != "test" || s.Commit != "c0ffee" || len(s.Routes) != 1 || s.Routes[0].Mode != "monitor" || s.LastReloadError != "" || len(s.ConfigHash) != 16 {
+		t.Fatalf("status %+v", s)
+	}
+	if _, ok := s.Upstreams["app"]; !ok {
+		t.Fatalf("status lacks upstream health: %+v", s.Upstreams)
+	}
+	_, m := f.admin(t, "/metrics")
+	for _, want := range []string{
+		`pqproxy_build_info{version="test",commit="c0ffee"`,
+		`pqproxy_policy_mode{rule="default",mode="monitor"} 1`,
+		`pqproxy_policy_mode{rule="route:app",mode="monitor"} 1`,
+		`pqproxy_upstream_up{route="app",upstream="http://127.0.0.1:1"}`,
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("/metrics lacks %s:\n%s", want, m)
+		}
+	}
+	// The listener speaks post-quantum TLS and counts the handshake.
+	d := &tls.Dialer{Config: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}} //nolint:gosec // test against a self-signed certificate
+	conn, err := d.DialContext(t.Context(), "tcp", f.srv.Load().Addrs()["inline"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	waitFor(t, "handshake metric", func() bool {
+		_, m := f.admin(t, "/metrics")
+		return strings.Contains(m, `pqproxy_tls_handshakes_total{listener="inline",group="X25519MLKEM768",pq="true"} 1`)
+	})
+	if _, ok := f.srv.Load().Addrs()["tunnel/0"]; !ok {
+		t.Error("tunnel listener missing")
+	}
+	if f.srv.Load().Config().Routes[0].Name != "app" {
+		t.Error("Config()")
+	}
+}
+
+func TestReloadSuccessAndPolicyChange(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	f.write(t, "enforce")
+	// Picked up by the file poll, without a signal.
+	waitFor(t, "reload by file change", func() bool { return f.status(t).Routes[0].Mode == "enforce" })
+	if f.m.ConfigReloads.Value("ok") != 1 {
+		t.Fatalf("reloads ok = %v", f.m.ConfigReloads.Value("ok"))
+	}
+	waitFor(t, "policy_change in the log", func() bool {
+		b, _ := os.ReadFile(f.log)
+		return strings.Contains(string(b), `"rule":"route:app","old_mode":"monitor","new_mode":"enforce"`)
+	})
+}
+
+func TestReloadFailureKeepsOldConfig(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	f.writeRaw(t, "version: 2\nroutes: [{role: guard, mode: sideways}]\n")
+	waitFor(t, "reload error", func() bool { return strings.Contains(f.status(t).LastReloadError, "sideways") })
+	if f.m.ConfigReloads.Value("error") != 1 {
+		t.Fatalf("errors = %v", f.m.ConfigReloads.Value("error"))
+	}
+	if c, _ := f.admin(t, "/readyz"); c != 200 {
+		t.Fatal("a bad reload made the process unready")
+	}
+	if f.status(t).Routes[0].Mode != "monitor" {
+		t.Fatal("old config replaced")
+	}
+	// The same broken file is reported once, not on every poll.
+	time.Sleep(2500 * time.Millisecond)
+	if f.m.ConfigReloads.Value("error") != 1 {
+		t.Fatalf("the same failure was counted again: %v", f.m.ConfigReloads.Value("error"))
+	}
+	// Moving a listener needs a restart, so the reload is refused.
+	f.writeRaw(t, strings.Replace(strings.Replace(baseConfig, "%s", "monitor", 1), "listen: 127.0.0.1:0", "listen: 127.0.0.1:1", 1))
+	waitFor(t, "listener change refused", func() bool { return strings.Contains(f.status(t).LastReloadError, "restart") })
+}
+
+func TestSIGHUPForcesReload(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	f.reload <- struct{}{}
+	waitFor(t, "forced reload", func() bool { return f.m.ConfigReloads.Value("ok") == 1 })
+}
+
+// Drain order: readiness fails while the listener still accepts
+// connections, and only after drain_delay does the listener close. The
+// decision log is flushed when Run returns.
+func TestDrainOrderAndLogFlush(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	inline := f.srv.Load().Addrs()["inline"]
+	adminAddr := f.srv.Load().Addrs()["admin"]
+	f.cancel()
+	waitFor(t, "readyz to fail", func() bool { c, _ := f.admin(t, "/readyz"); return c == http.StatusServiceUnavailable })
+	if !f.status(t).Draining {
+		t.Fatal("status does not say draining")
+	}
+	c, err := dial(t, inline, time.Second)
+	if err != nil {
+		t.Fatalf("listener closed before drain_delay ended: %v", err)
+	}
+	_ = c.Close()
+	select {
+	case err := <-f.done:
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.done <- nil // for the cleanup
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return")
+	}
+	if c, err := dial(t, inline, 200*time.Millisecond); err == nil {
+		_ = c.Close()
+		t.Fatal("listener still open after Run returned")
+	}
+	if c, err := dial(t, adminAddr, 200*time.Millisecond); err == nil {
+		_ = c.Close()
+		t.Fatal("admin still open after Run returned")
+	}
+	fh, err := os.Open(f.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fh.Close() }()
+	lines := 0
+	sc := bufio.NewScanner(fh)
+	for sc.Scan() {
+		var e map[string]any
+		if err := json.Unmarshal(sc.Bytes(), &e); err != nil {
+			t.Fatalf("bad log line %q", sc.Text())
+		}
+		lines++
+	}
+	if lines < 2 {
+		t.Fatalf("decision log has %d lines, want the startup policy_change events", lines)
+	}
+}
+
+func TestStartupFailures(t *testing.T) {
+	f := newFixture(t)
+	run := func() error {
+		return Run(context.Background(), Options{Load: func() (*config.Config, error) { return config.Load(f.cfg) }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: metrics.NewSet(metrics.NewRegistry())})
+	}
+	// Port already taken: startup fails instead of half-starting.
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	f.writeRaw(t, strings.Replace(strings.Replace(baseConfig, "%s", "monitor", 1), "admin: 127.0.0.1:0", "admin: "+ln.Addr().String(), 1))
+	if err := run(); err == nil || !strings.Contains(err.Error(), "admin") {
+		t.Fatalf("admin port clash: %v", err)
+	}
+	f.writeRaw(t, strings.Replace(strings.Replace(baseConfig, "%s", "monitor", 1), "listen: 127.0.0.1:0", "listen: "+ln.Addr().String(), 1))
+	if err := run(); err == nil || !strings.Contains(err.Error(), "listen") {
+		t.Fatalf("listener port clash: %v", err)
+	}
+	f.writeRaw(t, "version: 2\n")
+	if err := run(); err == nil {
+		t.Fatal("invalid config started")
+	}
+	f.writeRaw(t, strings.Replace(strings.Replace(baseConfig, "%s", "monitor", 1), "keys_dir: pub", "keys_dir: nowhere", 1))
+	if err := run(); err == nil {
+		t.Fatal("missing keys started")
+	}
+	f.writeRaw(t, strings.Replace(strings.Replace(baseConfig, "%s", "monitor", 1), "path: decisions.jsonl", "path: /dev/null/x/decisions.jsonl", 1))
+	if err := run(); err == nil || !strings.Contains(err.Error(), "decision_log") {
+		t.Fatalf("unwritable decision log: %v", err)
+	}
+}
+
+func TestSameListeners(t *testing.T) {
+	a := &config.Config{Listen: ":1", Admin: "a", TLS: &config.TLS{Policy: "pq-only"}, Tunnels: []config.Tunnel{{Name: "t"}}}
+	for name, b := range map[string]*config.Config{
+		"policy":  {Listen: ":1", Admin: "a", TLS: &config.TLS{Policy: "cnsa2"}, Tunnels: []config.Tunnel{{Name: "t"}}},
+		"tunnels": {Listen: ":1", Admin: "a", TLS: &config.TLS{Policy: "pq-only"}},
+		"tunnel":  {Listen: ":1", Admin: "a", TLS: &config.TLS{Policy: "pq-only"}, Tunnels: []config.Tunnel{{Name: "u"}}},
+		"admin":   {Listen: ":1", Admin: "b", TLS: &config.TLS{Policy: "pq-only"}},
+	} {
+		if sameListeners(a, b) == nil {
+			t.Errorf("%s change accepted", name)
+		}
+	}
+	if !isLoopback("localhost:1") || isLoopback("10.0.0.1:1") || isLoopback("nope") {
+		t.Error("isLoopback")
+	}
+}

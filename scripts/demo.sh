@@ -28,7 +28,7 @@ step "Set up the proxy beside the SCIM client (it calls the app's proxy)"
 "$B/pqproxy" init -dir "$WORK/scim" -client https://localhost:9443 -client-ca "$WORK/app/tls/cert.pem" \
   -listen 127.0.0.1:8480 -admin 127.0.0.1:9903
 # The app proxy must also trust the SCIM signer: hand it that public key.
-"$B/pqkeygen" -keys "$WORK/scim/pub" -public "$WORK/app/keys"
+"$B/pqproxy" keys export-public -dir "$WORK/scim/pub" -out "$WORK/app/trust"
 
 # The app answers 401 without a token once it has fetched the IdP key.
 for _ in $(seq 100); do
@@ -36,23 +36,24 @@ for _ in $(seq 100); do
 done
 
 step "pqproxy check (app proxy)"
-"$B/pqproxy" check -config "$WORK/app/pqproxy.json"
+"$B/pqproxy" check -config "$WORK/app/pqproxy.yaml"
 
-"$B/pqproxy" -config "$WORK/idp/pqproxy.json"  2>"$WORK/edge.log" &
-"$B/pqproxy" -config "$WORK/scim/pqproxy.json" 2>"$WORK/egress.log" &
-"$B/pqproxy" -config "$WORK/app/pqproxy.json"  2>"$WORK/guard.log" &
+"$B/pqproxy" run -config "$WORK/idp/pqproxy.yaml"  2>"$WORK/edge.log" &
+"$B/pqproxy" run -config "$WORK/scim/pqproxy.yaml" 2>"$WORK/egress.log" &
+"$B/pqproxy" run -config "$WORK/app/pqproxy.yaml"  2>"$WORK/guard.log" &
 GUARD=$!
 
 for port in 9901 9902 9903; do
   for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/readyz" >/dev/null && break; sleep 0.1; done
 done
 step "Switch the app proxy from monitor to enforce, without a restart"
-sed -i.bak 's/"mode": "monitor"/"mode": "enforce"/' "$WORK/app/pqproxy.json"
+sed -i.bak 's/mode: monitor/mode: enforce/' "$WORK/app/pqproxy.yaml"
 kill -HUP "$GUARD"
+reloaded='pqproxy_config_reloads_total{result="ok"} 1'
 for _ in $(seq 50); do
-  curl -s http://127.0.0.1:9902/debug/vars | grep -q '"pq_config_reloads": 1' && break; sleep 0.1
+  curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && break; sleep 0.1
 done
-curl -s http://127.0.0.1:9902/debug/vars | grep -q '"pq_config_reloads": 1' && echo "reloaded: now enforcing"
+curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && echo "reloaded: now enforcing"
 
 step "Client walk-through"
 "$B/pqclient" -edge https://localhost:8443 -guard https://localhost:9443 -egress http://127.0.0.1:8480 \
@@ -61,4 +62,4 @@ step "Client walk-through"
 
 step "App proxy status and metrics"
 curl -s http://127.0.0.1:9902/status; echo
-curl -s http://127.0.0.1:9902/debug/vars | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({k:v for k,v in d.items() if k.startswith("pq_")}, indent=2))'
+curl -s http://127.0.0.1:9902/metrics | grep -E '^pqproxy_(policy_mode|tls_handshakes_total|config_reloads_total|upstream_up)'

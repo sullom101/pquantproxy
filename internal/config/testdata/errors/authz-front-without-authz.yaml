@@ -1,0 +1,5 @@
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+idps: [{name: i, countersigned_by: {keys_dir: pub}}]
+routes: [{name: g, role: guard, front: authz, upstreams: ["http://127.0.0.1:1"]}]

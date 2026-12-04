@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -24,49 +25,60 @@ import (
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
-// managed builds a two-tenant gateway (the managed-SaaS shape): each tenant
-// has its own certificate, signing key, IdP and API, all behind one listener.
+// managed builds one gateway process for one organisation: an edge in front
+// of its IdP and a guard in front of its API, routed by host name behind one
+// listener. Two organisations run two processes.
 type managed struct {
 	url    string
 	cfg    *config.Config
 	client func(serverName string) *http.Client
 }
 
-func newManaged(t *testing.T) *managed {
+func gatewayConfig(t *testing.T, name, idpURL, apiURL string) (*config.Config, string) {
 	t.Helper()
-	dir := t.TempDir()
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	roots := x509.NewCertPool()
-	cfg := &config.Config{Listen: "127.0.0.1:0"}
-	for _, name := range []string{"acme", "globex"} {
-		key, _ := rsa.GenerateKey(rand.Reader, 2048)
-		idp := httptest.NewServer((&demo.IDP{Key: key, Issuer: name}).Handler())
-		api := httptest.NewServer((&demo.API{IDPKey: &key.PublicKey}).Handler())
-		t.Cleanup(idp.Close)
-		t.Cleanup(api.Close)
-		td := filepath.Join(dir, name)
-		if _, err := keyring.Generate(filepath.Join(td, "keys"), "ML-DSA-65"); err != nil {
-			t.Fatal(err)
-		}
-		login, apiHost := "login."+name+".test", "api."+name+".test"
-		if err := selfsigned.Write(filepath.Join(td, "tls"), []string{login, apiHost}); err != nil {
-			t.Fatal(err)
-		}
-		pem, _ := os.ReadFile(filepath.Clean(filepath.Join(td, "tls", "cert.pem")))
-		roots.AppendCertsFromPEM(pem)
-		cfg.Tenants = append(cfg.Tenants, config.Tenant{
-			Name: name, Hosts: []string{login, apiHost},
-			Cert: filepath.Join(td, "tls", "cert.pem"), Key: filepath.Join(td, "tls", "key.pem"),
-			Keys: filepath.Join(td, "keys"),
-			Routes: []config.Route{
-				{Host: login, Role: config.RoleEdge, Upstreams: []string{idp.URL}},
-				{Host: apiHost, Role: config.RoleGuard, Upstreams: []string{"http://127.0.0.1:1", api.URL}},
-			},
-		})
-	}
-	if err := cfg.Finish(); err != nil {
+	td := filepath.Join(t.TempDir(), name)
+	if _, err := keyring.Generate(filepath.Join(td, "keys"), "ML-DSA-65"); err != nil {
 		t.Fatal(err)
 	}
+	if err := keyring.ExportPublic(filepath.Join(td, "keys"), filepath.Join(td, "pub")); err != nil {
+		t.Fatal(err)
+	}
+	login, apiHost := "login."+name+".test", "api."+name+".test"
+	if err := selfsigned.Write(filepath.Join(td, "tls"), []string{login, apiHost}); err != nil {
+		t.Fatal(err)
+	}
+	yaml := fmt.Sprintf(`
+version: 2
+listen: 127.0.0.1:0
+tls:
+  certificates:
+    - {hosts: [%[1]s, %[2]s], cert: tls/cert.pem, key: tls/key.pem}
+signer: {local: {dir: keys}}
+idps: [{name: %[3]s, countersigned_by: {keys_dir: pub}}]
+policy: {default: {mode: enforce}}
+routes:
+  - {name: login, role: edge, idp: %[3]s, match: {host: %[1]s}, upstreams: [%[4]q]}
+  - {name: api, role: guard, match: {host: %[2]s}, upstreams: ["http://127.0.0.1:1", %[5]q]}
+`, login, apiHost, name, idpURL, apiURL)
+	cfg, err := config.Parse([]byte(yaml), "yaml", td, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg, td
+}
+
+func newManaged(t *testing.T, name string) *managed {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	roots := x509.NewCertPool()
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	idp := httptest.NewServer((&demo.IDP{Key: key, Issuer: name}).Handler())
+	api := httptest.NewServer((&demo.API{IDPKey: &key.PublicKey}).Handler())
+	t.Cleanup(idp.Close)
+	t.Cleanup(api.Close)
+	cfg, td := gatewayConfig(t, name, idp.URL, api.URL)
+	pem, _ := os.ReadFile(filepath.Clean(filepath.Join(td, "tls", "cert.pem")))
+	roots.AppendCertsFromPEM(pem)
 	rt, err := Build(cfg, log)
 	if err != nil {
 		t.Fatal(err)
@@ -123,9 +135,9 @@ func (m *managed) orders(t *testing.T, sni, host, bearer string) int {
 	return resp.StatusCode
 }
 
-func TestManagedGatewayRoutesByHost(t *testing.T) {
-	m := newManaged(t)
+func TestGatewayRoutesByHost(t *testing.T) {
 	for _, tenant := range []string{"acme", "globex"} {
+		m := newManaged(t, tenant)
 		host := "api." + tenant + ".test"
 		if code := m.orders(t, host, host, m.token(t, tenant)); code != 200 {
 			t.Fatalf("tenant %s: got %d", tenant, code)
@@ -133,21 +145,22 @@ func TestManagedGatewayRoutesByHost(t *testing.T) {
 	}
 }
 
-func TestTenantsAreIsolated(t *testing.T) {
-	m := newManaged(t)
-	acme := m.token(t, "acme")
+func TestOrganisationsAreIsolated(t *testing.T) {
+	acmeGW, globexGW := newManaged(t, "acme"), newManaged(t, "globex")
+	acme := acmeGW.token(t, "acme")
 	// A token countersigned with acme's key is worthless at globex.
-	if code := m.orders(t, "api.globex.test", "api.globex.test", acme); code != 401 {
+	if code := globexGW.orders(t, "api.globex.test", "api.globex.test", acme); code != 401 {
 		t.Fatalf("acme token at globex: got %d, want 401", code)
 	}
-	// Connecting as acme (TLS server name) while asking for globex (Host).
-	if code := m.orders(t, "api.acme.test", "api.globex.test", acme); code != http.StatusMisdirectedRequest {
+	// Connecting for the login host (TLS server name) while asking for the
+	// API (Host).
+	if code := acmeGW.orders(t, "login.acme.test", "api.acme.test", acme); code != http.StatusMisdirectedRequest {
 		t.Fatalf("server name / host mismatch: got %d, want 421", code)
 	}
 	// Unknown host.
 	req, _ := http.NewRequestWithContext(context.Background(), "GET", "https://api.acme.test/", nil)
 	req.Host = "nobody.test"
-	resp, err := m.client("api.acme.test").Do(req)
+	resp, err := acmeGW.client("api.acme.test").Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,16 +171,29 @@ func TestTenantsAreIsolated(t *testing.T) {
 }
 
 func TestBuildExplainsMissingSeed(t *testing.T) {
-	m := newManaged(t)
-	c := *m.cfg
-	pub := filepath.Join(t.TempDir(), "pub")
-	if err := keyring.ExportPublic(c.Tenants[0].Keys, pub); err != nil {
-		t.Fatal(err)
-	}
-	c.Tenants = []config.Tenant{c.Tenants[0]}
-	c.Tenants[0].Keys = pub // public keys only, but the tenant has an edge route
-	_, err := Build(&c, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err == nil || !strings.Contains(err.Error(), "pqkeygen") {
+	cfg, td := gatewayConfig(t, "acme", "http://127.0.0.1:1", "http://127.0.0.1:2")
+	cfg.Signer.Local.Dir = filepath.Join(td, "pub") // public keys only, but there is an edge route
+	_, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err == nil || !strings.Contains(err.Error(), "pqproxy keys generate") {
 		t.Fatalf("want an error that says how to create a key, got %v", err)
+	}
+	cfg.Signer.Type = "aws-kms"
+	if _, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil {
+		t.Fatal("unsupported signer type accepted")
+	}
+}
+
+func TestRouteMode(t *testing.T) {
+	c := &config.Config{Policy: config.Policy{Default: config.PolicyDefault{Mode: "enforce"}, Rules: []config.Rule{
+		{Name: "x", Match: config.Match{Route: "a", PathPrefix: "/h"}, Mode: "off"},
+		{Name: "y", Match: config.Match{Route: "a"}, Mode: "monitor"},
+		{Name: "z", Match: config.Match{Route: "b"}, Mode: "off"},
+	}}}
+	for _, tc := range []struct{ route, mode, want string }{
+		{"a", "", "monitor"}, {"a", "enforce", "enforce"}, {"b", "", "monitor"}, {"c", "", "enforce"},
+	} {
+		if got := RouteMode(c, &config.Route{Name: tc.route, Mode: tc.mode}); got != tc.want {
+			t.Errorf("route %s mode %q: got %s, want %s", tc.route, tc.mode, got, tc.want)
+		}
 	}
 }

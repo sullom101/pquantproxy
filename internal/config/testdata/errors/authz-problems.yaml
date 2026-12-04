@@ -1,0 +1,7 @@
+version: 2
+authz:
+  trusted_proxies: [10.0.0.0, "::1/128"]
+  max_request_body: 2MiB
+  max_in_flight: -5
+  grpc_tls: {cert: c.pem}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

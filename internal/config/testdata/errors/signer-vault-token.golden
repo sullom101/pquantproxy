@@ -1,0 +1,7 @@
+config has 3 problems:
+  - signer.vault.address: "vault:8200" is not a URL
+    Fix: write it like https://vault:8200
+  - signer.vault.token_file: auth method token needs a token file
+    Fix: set signer.vault.token_file to the file that holds the Vault token
+  - signer.vault.transit.key: a vault-transit signer needs a key name
+    Fix: set signer.vault.transit.key to the name of an ml-dsa Transit key

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -15,140 +17,185 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/keyring"
 	"github.com/sullom101/pqproxy/internal/proxy"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
-// cmdCheck explains a config in plain language and lists what to fix.
-// Exit code 0: fine (maybe with advice). 1: it will not start.
-func cmdCheck(args []string) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	path := fs.String("config", "pq/pqproxy.json", "config file to check")
-	offline := fs.Bool("offline", false, "do not try to connect to upstream services")
-	if err := fs.Parse(args); err != nil {
-		return 2
+func checkCommand() *cli.Command {
+	return &cli.Command{
+		Name:    "check",
+		Summary: "explain what a config does and list what to fix",
+		Usage:   "-config FILE [-offline] [-json]",
+		Example: "pqproxy check -config pqproxy.yaml",
+		Flags: func(fs *flag.FlagSet) func(*cli.Env, []string) int {
+			path := fs.String("config", "pqproxy.yaml", "config file to check")
+			offline := fs.Bool("offline", false, "do not connect to upstream services")
+			asJSON := fs.Bool("json", false, "print the result as JSON")
+			return func(env *cli.Env, _ []string) int {
+				res := check(*path, *offline)
+				if *asJSON {
+					enc := json.NewEncoder(env.Stdout)
+					enc.SetIndent("", "  ")
+					_ = enc.Encode(res)
+				} else {
+					res.print(env.Stdout)
+				}
+				if !res.WillStart {
+					return cli.Problem
+				}
+				return cli.OK
+			}
+		},
 	}
-	return check(os.Stdout, *path, *offline)
 }
 
-func check(w io.Writer, path string, offline bool) int {
+// checkResult is what pqproxy check found.
+type checkResult struct {
+	File      string           `json:"file"`
+	WillStart bool             `json:"will_start"`
+	Problems  []config.Problem `json:"problems"`
+	Summary   []string         `json:"summary"`
+	Advice    []string         `json:"advice"`
+}
+
+func (r *checkResult) print(w io.Writer) {
 	say := func(format string, a ...any) { _, _ = fmt.Fprintf(w, format, a...) }
+	if !r.WillStart {
+		say("PROBLEM  %s will not start until this is fixed:\n\n", r.File)
+		for _, p := range r.Problems {
+			say("  - %s\n", p)
+		}
+		return
+	}
+	say("What this proxy will do\n\n")
+	for _, s := range r.Summary {
+		say("  %s\n", s)
+	}
+	if len(r.Advice) == 0 {
+		say("\nOK  No problems found.\n")
+		return
+	}
+	say("\nOK  It will start. %d thing(s) to look at:\n\n", len(r.Advice))
+	for i, a := range r.Advice {
+		say("  %d. %s\n", i+1, a)
+	}
+}
+
+func check(path string, offline bool) *checkResult {
+	res := &checkResult{File: path, Problems: []config.Problem{}, Summary: []string{}, Advice: []string{}}
 	cfg, err := config.Load(path)
 	if err != nil {
-		say("PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
-		return 1
+		var ce *config.Error
+		if errors.As(err, &ce) {
+			res.Problems = ce.Problems
+		} else {
+			res.Problems = []config.Problem{{Problem: err.Error(), Fix: "check the path to the config file"}}
+		}
+		return res
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	rt, err := proxy.Build(cfg, quiet)
 	if err != nil {
-		say("PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
-		return 1
+		res.Problems = []config.Problem{{Problem: err.Error(), Fix: "see the message for what to change"}}
+		return res
 	}
 	rt.Close()
+	res.WillStart = true
+	sum := func(format string, a ...any) { res.Summary = append(res.Summary, fmt.Sprintf(format, a...)) }
+	add := func(format string, a ...any) { res.Advice = append(res.Advice, fmt.Sprintf(format, a...)) }
 
-	var advice []string
-	add := func(format string, a ...any) { advice = append(advice, fmt.Sprintf(format, a...)) }
-
-	say("What this proxy will do\n\n")
-	if len(cfg.Tenants) > 0 {
-		if cfg.HasTLS() {
-			say("  Listens on %s. %s\n", cfg.Listen, describePolicy(cfg.TLSPolicy))
-		} else {
-			say("  Listens on %s without encryption, for programs on this machine only.\n", cfg.Listen)
-			if !isLoopback(cfg.Listen) {
-				add("The listener %s can be reached from other machines, and anything that connects gets its requests signed. Change \"listen\" to 127.0.0.1:<port>.", cfg.Listen)
+	if cfg.HasInline() {
+		if cfg.TLS != nil {
+			sum("Listens on %s. %s", cfg.Listen, describePolicy(cfg.TLS.Policy))
+			if cfg.TLS.Policy == "pq-preferred" {
+				add(`tls.policy is pq-preferred, so old clients can still connect without post-quantum protection. Watch pqproxy_tls_handshakes_total{pq="false"} and set tls.policy: pq-only when it stays at 0.`)
 			}
-		}
-		if cfg.TLSPolicy == "pq-preferred" {
-			add(`"tls_policy" is "pq-preferred", so old clients can still connect without post-quantum protection. Watch pq_tls_handshakes_by_group and switch to "pq-only" when only MLKEM groups appear.`)
+			for _, c := range cfg.TLS.Certificates {
+				checkCert(c, add)
+			}
+		} else {
+			sum("Listens on %s without encryption, for programs on this machine only.", cfg.Listen)
+			if !isLoopback(cfg.Listen) {
+				add("The listener %s can be reached from other machines, and anything that connects gets its requests signed. Set listen: 127.0.0.1:<port>.", cfg.Listen)
+			}
 		}
 	}
-	for _, t := range cfg.Tenants {
-		if len(cfg.Tenants) > 1 {
-			say("\n  Tenant %s\n", t.Name)
+	if a := cfg.Authz; a != nil {
+		if a.GRPCListen != "" {
+			sum("Answers Envoy ext_authz checks (gRPC) on %s.", a.GRPCListen)
 		}
-		if t.Cert != "" {
-			checkCert(t, add)
+		if a.HTTPListen != "" {
+			sum("Answers forward-auth checks from NGINX, Traefik or Caddy on %s/authz.", a.HTTPListen)
 		}
-		ring, _ := keyring.Load(t.Keys)
-		signs := false
-		for _, r := range t.Routes {
-			signs = signs || r.Role != config.RoleGuard
+	}
+	if s := cfg.Signer; s != nil && s.Type == config.SignerLocal && cfg.Signs() {
+		checkSeedPerms(s.Local.Dir, add)
+	}
+	for _, d := range cfg.IDPs {
+		if cb := d.CountersignedBy; cb != nil && cb.KeysDir != "" {
+			if ring, err := keyring.Load(cb.KeysDir); err == nil && ring.HasPrivate() && (cfg.Signer == nil || cfg.Signer.Local == nil || cfg.Signer.Local.Dir != cb.KeysDir) {
+				add("%s (trusted for IdP %s) holds private signing keys, but this proxy only needs public keys there. Copy only the public keys: pqproxy keys export-public -dir %s -out <folder>", cb.KeysDir, d.Name, cb.KeysDir)
+			}
 		}
-		if ring != nil && ring.HasPrivate() {
-			if !signs {
-				add("%s holds private signing keys, but this proxy only checks signatures. Give it the pub folder instead, so a break-in here cannot be used to forge logins.", t.Keys)
-			}
-			checkSeedPerms(t.Keys, add)
+	}
+	for i := range cfg.Routes {
+		r := &cfg.Routes[i]
+		where := r.Match.Host + r.Match.PathPrefix
+		if r.Match.Host == "" {
+			where = "any host" + r.Match.PathPrefix
 		}
-		for _, r := range t.Routes {
-			from, r2 := r.Host, r
-			if from == "" && r.Path == "/" {
-				from, r2.Path = "All requests", ""
-			} else if from == "" {
-				from = "Any host"
+		ups := strings.Join(r.Upstreams, " or ")
+		switch r.Role {
+		case config.RoleEdge:
+			sum("- Route %s (%s): identity provider %s at %s.\n      Adds a post-quantum countersignature to every token and SAML login it issues.", r.Name, where, r.IDP, ups)
+		case config.RoleGuard:
+			mode := proxy.RouteMode(cfg, r)
+			what := "Blocks logins and API calls without a valid post-quantum signature."
+			if mode == config.ModeMonitor {
+				what = "Only logs logins and API calls without a post-quantum signature (monitor mode). Nothing is blocked yet."
+				add(`Route %s is in monitor mode, so it does not protect yet. When pqproxy_decisions_total{route="%s",decision="monitor_pass"} stays at 0, switch it on with: pqproxy enforce -config %s -route %s`, r.Name, r.Name, path, r.Name)
 			}
-			r = r2
-			label := from + r.Path
-			if from == "All requests" {
-				label = "This route"
+			if r.Front == config.FrontAuthz {
+				sum("- Route %s (%s): checked for a gateway. %s", r.Name, where, what)
+			} else {
+				sum("- Route %s (%s): app or API at %s.\n      %s", r.Name, where, ups, what)
 			}
-			ups := strings.Join(r.Upstreams, " or ")
-			switch r.Role {
-			case config.RoleEdge:
-				say("  - %s%s: identity provider at %s.\n      Adds a post-quantum signature to every token and SAML login it issues.\n", from, r.Path, ups)
-			case config.RoleGuard:
-				what := "Blocks tokens and SAML logins that lack a valid post-quantum signature."
-				if r.Mode == "monitor" {
-					what = "Only logs tokens and SAML logins that lack a post-quantum signature (monitor mode). Nothing is blocked yet."
-					add(`%s is in "monitor" mode, so it does not protect yet. When pq_passed_in_monitor_mode stays at 0, set "mode": "enforce".`, label)
-				}
-				say("  - %s%s: app or API at %s.\n      %s\n", from, r.Path, ups, what)
-			case config.RoleEgress:
-				say("  - %s%s: outgoing calls to %s.\n      Sends them over post-quantum TLS and signs the access token.\n", from, r.Path, ups)
+		case config.RoleEgress:
+			sum("- Route %s (%s): outgoing calls to %s.\n      Sends them over post-quantum TLS and countersigns the access token.", r.Name, where, ups)
+		}
+		if len(r.Upstreams) == 1 && r.Role != config.RoleEgress {
+			add("Route %s has one upstream (%s). If it stops, traffic through this route stops too. List a second copy in upstreams for automatic failover.", r.Name, r.Upstreams[0])
+		}
+		for _, u := range r.Upstreams {
+			pu, _ := url.Parse(u)
+			if pu.Scheme == "http" && !isLoopback(hostPort(pu)) {
+				add("Traffic between this proxy and %s is not encrypted and leaves this machine. Run the proxy on the same machine (or pod) as the service, or use an https upstream.", u)
 			}
-			if len(r.Upstreams) == 1 && r.Role != config.RoleEgress {
-				add("%s has one upstream (%s). If that stops, logins through it stop too. List a second copy in \"upstreams\" for automatic failover.", label, r.Upstreams[0])
-			}
-			for _, u := range r.Upstreams {
-				pu, _ := url.Parse(u)
-				if pu.Scheme == "http" && !isLoopback(hostPort(pu)) {
-					add("Traffic between this proxy and %s is not encrypted and leaves this machine. Run the proxy on the same machine (or pod) as the service, or use an https upstream.", u)
-				}
-				if !offline {
-					d := net.Dialer{Timeout: 2 * time.Second}
-					c, err := d.DialContext(context.Background(), "tcp", hostPort(pu))
-					if err != nil {
-						add("Could not connect to %s right now (%v). Is the service running, and is the address right?", u, rootCause(err))
-					} else {
-						_ = c.Close()
-					}
+			if !offline {
+				d := net.Dialer{Timeout: 2 * time.Second}
+				c, err := d.DialContext(context.Background(), "tcp", hostPort(pu))
+				if err != nil {
+					add("Could not connect to %s right now (%v). Is the service running, and is the address right?", u, rootCause(err))
+				} else {
+					_ = c.Close()
 				}
 			}
 		}
 	}
 	for _, t := range cfg.Tunnels {
 		if t.Mode == "in" {
-			say("  - Tunnel %s: accepts post-quantum TLS on %s and passes the bytes to %s.\n", t.Name, t.Listen, t.Upstream)
+			sum("- Tunnel %s: accepts post-quantum TLS on %s and passes the bytes to %s.", t.Name, t.Listen, t.Upstream)
 		} else {
-			say("  - Tunnel %s: accepts plain connections on %s and sends them to %s over post-quantum TLS.\n", t.Name, t.Listen, t.Upstream)
+			sum("- Tunnel %s: accepts plain connections on %s and sends them to %s over post-quantum TLS.", t.Name, t.Listen, t.Upstream)
 			if !isLoopback(t.Listen) {
 				add("Tunnel %s listens on %s without encryption. Bind it to 127.0.0.1 so only local programs can use it.", t.Name, t.Listen)
 			}
 		}
 	}
-
-	if len(advice) == 0 {
-		say("\nOK  No problems found.\n")
-		return 0
-	}
-	say("\nOK  It will start. %d thing(s) to look at:\n\n", len(advice))
-	for i, a := range advice {
-		say("  %d. %s\n", i+1, a)
-	}
-	return 0
+	return res
 }
 
 func describePolicy(p string) string {
@@ -161,8 +208,8 @@ func describePolicy(p string) string {
 	return "Clients must use post-quantum key exchange (ML-KEM); others are refused."
 }
 
-func checkCert(t config.Tenant, add func(string, ...any)) {
-	b, err := os.ReadFile(t.Cert)
+func checkCert(cc config.Certificate, add func(string, ...any)) {
+	b, err := os.ReadFile(filepath.Clean(cc.Cert))
 	if err != nil {
 		return
 	}
@@ -175,17 +222,17 @@ func checkCert(t config.Tenant, add func(string, ...any)) {
 		return
 	}
 	if c.Subject.CommonName == selfsigned.Subject {
-		add("%s is the self-signed test certificate. Browsers and clients will not trust it. Replace \"cert\" and \"key\" with a real certificate before going live.", t.Cert)
+		add("%s is the self-signed test certificate. Browsers and clients will not trust it. Replace cert and key under tls.certificates with a real certificate before going live.", cc.Cert)
 	}
 	switch left := time.Until(c.NotAfter); {
 	case left < 0:
-		add("The certificate %s expired on %s. Clients will refuse to connect.", t.Cert, c.NotAfter.Format("2 Jan 2006"))
+		add("The certificate %s expired on %s. Clients will refuse to connect.", cc.Cert, c.NotAfter.Format("2 Jan 2006"))
 	case left < 14*24*time.Hour:
-		add("The certificate %s expires on %s. Renew it; the proxy loads the new file by itself.", t.Cert, c.NotAfter.Format("2 Jan 2006"))
+		add("The certificate %s expires on %s. Renew it; the proxy loads the new file by itself.", cc.Cert, c.NotAfter.Format("2 Jan 2006"))
 	}
-	for _, h := range t.Hosts {
+	for _, h := range cc.Hosts {
 		if c.VerifyHostname(h) != nil {
-			add("The certificate %s does not cover the host name %s.", t.Cert, h)
+			add("The certificate %s does not cover the host name %s.", cc.Cert, h)
 		}
 	}
 }
@@ -197,7 +244,8 @@ func checkSeedPerms(dir string, add func(string, ...any)) {
 			continue
 		}
 		if fi, err := e.Info(); err == nil && fi.Mode().Perm()&0o077 != 0 {
-			add("The private key %s can be read by other users on this machine. Run: chmod 600 %s", filepath.Join(dir, e.Name()), filepath.Join(dir, e.Name()))
+			p := filepath.Join(dir, e.Name())
+			add("The private key %s can be read by other users on this machine. Run: chmod 600 %s", p, p)
 		}
 	}
 }
@@ -218,4 +266,16 @@ func rootCause(err error) string {
 		return s[i+2:]
 	}
 	return s
+}
+
+func isLoopback(addr string) bool {
+	h, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }

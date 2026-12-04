@@ -1,0 +1,3 @@
+version: 2
+authz: {grpc_listen: "9191", http_listen: "localhost"}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

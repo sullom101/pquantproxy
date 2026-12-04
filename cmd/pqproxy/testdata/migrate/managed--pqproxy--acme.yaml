@@ -1,0 +1,35 @@
+version: 2
+admin: 127.0.0.1:9901
+listen: :443
+tls:
+  policy: pq-only
+  certificates:
+    - hosts:
+        - login.acme.example
+        - api.acme.example
+      cert: /tenants/acme/tls/fullchain.pem
+      key: /tenants/acme/tls/privkey.pem
+signer:
+  local:
+    dir: /tenants/acme/keys
+idps:
+  - name: migrated-1
+    countersigned_by:
+      keys_dir: /tenants/acme/keys
+routes:
+  - name: route-1
+    role: edge
+    match:
+      host: login.acme.example
+    upstreams:
+      - https://idp-origin.acme.example
+    idp: migrated-1
+  - name: route-2
+    role: guard
+    front: inline
+    match:
+      host: api.acme.example
+    mode: enforce
+    upstreams:
+      - https://api-origin.acme.example
+    upstream_tls_policy: pq-only

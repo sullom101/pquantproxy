@@ -1,0 +1,5 @@
+config has 2 problems:
+  - listn: unknown setting "listn" at the top level (did you mean "listen"?)
+    Fix: rename it to "listen"
+  - routes[0].rol: unknown setting "rol" in routes[0] (did you mean "role"?)
+    Fix: rename it to "role"

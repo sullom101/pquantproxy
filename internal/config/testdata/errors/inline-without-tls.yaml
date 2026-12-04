@@ -1,0 +1,4 @@
+version: 2
+listen: ":8443"
+idps: [{name: i, countersigned_by: {keys_dir: pub}}]
+routes: [{name: g, role: guard, front: inline, match: {path_prefix: api}}]

@@ -1,0 +1,3 @@
+config has 1 problem:
+  - policy.rules[0].match.colour: unknown setting "colour" in policy.rules[0].match
+    Fix: remove it; known settings here are: route, idp, protocol, client_id, path_prefix, host

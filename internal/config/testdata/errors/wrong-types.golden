@@ -1,0 +1,23 @@
+config has 11 problems:
+  - authz.max_request_body: expected a size
+    Fix: write it like "64KiB" or "100MiB"
+  - decision_log.max_files: expected a whole number
+    Fix: remove the decimal part
+  - decision_log.max_size: expected a size
+    Fix: write it like "64KiB" or "100MiB"
+  - decision_log.sample_allowed: expected a number
+    Fix: write the number without quotes
+  - drain_delay: expected a duration
+    Fix: write it in quotes like "30s", "5m" or "1h"
+  - listen: expected text
+    Fix: put the value in quotes
+  - routes: expected a list
+    Fix: write it as [a, b] or as lines starting with "- "
+  - routes_extra: unknown setting "routes_extra" at the top level
+    Fix: remove it; known settings here are: version, profile, admin, drain_delay, reload_interval, clock_skew, listen, tls, authz, signer, keyset, idps, policy, routes, decision_log, tunnels
+  - tunnels[0].listen: expected text
+    Fix: put the value in quotes
+  - tunnels[0].mode: expected text
+    Fix: put the value in quotes
+  - version: expected a number
+    Fix: write the number without quotes

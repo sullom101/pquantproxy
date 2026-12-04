@@ -1,0 +1,5 @@
+version: 2
+signer:
+  type: vault-transit
+  vault: {address: "vault:8200"}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

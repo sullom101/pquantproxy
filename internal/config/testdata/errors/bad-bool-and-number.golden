@@ -1,0 +1,5 @@
+config has 2 problems:
+  - decision_log.max_files: expected a number
+    Fix: write the number without quotes
+  - routes[0].wrap: expected true or false
+    Fix: write true or false without quotes

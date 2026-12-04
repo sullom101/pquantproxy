@@ -1,0 +1,8 @@
+version: 2
+profile: cnsa2
+listen: ":8443"
+tls: {policy: pq-only, certificates: [{cert: c.pem, key: k.pem}]}
+signer: {local: {dir: keys}, algorithm: ML-DSA-65}
+idps: [{name: i, countersigned_by: {keys_dir: pub}}]
+routes: [{name: e, role: edge, idp: i, upstreams: ["http://127.0.0.1:1"]}]
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2", tls_policy: pq-preferred}]

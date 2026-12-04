@@ -1,0 +1,5 @@
+version: 2
+policy:
+  rules:
+    - {name: rr, match: {colour: red}, mode: off}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

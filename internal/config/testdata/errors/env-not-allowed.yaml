@@ -1,0 +1,4 @@
+version: 2
+listen: "${LISTEN}"
+signer: {type: vault-kv, vault: {address: "https://vault:8200", token_file: "${MISSING_TOKEN_DIR}/token", kv: {path: p}}}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

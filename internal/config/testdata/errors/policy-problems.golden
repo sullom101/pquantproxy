@@ -1,0 +1,21 @@
+config has 10 problems:
+  - policy.default.mode: "strict" is not a mode
+    Fix: set it to monitor (log only), enforce (block) or off (do not check)
+  - policy.default.accept[0]: "rsa" is not a kind of signature
+    Fix: use countersig or native
+  - policy.rules[0].accept: accepts nothing, so every login would fail
+    Fix: list countersig, native, or both
+  - policy.rules[0].match.idp: no IdP is named "otka"
+    Fix: use a name from idps (or unknown) (did you mean "okta"?)
+  - policy.rules[0].match.route: no route is named "biling"
+    Fix: use a name from routes (did you mean "billing"?)
+  - policy.rules[0].match.protocol: "ldap" is not a protocol
+    Fix: use oidc, saml, wsfed or scim
+  - policy.rules[0].match.path_prefix: "health" must start with /
+    Fix: write it like /healthz
+  - policy.rules[1].name: the rule name "r" is used twice
+    Fix: give each rule its own name
+  - policy.rules[1].mode: "watch" is not a mode
+    Fix: set it to monitor (log only), enforce (block) or off (do not check)
+  - policy.rules[1].match.idp: no IdP is named "nobody-at-all"
+    Fix: use a name from idps (or unknown)

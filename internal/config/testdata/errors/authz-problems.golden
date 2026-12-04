@@ -1,0 +1,11 @@
+config has 5 problems:
+  - authz: no front door is set
+    Fix: set authz.grpc_listen (Envoy, Istio) or authz.http_listen (NGINX, Traefik, Caddy), or remove authz
+  - authz.trusted_proxies[0]: "10.0.0.0" is not a network
+    Fix: write it in CIDR form, for example 10.0.0.0/8 or 127.0.0.1/32
+  - authz.max_request_body: 2MiB is more than the 1MiB limit
+    Fix: set authz.max_request_body to 1MiB or less (64KiB is usual)
+  - authz.max_in_flight: cannot be negative
+    Fix: set it to 4096 or remove it
+  - authz.grpc_tls: needs both cert and key
+    Fix: set cert and key, or remove grpc_tls

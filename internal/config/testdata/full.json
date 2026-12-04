@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "profile": "default",
+  "admin": "127.0.0.1:9090",
+  "drain_delay": "5s",
+  "reload_interval": "30s",
+  "clock_skew": "60s",
+  "listen": ":8443",
+  "tls": {"policy": "pq-only", "certificates": [{"hosts": ["edge.example.com"], "cert": "tls/cert.pem", "key": "tls/key.pem"}]},
+  "authz": {"grpc_listen": ":9191", "http_listen": ":8080", "trusted_proxies": ["10.0.0.0/8", "127.0.0.1/32"], "max_request_body": "64KiB"},
+  "signer": {"type": "local", "local": {"dir": "keys"}, "algorithm": "ML-DSA-65"},
+  "keyset": {"publish": {"path": "/.well-known/pqproxy/keyset", "validity": "168h", "root": {"type": "local", "dir": "root"}}},
+  "idps": [
+    {"name": "okta-staff", "issuers": ["https://corp.okta.com/oauth2/default"], "saml_entity_ids": [],
+     "countersigned_by": {"keyset_url": "https://edge-okta.internal/.well-known/pqproxy/keyset", "roots": ["trust/okta-root.pub"]},
+     "native": {"jwks_url": "", "audiences": ["api://billing"], "algorithms": ["ML-DSA-65", "ML-DSA-87"]}},
+    {"name": "partner-saml", "saml_entity_ids": ["https://idp.partner.example/saml"], "countersigned_by": {"keys_dir": "trust/partner-keys"}}
+  ],
+  "policy": {
+    "default": {"mode": "monitor", "accept": ["countersig", "native"]},
+    "rules": [
+      {"name": "enforce-staff", "match": {"idp": "okta-staff"}, "mode": "enforce"},
+      {"name": "watch-partner-saml", "match": {"idp": "partner-saml", "protocol": "saml"}, "mode": "monitor"},
+      {"name": "scim-everywhere", "match": {"protocol": "scim"}, "mode": "enforce", "accept": ["countersig"]},
+      {"name": "health", "match": {"route": "billing", "path_prefix": "/healthz"}, "mode": "off"}
+    ]
+  },
+  "routes": [
+    {"name": "billing", "role": "guard", "front": "authz", "match": {"host": "billing.example.com", "path_prefix": "/"}},
+    {"name": "login", "role": "edge", "match": {"host": "edge.example.com"}, "upstreams": ["http://127.0.0.1:3000"],
+     "idp": "okta-staff", "token_paths": [], "wrap": true, "max_ttl": "1h", "form_fields": ["SAMLResponse", "wresult"], "form_ttl": "5m",
+     "upstream_tls_policy": "pq-preferred", "health_interval": "5s", "response_timeout": "30s", "preserve_host": true}
+  ],
+  "decision_log": {"path": "stdout", "max_size": "100MiB", "max_files": 10, "sample_allowed": 1.0, "subject_hmac_key_file": ""},
+  "tunnels": [{"name": "ldap", "mode": "in", "listen": ":1636", "upstream": "127.0.0.1:389", "cert": "tls/cert.pem", "key": "tls/key.pem"}]
+}

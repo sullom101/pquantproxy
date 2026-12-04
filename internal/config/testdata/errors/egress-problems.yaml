@@ -1,0 +1,2 @@
+version: 2
+routes: [{name: x, role: egress, upstreams: ["http://127.0.0.1:1"]}]

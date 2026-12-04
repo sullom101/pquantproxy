@@ -1,0 +1,19 @@
+# HELP pqproxy_metrics_label_overflow_total Label values folded into "other" because a metric reached its series cap.
+# TYPE pqproxy_metrics_label_overflow_total counter
+# HELP test_requests_total Requests seen.
+# TYPE test_requests_total counter
+test_requests_total{route="billing",code="200"} 3
+test_requests_total{route="hr",code="401"} 1
+test_requests_total{route="we\"ird\\\n",code="500"} 1
+# HELP test_seconds Latency.
+# TYPE test_seconds histogram
+test_seconds_bucket{front="authz_grpc",le="0.1"} 1
+test_seconds_bucket{front="authz_grpc",le="1"} 2
+test_seconds_bucket{front="authz_grpc",le="+Inf"} 3
+test_seconds_sum{front="authz_grpc"} 3.55
+test_seconds_count{front="authz_grpc"} 3
+# HELP test_temperature A gauge with \\ and\nnewline in help.
+# TYPE test_temperature gauge
+test_temperature 21
+# HELP test_unused_total Never touched.
+# TYPE test_unused_total counter

@@ -1,0 +1,5 @@
+version: 2
+signer:
+  type: vault-kv
+  vault: {address: "https://vault:8200", auth: {method: approle, role_id: r}, kv: {path: p}}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

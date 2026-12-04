@@ -1,0 +1,3 @@
+config has 1 problem:
+  - tunels: unknown setting "tunels" at the top level (did you mean "tunnels"?)
+    Fix: rename it to "tunnels"

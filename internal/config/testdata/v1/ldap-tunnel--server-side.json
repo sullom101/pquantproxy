@@ -1,0 +1,12 @@
+{
+  "tunnels": [
+    {
+      "name": "ldap",
+      "mode": "in",
+      "listen": ":1636",
+      "upstream": "127.0.0.1:389",
+      "cert": "/etc/pqproxy/tls/fullchain.pem",
+      "key": "/etc/pqproxy/tls/privkey.pem"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+idps: [{name: i, countersigned_by: {keys_dir: pub}}]
+routes:
+  - name: g
+    role: guard
+    upstreams: ["127.0.0.1:1", "http://127.0.0.1:2/app", "ftp://x"]
+    upstream_tls_policy: none
+    health_path: healthz
+  - {name: g, role: guard, mode: block, upstreams: ["http://127.0.0.1:1"]}

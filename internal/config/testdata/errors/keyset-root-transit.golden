@@ -1,0 +1,3 @@
+config has 1 problem:
+  - keyset.publish.root.transit: a vault-transit root needs a Transit key and signer.vault settings
+    Fix: set keyset.publish.root.transit.key and signer.vault

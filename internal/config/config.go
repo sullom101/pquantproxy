@@ -1,27 +1,314 @@
-// Package config defines the pqproxy configuration file.
+// Package config defines the pqproxy version 2 configuration file.
 //
-// One file describes one proxy process: a post-quantum TLS listener, one or
-// more tenants (each with its own certificate and ML-DSA keys), the routes
-// each tenant exposes, and optional TCP tunnels. The same schema covers every
-// deployment mode: a sidecar is one tenant with one route, a gateway is one
-// tenant with many routes, and a managed edge is many tenants.
+// One file describes one pqproxy process: where it listens, how it signs,
+// which identity providers (IdPs) it trusts, the policy that decides what is
+// blocked, and the routes it serves. Files are YAML or JSON, chosen by the
+// file extension.
+//
+// What it trusts: the config file itself and the files it names. Loading
+// never contacts the network. Environment variables are expanded only in the
+// few fields marked secret-capable, never in paths of keys, so a changed
+// environment cannot point the proxy at different keys.
+//
+// Struct tags drive everything: `json` gives the field name, `doc` the text
+// in the generated reference (go run ./internal/config/gen-docs), `cfg:"path"`
+// marks paths resolved against the config file's folder, and `cfg:"secret"`
+// marks fields where ${ENV_VAR} is expanded.
 package config
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
-	"os"
-	"path/filepath"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// Roles a route can play.
+const (
+	RoleEdge   = "edge"   // in front of an IdP: countersigns what it issues
+	RoleGuard  = "guard"  // in front of an app or API: checks post-quantum signatures
+	RoleEgress = "egress" // beside a client that calls out: countersigns its requests
+)
+
+// Front doors of a guard route.
+const (
+	FrontInline = "inline" // pqproxy is the reverse proxy in front of the app
+	FrontAuthz  = "authz"  // a gateway (Envoy, NGINX, Traefik, Caddy) asks pqproxy
+)
+
+// Policy modes.
+const (
+	ModeMonitor = "monitor" // log what would be blocked, block nothing
+	ModeEnforce = "enforce" // block logins without a valid post-quantum signature
+	ModeOff     = "off"     // do not check
+)
+
+// Kinds of post-quantum signature a policy can accept.
+const (
+	AcceptCountersig = "countersig"
+	AcceptNative     = "native"
+)
+
+// Profiles.
+const (
+	ProfileDefault = "default"
+	ProfileCNSA2   = "cnsa2"
+)
+
+// Signer types.
+const (
+	SignerLocal        = "local"
+	SignerAWSKMS       = "aws-kms"
+	SignerVaultTransit = "vault-transit"
+	SignerVaultKV      = "vault-kv"
+)
+
+// Config is a whole version 2 configuration file.
+type Config struct {
+	Version        int      `json:"version" doc:"Format version. Must be 2. Convert a pqproxy 0.2 file with: pqproxy config migrate -in old.json -out new.yaml"`
+	Profile        string   `json:"profile,omitempty" doc:"default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default."`
+	Admin          string   `json:"admin,omitempty" doc:"Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to \"off\" to disable."`
+	DrainDelay     Duration `json:"drain_delay,omitempty" doc:"On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s."`
+	ReloadInterval Duration `json:"reload_interval,omitempty" doc:"How often to look for changes to this file and the files it names. SIGHUP reloads at once. Default: 30s."`
+	ClockSkew      Duration `json:"clock_skew,omitempty" doc:"How far clocks may disagree when checking expiry. Default: 60s. Maximum: 5m."`
+
+	Listen string `json:"listen,omitempty" doc:"Address of the inline listener (edge, egress, inline guard). Omit when only the authz front doors are used."`
+	TLS    *TLS   `json:"tls,omitempty" doc:"TLS for the inline listener."`
+
+	Authz *Authz `json:"authz,omitempty" doc:"Front doors for gateways that ask pqproxy whether to let a request through. Omit when only inline is used."`
+
+	Signer *Signer `json:"signer,omitempty" doc:"How this process signs (edge, egress, key-set publisher)."`
+	Keyset *Keyset `json:"keyset,omitempty" doc:"Key-set publishing (edge only)."`
+
+	IDPs        []IDP       `json:"idps,omitzero" doc:"The IdP registry: one entry per identity provider you run."`
+	Policy      Policy      `json:"policy,omitzero" doc:"What happens to logins without a valid post-quantum signature. The first matching rule wins."`
+	Routes      []Route     `json:"routes,omitzero" doc:"The host names and paths this process serves, and the role it plays for each."`
+	DecisionLog DecisionLog `json:"decision_log,omitzero" doc:"Where every allow, deny and monitor decision is written."`
+	Tunnels     []Tunnel    `json:"tunnels,omitzero" doc:"TCP tunnels that carry non-HTTP identity traffic (LDAP, RADIUS, Kerberos) through post-quantum TLS."`
+
+	// File is the path the config was loaded from (not part of the file).
+	File string `json:"-"`
+}
+
+// TLS configures the inline listener's TLS.
+type TLS struct {
+	Policy       string        `json:"policy,omitzero" doc:"Key exchange clients must use: pq-only (hybrid ML-KEM only), cnsa2 (ML-KEM-1024 only) or pq-preferred (also classical, for migration). Default: pq-only, or cnsa2 with profile cnsa2."`
+	Certificates []Certificate `json:"certificates,omitzero" doc:"Certificates, chosen by the TLS server name (SNI). The first entry is used when no host matches."`
+}
+
+// Certificate is one TLS certificate and the host names it serves.
+type Certificate struct {
+	Hosts []string `json:"hosts,omitzero" doc:"Server names this certificate is used for."`
+	Cert  string   `json:"cert" cfg:"path" doc:"Certificate chain (PEM)."`
+	Key   string   `json:"key" cfg:"path" doc:"Private key (PEM)."`
+}
+
+// Authz configures the guard front doors for gateways.
+type Authz struct {
+	GRPCListen     string   `json:"grpc_listen,omitempty" doc:"Address of the Envoy ext_authz v3 gRPC server."`
+	HTTPListen     string   `json:"http_listen,omitempty" doc:"Address of the HTTP forward-auth server (GET or POST /authz) for NGINX, Traefik and Caddy."`
+	TrustedProxies []string `json:"trusted_proxies,omitzero" doc:"Networks (CIDR) allowed to send X-Forwarded-* and X-Original-* headers to forward-auth. Default: 127.0.0.1/32 and ::1/128."`
+	MaxRequestBody Size     `json:"max_request_body,omitempty" doc:"Largest request body a gateway may forward for SAML form checks. Default: 64KiB."`
+	GRPCTLS        *GRPCTLS `json:"grpc_tls,omitempty" doc:"Optional mutual TLS for the gRPC listener."`
+	MaxInFlight    int      `json:"max_in_flight,omitempty" doc:"Checks handled at once before new ones are refused quickly with UNAVAILABLE. Default: 4096."`
+}
+
+// GRPCTLS is mutual TLS for the ext_authz gRPC listener.
+type GRPCTLS struct {
+	Cert     string `json:"cert" cfg:"path" doc:"Server certificate (PEM)."`
+	Key      string `json:"key" cfg:"path" doc:"Server private key (PEM)."`
+	ClientCA string `json:"client_ca,omitempty" cfg:"path" doc:"CA that signs gateway client certificates. When set, gateways must present one."`
+}
+
+// Signer says where the signing key lives.
+type Signer struct {
+	Type      string       `json:"type,omitempty" doc:"local (seed files on disk), aws-kms, vault-transit (Vault Enterprise) or vault-kv (seed kept in Vault KV, signing in process). Default: local."`
+	Local     *LocalSigner `json:"local,omitempty" doc:"Settings for type local."`
+	AWSKMS    *AWSKMS      `json:"aws_kms,omitempty" doc:"Settings for type aws-kms."`
+	Vault     *Vault       `json:"vault,omitempty" doc:"Settings for types vault-transit and vault-kv."`
+	Algorithm string       `json:"algorithm,omitempty" doc:"Signature algorithm. Set by the profile (ML-DSA-65, or ML-DSA-87 with cnsa2). Change it only with a written reason."`
+}
+
+// LocalSigner keeps seeds in a folder.
+type LocalSigner struct {
+	Dir string `json:"dir" cfg:"path" doc:"Key folder created by: pqproxy keys generate -dir <folder>."`
+}
+
+// AWSKMS signs with an AWS KMS ML-DSA key.
+type AWSKMS struct {
+	KeyID         string `json:"key_id" doc:"KMS key ARN or alias of an ML-DSA key (key spec ML_DSA_65 or ML_DSA_87)."`
+	Region        string `json:"region,omitempty" doc:"AWS region. Default: from the standard AWS environment."`
+	FallbackKeyID string `json:"fallback_key_id,omitempty" doc:"A second key, usually in another region, used for 60s after two signing failures in a row."`
+	RoleARN       string `json:"role_arn,omitempty" cfg:"secret" doc:"Optional role to assume. ${ENV_VAR} is expanded."`
+}
+
+// Vault reaches HashiCorp Vault or OpenBao over its HTTP API.
+type Vault struct {
+	Address   string        `json:"address" doc:"Vault address, for example https://vault:8200."`
+	CA        string        `json:"ca,omitempty" cfg:"path" doc:"CA bundle for Vault's certificate. Default: system roots."`
+	Auth      VaultAuth     `json:"auth,omitzero" doc:"How pqproxy logs in to Vault."`
+	TokenFile string        `json:"token_file,omitempty" cfg:"secret,path" doc:"File holding a Vault token, for auth method token. ${ENV_VAR} is expanded."`
+	Transit   *VaultTransit `json:"transit,omitempty" doc:"Transit key, for type vault-transit."`
+	KV        *VaultKV      `json:"kv,omitempty" doc:"KV v2 secret holding the seed, for type vault-kv."`
+}
+
+// VaultAuth is the Vault login method.
+type VaultAuth struct {
+	Method   string `json:"method,omitempty" doc:"token, kubernetes or approle. Default: token."`
+	Role     string `json:"role,omitempty" doc:"Vault role, for kubernetes and approle."`
+	Mount    string `json:"mount,omitempty" doc:"Auth mount path. Default: the method name."`
+	RoleID   string `json:"role_id,omitempty" doc:"AppRole role ID."`
+	SecretID string `json:"secret_id_file,omitempty" cfg:"path" doc:"File holding the AppRole secret ID."`
+}
+
+// VaultTransit names a Transit key.
+type VaultTransit struct {
+	Mount string `json:"mount,omitempty" doc:"Transit mount. Default: transit."`
+	Key   string `json:"key" doc:"Key name (type ml-dsa or slh-dsa)."`
+}
+
+// VaultKV names a KV v2 secret.
+type VaultKV struct {
+	Mount string `json:"mount,omitempty" doc:"KV v2 mount. Default: secret."`
+	Path  string `json:"path" doc:"Secret path holding the seed."`
+}
+
+// Keyset configures key-set publishing on an edge.
+type Keyset struct {
+	Publish *KeysetPublish `json:"publish,omitempty" doc:"Publish a key set signed by an SLH-DSA root so guards can fetch the edge's public keys."`
+}
+
+// KeysetPublish says where and how the key set is published.
+type KeysetPublish struct {
+	Path     string   `json:"path,omitempty" doc:"URL path, served on the listener and the admin server. Default: /.well-known/pqproxy/keyset."`
+	Validity Duration `json:"validity,omitempty" doc:"How long a published key set stays valid. Default: 168h."`
+	Root     Root     `json:"root,omitzero" doc:"Where the SLH-DSA root key that signs the key set lives."`
+}
+
+// Root is the SLH-DSA key-set root.
+type Root struct {
+	Type    string        `json:"type,omitempty" doc:"local or vault-transit (slh-dsa key). Default: local."`
+	Dir     string        `json:"dir,omitempty" cfg:"path" doc:"Root key folder created by: pqproxy root init -dir <folder>."`
+	Transit *VaultTransit `json:"transit,omitempty" doc:"Transit key, for type vault-transit (uses signer.vault for the address and login)."`
+}
+
+// IDP is one identity provider in the registry.
+type IDP struct {
+	Name            string           `json:"name" doc:"Short name used in policy rules, logs and metrics."`
+	Issuers         []string         `json:"issuers,omitzero" doc:"JWT iss values this IdP uses."`
+	SAMLEntityIDs   []string         `json:"saml_entity_ids,omitzero" doc:"SAML <Issuer> values this IdP uses."`
+	CountersignedBy *CountersignedBy `json:"countersigned_by,omitempty" doc:"A pqproxy edge signs for this IdP."`
+	Native          *Native          `json:"native,omitempty" doc:"The IdP signs ML-DSA tokens itself (RFC 9964)."`
+}
+
+// CountersignedBy says how a guard gets an edge's public keys.
+type CountersignedBy struct {
+	KeysetURL  string   `json:"keyset_url,omitempty" doc:"URL of the edge's signed key set."`
+	Roots      []string `json:"roots,omitzero" cfg:"path" doc:"Pinned SLH-DSA root public keys that must sign the key set."`
+	KeysDir    string   `json:"keys_dir,omitempty" cfg:"path" doc:"Folder of public keys copied from the edge, instead of keyset_url (no network needed)."`
+	Algorithms []string `json:"algorithms,omitzero" doc:"Countersignature algorithms accepted from this edge. Default: ML-DSA-44, ML-DSA-65, ML-DSA-87. Add SLH-DSA-SHAKE-128s for back-channel break-glass routes."`
+	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good key set, so a restart without network still verifies. Default: none."`
+}
+
+// Native configures native ML-DSA token verification.
+type Native struct {
+	JWKSURL    string   `json:"jwks_url,omitempty" doc:"JWKS URL. Empty: found through OIDC discovery of the first issuer."`
+	Audiences  []string `json:"audiences,omitzero" doc:"Accepted aud values."`
+	Algorithms []string `json:"algorithms,omitzero" doc:"Accepted algorithms. Default: ML-DSA-65, ML-DSA-87."`
+	CA         string   `json:"ca,omitempty" cfg:"path" doc:"CA bundle for the IdP's certificate. Default: system roots."`
+	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good JWKS. Default: none."`
+}
+
+// Policy decides what happens to each login.
+type Policy struct {
+	Default PolicyDefault `json:"default,omitzero" doc:"Used when no rule matches."`
+	Rules   []Rule        `json:"rules,omitzero" doc:"Checked in order. The first match wins. A route's mode is a rule placed before these."`
+}
+
+// PolicyDefault is the fallback rule.
+type PolicyDefault struct {
+	Mode   string   `json:"mode,omitempty" doc:"monitor, enforce or off. Default: monitor."`
+	Accept []string `json:"accept,omitzero" doc:"Kinds of post-quantum signature accepted: countersig, native. Default: both."`
+}
+
+// Rule is one policy rule.
+type Rule struct {
+	Name   string   `json:"name" doc:"Shown in logs, metrics and the evidence report."`
+	Match  Match    `json:"match,omitzero" doc:"Which requests the rule applies to. Empty fields match anything."`
+	Mode   string   `json:"mode" doc:"monitor, enforce or off."`
+	Accept []string `json:"accept,omitzero" doc:"Kinds of signature accepted. Default: policy.default.accept."`
+}
+
+// Match selects requests. Empty fields match anything.
+type Match struct {
+	Route      string `json:"route,omitempty" doc:"Route name."`
+	IDP        string `json:"idp,omitempty" doc:"IdP name from the registry, or unknown."`
+	Protocol   string `json:"protocol,omitempty" doc:"oidc, saml, wsfed or scim."`
+	ClientID   string `json:"client_id,omitempty" doc:"OAuth client ID (azp, client_id or first aud) or SAML SP entity ID."`
+	PathPrefix string `json:"path_prefix,omitempty" doc:"Request path prefix."`
+	Host       string `json:"host,omitempty" doc:"Request host name."`
+}
+
+// Route is one host and path prefix and the role pqproxy plays for it.
+type Route struct {
+	Name  string     `json:"name,omitempty" doc:"Short name used in policy rules, logs and metrics. Default: route-<n>."`
+	Role  string     `json:"role" doc:"edge (in front of an IdP), guard (in front of an app or API) or egress (beside a client that calls out)."`
+	Front string     `json:"front,omitempty" doc:"Guard only: inline (pqproxy proxies the traffic) or authz (a gateway asks pqproxy). Default: authz when authz is set and listen is not, else inline."`
+	Match RouteMatch `json:"match,omitzero" doc:"Which requests belong to this route."`
+	Mode  string     `json:"mode,omitempty" doc:"Shorthand for a policy rule for this route: monitor, enforce or off."`
+
+	Upstreams []string `json:"upstreams,omitzero" doc:"Inline roles: URLs of the protected service. List several copies for failover."`
+
+	// Edge.
+	IDP        string   `json:"idp,omitempty" doc:"Edge: the IdP from the registry this edge fronts. Its name goes into every countersignature."`
+	TokenPaths []string `json:"token_paths,omitzero" doc:"Edge: token endpoint paths whose responses are countersigned. Default: well-known IdP token endpoints."`
+	Wrap       *bool    `json:"wrap,omitempty" doc:"Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true."`
+	MaxTTL     Duration `json:"max_ttl,omitempty" doc:"Edge: longest countersignature lifetime. Default: 1h."`
+	FormFields []string `json:"form_fields,omitzero" doc:"Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult."`
+	FormTTL    Duration `json:"form_ttl,omitempty" doc:"Edge: lifetime of countersignatures on SAML and WS-Federation forms. Default: 5m."`
+
+	// Egress.
+	EgressTTL            Duration `json:"egress_ttl,omitempty" doc:"Egress: countersignature lifetime. Default: 5m."`
+	CountersignAlgorithm string   `json:"countersign_algorithm,omitempty" doc:"Egress: empty for the profile default, or SLH-DSA-SHAKE-128s for back-channel break-glass."`
+
+	// Upstream options (inline roles).
+	UpstreamTLSPolicy string   `json:"upstream_tls_policy,omitempty" doc:"Key exchange policy for an https upstream. Default: pq-preferred, or pq-only for egress."`
+	UpstreamCA        string   `json:"upstream_ca,omitempty" cfg:"path" doc:"CA bundle for an https upstream. Default: system roots."`
+	HealthPath        string   `json:"health_path,omitempty" doc:"Upstream health check path. Default: TCP connect check."`
+	HealthInterval    Duration `json:"health_interval,omitempty" doc:"Time between upstream health checks. Default: 5s."`
+	ResponseTimeout   Duration `json:"response_timeout,omitempty" doc:"Longest wait for upstream response headers. Default: 30s."`
+	PreserveHost      *bool    `json:"preserve_host,omitempty" doc:"Send the client's Host header upstream. Default: true, or false for egress."`
+}
+
+// RouteMatch selects the requests that belong to a route.
+type RouteMatch struct {
+	Host       string `json:"host,omitempty" doc:"Host name. Empty matches any host."`
+	PathPrefix string `json:"path_prefix,omitempty" doc:"Path prefix. Default: /."`
+}
+
+// DecisionLog configures the decision log.
+type DecisionLog struct {
+	Path               string   `json:"path,omitempty" cfg:"path" doc:"stdout, or a file such as /var/log/pqproxy/decisions.jsonl. Default: stdout."`
+	MaxSize            Size     `json:"max_size,omitempty" doc:"Rotate the file at this size. Default: 100MiB."`
+	MaxFiles           int      `json:"max_files,omitempty" doc:"Rotated files kept. Default: 10."`
+	SampleAllowed      *float64 `json:"sample_allowed,omitempty" doc:"Share of allowed decisions logged, from 0 to 1. Denies and monitor passes are always logged. Default: 1."`
+	SubjectHMACKeyFile string   `json:"subject_hmac_key_file,omitempty" cfg:"path" doc:"If set, subjects are logged as HMAC-SHA256 with this key. Otherwise subjects are left out."`
+}
+
+// Tunnel carries a non-HTTP protocol through post-quantum TLS.
+type Tunnel struct {
+	Name       string `json:"name,omitempty" doc:"Name used in logs and metrics. Default: tunnel-<n>."`
+	Mode       string `json:"mode" doc:"in: accept post-quantum TLS and pass plain TCP to upstream. out: accept plain TCP and send it over post-quantum TLS."`
+	Listen     string `json:"listen" doc:"Listen address."`
+	Upstream   string `json:"upstream" doc:"host:port to connect to."`
+	Cert       string `json:"cert,omitempty" cfg:"path" doc:"Mode in: certificate (PEM)."`
+	Key        string `json:"key,omitempty" cfg:"path" doc:"Mode in: private key (PEM)."`
+	CA         string `json:"ca,omitempty" cfg:"path" doc:"Mode out: CA bundle for the far end. Default: system roots."`
+	ServerName string `json:"server_name,omitempty" doc:"Mode out: expected server name. Default: the upstream host."`
+	TLSPolicy  string `json:"tls_policy,omitempty" doc:"pq-only, cnsa2 or pq-preferred. Default: tls.policy."`
+}
 
 // Duration is a time.Duration written as a string such as "30s" or "1h".
 type Duration time.Duration
@@ -30,341 +317,144 @@ type Duration time.Duration
 func (d *Duration) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
-		return errors.New(`durations are strings such as "30s" or "1h"`)
+		return errors.New(`durations are written like "30s", "5m" or "1h"`)
 	}
 	v, err := time.ParseDuration(s)
 	if err != nil {
-		return err
+		return fmt.Errorf(`%q is not a duration; write it like "30s", "5m" or "1h"`, s)
 	}
 	*d = Duration(v)
 	return nil
 }
 
 // MarshalJSON writes the duration as a string such as "30s".
-func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(time.Duration(d).String()) }
+func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
+
+// String formats the duration the way it is written in config files.
+func (d Duration) String() string {
+	s := time.Duration(d).String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
 
 // D returns the value as a time.Duration.
 func (d Duration) D() time.Duration { return time.Duration(d) }
 
-// Roles a route can play.
-const (
-	RoleEdge   = "edge"   // in front of an identity provider: countersigns what it issues
-	RoleGuard  = "guard"  // in front of an app or API: requires countersignatures
-	RoleEgress = "egress" // beside a legacy client: upgrades outbound calls
-)
+// Size is a byte count written like "64KiB" or "100MiB" (or a plain number).
+type Size int64
 
-// Config is a whole v0.2 configuration file.
-type Config struct {
-	Listen         string   `json:"listen"`
-	Admin          string   `json:"admin,omitempty"`
-	TLSPolicy      string   `json:"tls_policy,omitempty"`
-	DrainDelay     Duration `json:"drain_delay,omitempty"`
-	ReloadInterval Duration `json:"reload_interval,omitempty"`
-	Tenants        []Tenant `json:"tenants,omitempty"`
-	Tunnels        []Tunnel `json:"tunnels,omitempty"`
+var sizeUnits = []struct {
+	suffix string
+	mult   int64
+}{{"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}, {"GB", 1e9}, {"MB", 1e6}, {"KB", 1e3}, {"B", 1}}
+
+// ParseSize reads "64KiB", "100MiB", "1GB" or a plain number of bytes.
+func ParseSize(s string) (Size, error) {
+	s = strings.TrimSpace(s)
+	for _, u := range sizeUnits {
+		if num, ok := strings.CutSuffix(s, u.suffix); ok {
+			n, err := strconv.ParseInt(strings.TrimSpace(num), 10, 64)
+			if err != nil || n < 0 || n > (1<<62)/u.mult {
+				break
+			}
+			return Size(n * u.mult), nil
+		}
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf(`%q is not a size; write it like "64KiB" or "100MiB"`, s)
+	}
+	return Size(n), nil
 }
 
-// Tenant is one customer (or one team) with its own keys and certificate.
-type Tenant struct {
-	Name   string   `json:"name"`
-	Hosts  []string `json:"hosts,omitempty"` // TLS server names served with Cert
-	Cert   string   `json:"cert,omitempty"`
-	Key    string   `json:"key,omitempty"`
-	Keys   string   `json:"keys"` // ML-DSA key directory
-	Routes []Route  `json:"routes"`
-}
-
-// Route is one host/path the proxy handles and the role it plays there.
-type Route struct {
-	Host      string   `json:"host,omitempty"` // empty matches any host
-	Path      string   `json:"path,omitempty"` // prefix, default "/"
-	Role      string   `json:"role"`
-	Upstreams []string `json:"upstreams"`
-
-	UpstreamTLSPolicy string   `json:"upstream_tls_policy,omitempty"`
-	UpstreamCA        string   `json:"upstream_ca,omitempty"`
-	HealthPath        string   `json:"health_path,omitempty"` // empty: TCP connect check
-	HealthInterval    Duration `json:"health_interval,omitempty"`
-	ResponseTimeout   Duration `json:"response_timeout,omitempty"`
-	PreserveHost      *bool    `json:"preserve_host,omitempty"`
-
-	// Edge.
-	TokenPaths []string `json:"token_paths,omitempty"`
-	Wrap       *bool    `json:"wrap,omitempty"`
-	MaxTTL     Duration `json:"max_ttl,omitempty"`
-	// Edge and guard: browser-posted form fields that carry signed
-	// assertions (SAML, WS-Federation).
-	FormFields []string `json:"form_fields,omitempty"`
-	FormTTL    Duration `json:"form_ttl,omitempty"`
-
-	// Guard.
-	Mode string `json:"mode,omitempty"` // enforce (default) or monitor
-
-	// Egress.
-	EgressTTL Duration `json:"egress_ttl,omitempty"`
-}
-
-// Tunnel carries a non-HTTP protocol (LDAP, RADIUS over TCP, Kerberos over
-// TCP, database logins) through post-quantum TLS.
-type Tunnel struct {
-	Name       string `json:"name"`
-	Mode       string `json:"mode"` // "in": PQ TLS listener to plain TCP. "out": plain TCP listener to PQ TLS.
-	Listen     string `json:"listen"`
-	Upstream   string `json:"upstream"` // host:port
-	Cert       string `json:"cert,omitempty"`
-	Key        string `json:"key,omitempty"`
-	CA         string `json:"ca,omitempty"`
-	ServerName string `json:"server_name,omitempty"`
-	TLSPolicy  string `json:"tls_policy,omitempty"`
-}
-
-// Default token endpoint paths and SAML/WS-Fed form fields the edge countersigns.
-var (
-	DefaultTokenPaths = []string{"/oauth/token", "/oauth2/token", "/token", "/oauth2/v1/token", "/oauth2/default/v1/token", "/oauth2/v2.0/token", "/protocol/openid-connect/token"}
-	DefaultFormFields = []string{"SAMLResponse", "wresult"}
-)
-
-// Load reads, defaults and validates a config file. Relative paths inside
-// the file are resolved against the file's directory.
-func Load(path string) (*Config, error) {
-	b, err := os.ReadFile(filepath.Clean(path))
+// UnmarshalJSON reads a size string or number.
+func (z *Size) UnmarshalJSON(b []byte) error {
+	var n int64
+	if err := json.Unmarshal(b, &n); err == nil {
+		if n < 0 {
+			return errors.New("sizes cannot be negative")
+		}
+		*z = Size(n)
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return errors.New(`sizes are written like "64KiB" or "100MiB"`)
+	}
+	v, err := ParseSize(s)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	var c Config
-	if err := dec.Decode(&c); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	c.resolve(filepath.Dir(path))
-	if err := c.Finish(); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return &c, nil
-}
-
-func (c *Config) resolve(dir string) {
-	abs := func(p *string) {
-		if *p != "" && !filepath.IsAbs(*p) {
-			*p = filepath.Join(dir, *p)
-		}
-	}
-	for i := range c.Tenants {
-		t := &c.Tenants[i]
-		abs(&t.Cert)
-		abs(&t.Key)
-		abs(&t.Keys)
-		for j := range t.Routes {
-			abs(&t.Routes[j].UpstreamCA)
-		}
-	}
-	for i := range c.Tunnels {
-		abs(&c.Tunnels[i].Cert)
-		abs(&c.Tunnels[i].Key)
-		abs(&c.Tunnels[i].CA)
-	}
-}
-
-// Finish applies defaults and validates. Every message says what to change.
-func (c *Config) Finish() error {
-	if c.Listen == "" && len(c.Tenants) > 0 {
-		c.Listen = ":8443"
-	}
-	if c.TLSPolicy == "" {
-		c.TLSPolicy = "pq-only"
-	}
-	if c.DrainDelay == 0 {
-		c.DrainDelay = Duration(5 * time.Second)
-	}
-	if c.ReloadInterval == 0 {
-		c.ReloadInterval = Duration(30 * time.Second)
-	}
-	if len(c.Tenants) == 0 && len(c.Tunnels) == 0 {
-		return errors.New(`nothing to run: add at least one entry under "tenants" or "tunnels"`)
-	}
-	names := map[string]bool{}
-	for i := range c.Tenants {
-		t := &c.Tenants[i]
-		if t.Name == "" {
-			t.Name = fmt.Sprintf("tenant-%d", i+1)
-		}
-		if names[t.Name] {
-			return fmt.Errorf("tenant name %q is used twice", t.Name)
-		}
-		names[t.Name] = true
-		if (t.Cert == "") != (t.Key == "") {
-			return fmt.Errorf(`tenant %q: set both "cert" and "key", or neither`, t.Name)
-		}
-		if len(t.Routes) == 0 {
-			return fmt.Errorf(`tenant %q has no routes`, t.Name)
-		}
-		for j := range t.Routes {
-			r := &t.Routes[j]
-			where := fmt.Sprintf("tenant %q route %d", t.Name, j+1)
-			if err := r.finish(); err != nil {
-				return fmt.Errorf("%s: %w", where, err)
-			}
-			if t.Keys == "" {
-				return fmt.Errorf(`tenant %q: "keys" is required (create keys with: pqkeygen -keys <dir>)`, t.Name)
-			}
-			if r.Role != RoleEgress && t.Cert == "" {
-				return fmt.Errorf(`%s: role %q accepts client connections, so the tenant needs "cert" and "key"`, where, r.Role)
-			}
-		}
-	}
-	if c.HasTLS() {
-		for _, t := range c.Tenants {
-			if t.Cert == "" {
-				return fmt.Errorf(`tenant %q has only egress routes and no certificate, but other tenants serve TLS: run egress in its own process`, t.Name)
-			}
-		}
-	}
-	for i := range c.Tunnels {
-		t := &c.Tunnels[i]
-		if t.Name == "" {
-			t.Name = fmt.Sprintf("tunnel-%d", i+1)
-		}
-		if t.TLSPolicy == "" {
-			t.TLSPolicy = "pq-only"
-		}
-		if t.Listen == "" || t.Upstream == "" {
-			return fmt.Errorf(`tunnel %q: "listen" and "upstream" are required`, t.Name)
-		}
-		if _, _, err := net.SplitHostPort(t.Upstream); err != nil {
-			return fmt.Errorf(`tunnel %q: "upstream" must be host:port`, t.Name)
-		}
-		switch t.Mode {
-		case "in":
-			if t.Cert == "" || t.Key == "" {
-				return fmt.Errorf(`tunnel %q: mode "in" terminates TLS, so it needs "cert" and "key"`, t.Name)
-			}
-		case "out":
-		default:
-			return fmt.Errorf(`tunnel %q: "mode" must be "in" or "out"`, t.Name)
-		}
-	}
+	*z = v
 	return nil
 }
 
-func (r *Route) finish() error {
-	if r.Path == "" {
-		r.Path = "/"
-	}
-	if !strings.HasPrefix(r.Path, "/") {
-		return fmt.Errorf(`"path" must start with "/"`)
-	}
-	r.Host = strings.ToLower(r.Host)
-	switch r.Role {
-	case RoleEdge, RoleGuard, RoleEgress:
-	default:
-		return fmt.Errorf(`"role" must be "edge" (in front of your identity provider), "guard" (in front of an app or API) or "egress" (beside a client that calls out)`)
-	}
-	if len(r.Upstreams) == 0 {
-		return errors.New(`"upstreams" needs at least one URL, for example ["http://127.0.0.1:8080"]`)
-	}
-	for _, u := range r.Upstreams {
-		pu, err := url.Parse(u)
-		if err != nil || pu.Host == "" || (pu.Scheme != "http" && pu.Scheme != "https") {
-			return fmt.Errorf("upstream %q must look like http://host:port or https://host", u)
-		}
-		if pu.Path != "" && pu.Path != "/" {
-			return fmt.Errorf("upstream %q must not include a path", u)
+// MarshalJSON writes the size with the largest exact binary unit.
+func (z Size) MarshalJSON() ([]byte, error) { return json.Marshal(z.String()) }
+
+// String formats the size with the largest exact binary unit.
+func (z Size) String() string {
+	for _, u := range sizeUnits[:3] {
+		if z != 0 && int64(z)%u.mult == 0 {
+			return fmt.Sprintf("%d%s", int64(z)/u.mult, u.suffix)
 		}
 	}
-	if r.UpstreamTLSPolicy == "" {
-		// An egress route exists to make the outbound hop post-quantum.
-		// Behind an edge or guard the upstream is usually legacy.
-		r.UpstreamTLSPolicy = "pq-preferred"
-		if r.Role == RoleEgress {
-			r.UpstreamTLSPolicy = "pq-only"
-		}
-	}
-	if r.HealthInterval == 0 {
-		r.HealthInterval = Duration(5 * time.Second)
-	}
-	if r.ResponseTimeout == 0 {
-		r.ResponseTimeout = Duration(30 * time.Second)
-	}
-	if r.PreserveHost == nil {
-		v := r.Role != RoleEgress
-		r.PreserveHost = &v
-	}
-	if r.Wrap == nil {
-		v := true
-		r.Wrap = &v
-	}
-	if r.MaxTTL == 0 {
-		r.MaxTTL = Duration(time.Hour)
-	}
-	if r.FormTTL == 0 {
-		r.FormTTL = Duration(5 * time.Minute)
-	}
-	if r.EgressTTL == 0 {
-		r.EgressTTL = Duration(5 * time.Minute)
-	}
-	if r.TokenPaths == nil {
-		r.TokenPaths = DefaultTokenPaths
-	}
-	if r.FormFields == nil {
-		r.FormFields = DefaultFormFields
-	}
-	switch r.Mode {
-	case "":
-		r.Mode = "enforce"
-	case "enforce", "monitor":
-	default:
-		return errors.New(`"mode" must be "enforce" (reject) or "monitor" (log and allow)`)
-	}
-	return nil
+	return strconv.FormatInt(int64(z), 10)
 }
 
-// HasTLS reports whether the HTTP listener serves TLS. It is plaintext only
-// when every tenant is egress-only.
-func (c *Config) HasTLS() bool {
-	for _, t := range c.Tenants {
-		if t.Cert != "" {
+// Bool returns a pointer to b, for optional boolean fields.
+func Bool(b bool) *bool { return &b }
+
+// Float returns a pointer to f, for optional number fields.
+func Float(f float64) *float64 { return &f }
+
+// RouteByName returns the route with that name.
+func (c *Config) RouteByName(name string) (*Route, bool) {
+	for i := range c.Routes {
+		if c.Routes[i].Name == name {
+			return &c.Routes[i], true
+		}
+	}
+	return nil, false
+}
+
+// IDPByName returns the IdP with that name.
+func (c *Config) IDPByName(name string) (*IDP, bool) {
+	for i := range c.IDPs {
+		if c.IDPs[i].Name == name {
+			return &c.IDPs[i], true
+		}
+	}
+	return nil, false
+}
+
+// Inline reports whether the route is served by the inline listener.
+func (r *Route) Inline() bool { return r.Role != RoleGuard || r.Front == FrontInline }
+
+// Signs reports whether any route needs the signer.
+func (c *Config) Signs() bool {
+	for _, r := range c.Routes {
+		if r.Role == RoleEdge || r.Role == RoleEgress {
 			return true
 		}
 	}
 	return false
 }
 
-// Fingerprint changes when the config file or any file it points to changes,
-// so the proxy can reload after a key rotation or certificate renewal.
-func Fingerprint(path string, c *Config) string {
-	h := sha256.New()
-	stat := func(p string) {
-		if p == "" {
-			return
-		}
-		if fi, err := os.Stat(p); err == nil {
-			_, _ = fmt.Fprintf(h, "%s|%d|%d\n", p, fi.Size(), fi.ModTime().UnixNano())
-		} else {
-			_, _ = fmt.Fprintf(h, "%s|missing\n", p)
+// HasInline reports whether any route uses the inline listener.
+func (c *Config) HasInline() bool {
+	for i := range c.Routes {
+		if c.Routes[i].Inline() {
+			return true
 		}
 	}
-	if path != "" {
-		if b, err := os.ReadFile(filepath.Clean(path)); err == nil {
-			h.Write(b)
-		}
-	}
-	for _, t := range c.Tenants {
-		stat(t.Cert)
-		stat(t.Key)
-		if entries, err := os.ReadDir(t.Keys); err == nil {
-			names := make([]string, 0, len(entries))
-			for _, e := range entries {
-				names = append(names, e.Name())
-			}
-			sort.Strings(names)
-			for _, n := range names {
-				stat(filepath.Join(t.Keys, n))
-			}
-		}
-		for _, r := range t.Routes {
-			stat(r.UpstreamCA)
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil))
+	return false
 }
+
+// AdminEnabled reports whether the admin server runs.
+func (c *Config) AdminEnabled() bool { return c.Admin != "" && c.Admin != "off" }

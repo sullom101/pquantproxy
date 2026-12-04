@@ -1,0 +1,3 @@
+config has 1 problem:
+  - "lots" is not a size; write it like "64KiB" or "100MiB"
+    Fix: correct the value

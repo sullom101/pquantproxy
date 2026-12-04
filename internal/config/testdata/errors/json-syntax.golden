@@ -1,0 +1,3 @@
+config has 1 problem:
+  - not valid JSON: invalid character ',' looking for beginning of object key string
+    Fix: fix the JSON syntax at the place shown

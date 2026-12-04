@@ -1,0 +1,15 @@
+config has 7 problems:
+  - routes[0].upstreams[0]: "127.0.0.1:1" is not an upstream URL
+    Fix: write it like http://127.0.0.1:8080 or https://service.internal
+  - routes[0].upstreams[1]: "http://127.0.0.1:2/app" includes a path
+    Fix: remove the path; requests keep their own path
+  - routes[0].upstreams[2]: "ftp://x" is not an upstream URL
+    Fix: write it like http://127.0.0.1:8080 or https://service.internal
+  - routes[0].upstream_tls_policy: "none" is not a TLS policy
+    Fix: set it to pq-only, cnsa2 or pq-preferred
+  - routes[0].health_path: "healthz" must start with /
+    Fix: write it like /healthz
+  - routes[1].name: the route name "g" is used twice
+    Fix: give each route its own name
+  - routes[1].mode: "block" is not a mode
+    Fix: set it to monitor (log only), enforce (block) or off (do not check)

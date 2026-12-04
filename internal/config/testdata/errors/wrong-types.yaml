@@ -1,0 +1,10 @@
+version: "2"
+drain_delay: 5
+listen: 8443
+routes: {name: a}
+tunnels:
+  - mode: [in]
+    listen: {a: b}
+decision_log: {max_files: 1.5, sample_allowed: "all", max_size: [1]}
+authz: {grpc_listen: ":1", max_request_body: true}
+routes_extra: 1

@@ -1,0 +1,60 @@
+version: 2
+admin: :9901
+drain_delay: 10s
+listen: :8443
+tls:
+  policy: pq-only
+  certificates:
+    - hosts:
+        - login.acme.example
+        - api.acme.example
+        - hr.acme.example
+      cert: /tls/tls.crt
+      key: /tls/tls.key
+signer:
+  local:
+    dir: /pq-keys
+idps:
+  - name: migrated-1
+    countersigned_by:
+      keys_dir: /pq-keys
+routes:
+  - name: route-1
+    role: edge
+    match:
+      host: login.acme.example
+    upstreams:
+      - http://keycloak-0.keycloak:8080
+      - http://keycloak-1.keycloak:8080
+    idp: migrated-1
+    health_path: /health/ready
+  - name: route-2
+    role: guard
+    front: inline
+    match:
+      host: api.acme.example
+    mode: enforce
+    upstreams:
+      - http://orders-api-a:9100
+      - http://orders-api-b:9100
+  - name: route-3
+    role: guard
+    front: inline
+    match:
+      host: api.acme.example
+      path_prefix: /scim/
+    mode: enforce
+    upstreams:
+      - http://directory-sync:7000
+      - http://directory-sync-standby:7000
+  - name: route-4
+    role: guard
+    front: inline
+    match:
+      host: hr.acme.example
+    mode: monitor
+    upstreams:
+      - http://hr-portal:3000
+      - http://hr-portal-standby:3000
+    form_fields:
+      - SAMLResponse

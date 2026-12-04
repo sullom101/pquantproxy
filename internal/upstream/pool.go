@@ -136,6 +136,21 @@ func (p *Pool) Health() (up, total int) {
 	return up, len(p.targets)
 }
 
+// TargetHealth is one upstream target and whether it is up.
+type TargetHealth struct {
+	URL string `json:"url"`
+	Up  bool   `json:"up"`
+}
+
+// Targets reports every target and whether it passed its last check.
+func (p *Pool) Targets() []TargetHealth {
+	out := make([]TargetHealth, len(p.targets))
+	for i, t := range p.targets {
+		out[i] = TargetHealth{URL: t.scheme + "://" + t.host, Up: !t.down.Load()}
+	}
+	return out
+}
+
 // order returns targets to try: healthy ones round-robin first, then the
 // ones marked down as a last resort (the health data may be stale).
 func (p *Pool) order() []*target {

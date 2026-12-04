@@ -1,0 +1,5 @@
+config has 2 problems:
+  - signer.vault.auth.role: auth method kubernetes needs a role
+    Fix: set signer.vault.auth.role to the Vault role bound to this service account
+  - signer.vault.kv.path: a vault-kv signer needs a secret path
+    Fix: set signer.vault.kv.path to the KV v2 path that holds the seed

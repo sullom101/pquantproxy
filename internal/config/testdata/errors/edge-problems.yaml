@@ -1,0 +1,7 @@
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+idps: [{name: okta, countersigned_by: {keys_dir: pub}}]
+routes:
+  - {name: e1, role: edge, upstreams: ["http://127.0.0.1:1"]}
+  - {name: e2, role: edge, idp: otka, upstreams: ["http://127.0.0.1:1"], token_paths: [token], max_ttl: 48h}

@@ -1,0 +1,13 @@
+{
+  "listen": "127.0.0.1:8480",
+  "admin": "127.0.0.1:9903",
+  "tenants": [
+    {
+      "name": "default",
+      "keys": "/etc/pqproxy/keys",
+      "routes": [
+        { "role": "egress", "upstreams": ["https://api.partner.example"] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+version: 2
+idps:
+  - {countersigned_by: {keys_dir: a}}
+  - {name: unknown, countersigned_by: {keys_dir: a}}
+  - {name: dup, countersigned_by: {keys_dir: a}}
+  - {name: dup}
+  - {name: c1, countersigned_by: {}}
+  - {name: c2, countersigned_by: {keys_dir: a, keyset_url: "https://e/k", roots: [r.pub]}}
+  - {name: c3, countersigned_by: {keyset_url: "https://e/k"}}
+  - {name: c4, countersigned_by: {keyset_url: "not a url", roots: [r.pub], algorithms: [RSA]}}
+  - {name: n1, native: {jwks_url: "::", algorithms: [ES256]}}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

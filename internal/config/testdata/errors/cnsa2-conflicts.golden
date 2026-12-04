@@ -1,0 +1,7 @@
+config has 3 problems:
+  - tls.policy: profile cnsa2 requires ML-KEM-1024 key exchange, but tls.policy is "pq-only"
+    Fix: remove tls.policy (the profile sets cnsa2) or set it to cnsa2
+  - signer.algorithm: profile cnsa2 requires ML-DSA-87, but signer.algorithm is ML-DSA-65
+    Fix: remove signer.algorithm (the profile sets ML-DSA-87)
+  - tunnels[0].tls_policy: profile cnsa2 requires ML-KEM-1024 key exchange, but the tunnel uses "pq-preferred"
+    Fix: remove tls_policy or set it to cnsa2

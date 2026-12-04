@@ -1,0 +1,5 @@
+version: 2
+tunnels:
+  - {name: t, mode: in, listen: ":1"}
+  - {name: t, mode: sideways, listen: "nope", upstream: "nohost", tls_policy: none}
+  - {mode: in, listen: ":2", upstream: "h:3", cert: c.pem}

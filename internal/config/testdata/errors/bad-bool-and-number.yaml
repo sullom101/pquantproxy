@@ -1,0 +1,3 @@
+version: 2
+routes: [{name: a, role: edge, wrap: "yes", upstreams: ["http://x:1"], idp: i}]
+decision_log: {max_files: "ten"}

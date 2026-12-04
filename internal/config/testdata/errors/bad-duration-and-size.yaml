@@ -1,0 +1,4 @@
+version: 2
+drain_delay: "5 seconds"
+decision_log: {max_size: "lots"}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

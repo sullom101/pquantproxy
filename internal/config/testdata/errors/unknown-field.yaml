@@ -1,0 +1,3 @@
+version: 2
+listn: ":8443"
+routes: [{name: a, rol: guard}]

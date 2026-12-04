@@ -1,0 +1,5 @@
+version: 2
+tls: null
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2", cert: null}]
+routes: [{role: guard, front: authz}]
+authz: {http_listen: ":8080"}

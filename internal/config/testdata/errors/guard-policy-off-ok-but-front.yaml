@@ -1,0 +1,8 @@
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+policy: {default: {mode: off}}
+routes:
+  - {name: g, role: guard, front: sidecar, upstreams: ["http://127.0.0.1:1"]}
+  - {name: e, role: egress, front: inline, upstreams: ["http://127.0.0.1:1"], countersign_algorithm: RSA}
+  - {name: g2, role: guard, countersign_algorithm: SLH-DSA-SHAKE-128s, upstreams: ["http://127.0.0.1:1"]}

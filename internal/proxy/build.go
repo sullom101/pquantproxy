@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
@@ -34,6 +35,8 @@ type route struct {
 
 // Build validates everything a config points at (certificates, keys,
 // upstream URLs) and returns a Runtime, or an error that names the problem.
+// Only inline routes get a handler here; authz routes are served by the
+// gateway front doors.
 func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := &Runtime{certs: map[string]*tls.Certificate{}, pools: map[string]*upstream.Pool{}, cancel: cancel}
@@ -43,88 +46,83 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 			cancel()
 		}
 	}()
-	var routes []route
-	for _, t := range c.Tenants {
-		tlog := log.With("tenant", t.Name)
-		if t.Cert != "" {
-			cert, err := tls.LoadX509KeyPair(t.Cert, t.Key)
+	if c.TLS != nil {
+		for i, cc := range c.TLS.Certificates {
+			cert, err := tls.LoadX509KeyPair(cc.Cert, cc.Key)
 			if err != nil {
-				return nil, fmt.Errorf("tenant %q: loading TLS certificate: %w", t.Name, err)
+				return nil, fmt.Errorf("tls.certificates[%d]: cannot load the certificate: %w", i, err)
 			}
 			if rt.defCert == nil {
 				rt.defCert = &cert
 			}
-			for _, h := range t.Hosts {
+			for _, h := range cc.Hosts {
 				rt.certs[strings.ToLower(h)] = &cert
 			}
 		}
-		ring, err := keyring.Load(t.Keys)
-		if err != nil {
-			return nil, fmt.Errorf("tenant %q: %w", t.Name, err)
+	}
+	var signer *keyring.Ring
+	if c.Signer != nil && c.Signs() {
+		var err error
+		if signer, err = loadSigner(c.Signer); err != nil {
+			return nil, err
 		}
-		signs := false
-		for _, r := range t.Routes {
-			signs = signs || r.Role != config.RoleGuard
-		}
-		for i, r := range t.Routes {
-			host := r.Host
-			if host == "" {
-				host = "*"
-			}
-			name := fmt.Sprintf("%s:%s%s", t.Name, host, r.Path)
-			opts := upstream.Options{
-				HealthPath: r.HealthPath, HealthInterval: r.HealthInterval.D(),
-				ResponseTimeout: r.ResponseTimeout.D(), Log: tlog.With("route", name),
-			}
-			if hasHTTPS(r.Upstreams) {
-				pol, err := pqtls.ParsePolicy(r.UpstreamTLSPolicy)
-				if err != nil {
-					return nil, fmt.Errorf("tenant %q route %d: %w", t.Name, i+1, err)
-				}
-				if opts.TLS, err = pqtls.ClientConfig(r.UpstreamCA, pol); err != nil {
-					return nil, fmt.Errorf("tenant %q route %d: %w", t.Name, i+1, err)
-				}
-			}
-			pool, err := upstream.New(r.Upstreams, opts)
-			if err != nil {
-				return nil, fmt.Errorf("tenant %q route %d: %w", t.Name, i+1, err)
-			}
-			pool.Start(ctx)
-			rt.pools[name] = pool
+	}
+	verifier, err := loadVerifier(c, log)
+	if err != nil {
+		return nil, err
+	}
 
-			var h http.Handler
-			switch r.Role {
-			case config.RoleEdge:
-				if !ring.CanSign() {
-					return nil, fmt.Errorf("tenant %q: an edge route signs tokens, so %s must hold the private seed for key %q (create one with: pqkeygen -keys %s)", t.Name, t.Keys, ring.ActiveKID(), t.Keys)
-				}
-				h = NewEdge(EdgeConfig{
-					Backend: pool, PreserveHost: *r.PreserveHost, Signer: ring, KIDs: ring.KIDs(),
-					TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
-					FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: tlog,
-				})
-			case config.RoleGuard:
-				if ring.HasPrivate() && !signs {
-					tlog.Warn("this guard can read private signing seeds; give guards public keys only (pqkeygen -keys <dir> -public <dir>)", "keys", t.Keys)
-				}
-				if r.Mode == string(Monitor) {
-					tlog.Warn("guard is in monitor mode: it logs but does not block. Switch to enforce once pq_passed_in_monitor_mode stays at zero", "route", name)
-				}
-				h = NewGuard(GuardConfig{
-					Backend: pool, PreserveHost: *r.PreserveHost, Verifier: ring,
-					Mode: GuardMode(r.Mode), FormFields: r.FormFields, Log: tlog,
-				})
-			case config.RoleEgress:
-				if !ring.CanSign() {
-					return nil, fmt.Errorf("tenant %q: an egress route signs requests, so %s must hold a private seed (create one with: pqkeygen -keys %s)", t.Name, t.Keys, t.Keys)
-				}
-				if !hasHTTPS(r.Upstreams) {
-					tlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all", "route", name)
-				}
-				h = NewEgress(EgressConfig{Backend: pool, Signer: ring, TTL: r.EgressTTL.D(), Log: tlog})
-			}
-			routes = append(routes, route{r.Host, r.Path, h})
+	var routes []route
+	for i := range c.Routes {
+		r := &c.Routes[i]
+		if !r.Inline() {
+			continue
 		}
+		rlog := log.With("route", r.Name)
+		opts := upstream.Options{
+			HealthPath: r.HealthPath, HealthInterval: r.HealthInterval.D(),
+			ResponseTimeout: r.ResponseTimeout.D(), Log: rlog,
+		}
+		if hasHTTPS(r.Upstreams) {
+			pol, err := pqtls.ParsePolicy(r.UpstreamTLSPolicy)
+			if err != nil {
+				return nil, fmt.Errorf("route %q: %w", r.Name, err)
+			}
+			if opts.TLS, err = pqtls.ClientConfig(r.UpstreamCA, pol); err != nil {
+				return nil, fmt.Errorf("route %q: %w", r.Name, err)
+			}
+		}
+		pool, err := upstream.New(r.Upstreams, opts)
+		if err != nil {
+			return nil, fmt.Errorf("route %q: %w", r.Name, err)
+		}
+		pool.Start(ctx)
+		rt.pools[r.Name] = pool
+
+		var h http.Handler
+		switch r.Role {
+		case config.RoleEdge:
+			h = NewEdge(EdgeConfig{
+				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, KIDs: signer.KIDs(),
+				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
+				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
+			})
+		case config.RoleGuard:
+			mode := GuardMode(RouteMode(c, r))
+			if mode == Monitor {
+				rlog.Warn("guard is in monitor mode: it logs but does not block. Switch to enforce once pqproxy_decisions_total{decision=\"monitor_pass\"} stays at zero")
+			}
+			h = NewGuard(GuardConfig{
+				Backend: pool, PreserveHost: *r.PreserveHost, Verifier: verifier,
+				Mode: mode, FormFields: r.FormFields, Log: rlog,
+			})
+		case config.RoleEgress:
+			if !hasHTTPS(r.Upstreams) {
+				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
+			}
+			h = NewEgress(EgressConfig{Backend: pool, Signer: signer, TTL: r.EgressTTL.D(), Log: rlog})
+		}
+		routes = append(routes, route{r.Match.Host, r.Match.PathPrefix, h})
 	}
 	// Most specific first: routes with a host, then longer paths.
 	sort.SliceStable(routes, func(i, j int) bool {
@@ -143,8 +141,8 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 				continue
 			}
 			// The certificate was chosen by TLS server name and the
-			// route by Host header. If they disagree, one tenant's
-			// connection is being used to reach another tenant's route.
+			// route by Host header. If they disagree, a connection made
+			// for one host is being used to reach another host's route.
 			if rr.host != "" && r.TLS != nil && r.TLS.ServerName != "" && !strings.EqualFold(r.TLS.ServerName, host) {
 				http.Error(w, "TLS server name and Host header do not match", http.StatusMisdirectedRequest)
 				return
@@ -156,6 +154,72 @@ func Build(c *config.Config, log *slog.Logger) (*Runtime, error) {
 	})
 	ok = true
 	return rt, nil
+}
+
+// RouteMode is the guard mode for a route until the policy engine decides
+// per request: the route's own mode, else the first rule that names only
+// this route, else the policy default. Off is treated as monitor for now
+// (log, never block).
+func RouteMode(c *config.Config, r *config.Route) string {
+	m := r.Mode
+	if m == "" {
+		m = c.Policy.Default.Mode
+		for _, rule := range c.Policy.Rules {
+			if rule.Match == (config.Match{Route: r.Name}) {
+				m = rule.Mode
+				break
+			}
+		}
+	}
+	if m == config.ModeOff {
+		m = config.ModeMonitor
+	}
+	return m
+}
+
+func loadSigner(s *config.Signer) (*keyring.Ring, error) {
+	if s.Type != config.SignerLocal {
+		return nil, fmt.Errorf("signer.type %q is not supported by this build yet; use signer.type: local", s.Type)
+	}
+	ring, err := keyring.Load(s.Local.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("signer.local.dir: %w", err)
+	}
+	if !ring.CanSign() {
+		return nil, fmt.Errorf("signer.local.dir: %s has no private key for the active key %q, so this proxy cannot sign. Create one with: pqproxy keys generate -dir %s", s.Local.Dir, ring.ActiveKID(), s.Local.Dir)
+	}
+	return ring, nil
+}
+
+// multiVerifier looks a key ID up in every trusted key folder.
+type multiVerifier []*keyring.Ring
+
+func (m multiVerifier) PublicKey(kid string) (*mldsa.PublicKey, bool) {
+	for _, r := range m {
+		if k, ok := r.PublicKey(kid); ok {
+			return k, true
+		}
+	}
+	return nil, false
+}
+
+func loadVerifier(c *config.Config, log *slog.Logger) (multiVerifier, error) {
+	var m multiVerifier
+	for _, d := range c.IDPs {
+		cb := d.CountersignedBy
+		if cb == nil || cb.KeysDir == "" {
+			continue
+		}
+		ring, err := keyring.Load(cb.KeysDir)
+		if err != nil {
+			return nil, fmt.Errorf("IdP %q countersigned_by.keys_dir: %w", d.Name, err)
+		}
+		if ring.HasPrivate() {
+			log.Warn("a trusted key folder holds private signing seeds; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
+		}
+		m = append(m, ring)
+	}
+	return m, nil
 }
 
 // GetCertificate picks a tenant certificate by TLS server name.
@@ -178,6 +242,18 @@ func (rt *Runtime) Health() map[string]map[string]int {
 	}
 	return out
 }
+
+// Upstreams reports every upstream target per route name.
+func (rt *Runtime) Upstreams() map[string][]upstream.TargetHealth {
+	out := map[string][]upstream.TargetHealth{}
+	for name, p := range rt.pools {
+		out[name] = p.Targets()
+	}
+	return out
+}
+
+// HasInline reports whether any inline route was built.
+func (rt *Runtime) HasInline() bool { return len(rt.pools) > 0 }
 
 // Close stops health checks and idle connections of a replaced Runtime.
 func (rt *Runtime) Close() { rt.cancel() }

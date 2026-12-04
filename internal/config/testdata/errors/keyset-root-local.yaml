@@ -1,0 +1,4 @@
+version: 2
+signer: {local: {dir: keys}}
+keyset: {publish: {}}
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]

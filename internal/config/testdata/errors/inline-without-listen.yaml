@@ -1,0 +1,5 @@
+version: 2
+idps: [{name: i, countersigned_by: {keys_dir: pub}}]
+routes:
+  - {name: g, role: guard, front: inline, upstreams: ["http://127.0.0.1:1"]}
+  - {name: x, role: egress, upstreams: ["http://127.0.0.1:1"]}

@@ -1,0 +1,498 @@
+// Package runtime wires a pqproxy process together: it builds the request
+// handlers from the config, opens the listeners, reloads on SIGHUP or when
+// files change, drains on shutdown, and serves the admin endpoints.
+//
+// Reloads are all-or-nothing: a new set of handlers is built from the new
+// config and swapped in whole. If the new config is invalid, the old one
+// keeps running and the reason is shown at /status.
+//
+// What it trusts: the config file and the files it names. The admin server
+// exposes status and metrics; keep it on a private address.
+package runtime
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pqproxy/internal/metrics"
+	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pqproxy/internal/tunnel"
+)
+
+// ShutdownTimeout bounds how long in-flight requests may take to finish
+// after the listeners close.
+const ShutdownTimeout = 30 * time.Second
+
+// Options configure Run.
+type Options struct {
+	// Load reads and validates the config. It is called at start and on
+	// every reload.
+	Load func() (*config.Config, error)
+	Log  *slog.Logger
+	// Metrics defaults to metrics.Default.
+	Metrics *metrics.Set
+	Version string
+	Commit  string
+	// Reload triggers an immediate reload (SIGHUP).
+	Reload <-chan struct{}
+	// Ready, if set, is called with the server once every listener is
+	// open (tests use it to learn addresses).
+	Ready func(*Server)
+}
+
+// state is everything built from one config.
+type state struct {
+	cfg   *config.Config
+	rt    *proxy.Runtime
+	fp    string // fingerprint of the config and the files it names
+	modes map[string]string
+	at    time.Time
+}
+
+// Server is a running pqproxy process.
+type Server struct {
+	opts     Options
+	log      *slog.Logger
+	m        *metrics.Set
+	cur      atomic.Pointer[state]
+	draining atomic.Bool
+	lastErr  atomic.Pointer[string]
+	dlog     *decision.Log
+
+	mu        sync.Mutex
+	inlineLn  net.Listener
+	adminLn   net.Listener
+	tunnelLns []net.Listener
+}
+
+// Run starts pqproxy and blocks until ctx is cancelled and the drain
+// sequence has finished: /readyz fails, then after drain_delay the
+// listeners close, in-flight requests get up to 30 s, and the decision log
+// is flushed.
+func Run(ctx context.Context, opts Options) error {
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+	if opts.Metrics == nil {
+		opts.Metrics = metrics.Default
+	}
+	cfg, err := opts.Load()
+	if err != nil {
+		return err
+	}
+	rt, err := proxy.Build(cfg, opts.Log)
+	if err != nil {
+		return err
+	}
+	s := &Server{opts: opts, log: opts.Log, m: opts.Metrics}
+	empty := ""
+	s.lastErr.Store(&empty)
+	dlog, err := decision.Open(cfg.DecisionLog.Path)
+	if err != nil {
+		rt.Close()
+		return fmt.Errorf("decision_log.path: cannot open %s: %w", cfg.DecisionLog.Path, err)
+	}
+	s.dlog = dlog
+	st := &state{cfg: cfg, rt: rt, fp: config.Fingerprint(cfg), modes: policyModes(cfg), at: time.Now()}
+	s.cur.Store(st)
+	s.recordPolicy(nil, st.modes)
+	s.m.SetBuildInfo(opts.Version, opts.Commit)
+	s.m.Registry.BeforeWrite(s.refreshGauges)
+
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	defer cancelRun()
+
+	// Open every listener before serving anything, so a port clash stops
+	// startup instead of leaving a half-working process.
+	inline, err := s.openInline(cfg)
+	if err != nil {
+		s.closeAll(rt)
+		return err
+	}
+	var tunnelServes []func(context.Context)
+	for _, t := range cfg.Tunnels {
+		ln, serve, err := tunnel.Listen(t, s.log)
+		if err != nil {
+			s.closeAll(rt)
+			return err
+		}
+		s.mu.Lock()
+		s.tunnelLns = append(s.tunnelLns, ln)
+		s.mu.Unlock()
+		tunnelServes = append(tunnelServes, serve)
+	}
+	var admin *http.Server
+	if cfg.AdminEnabled() {
+		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Admin)
+		if err != nil {
+			s.closeAll(rt)
+			return fmt.Errorf("admin: cannot listen on %s: %w", cfg.Admin, err)
+		}
+		s.mu.Lock()
+		s.adminLn = ln
+		s.mu.Unlock()
+		admin = &http.Server{Handler: s.AdminHandler(), ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := admin.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				s.log.Error("admin server stopped", "err", err)
+			}
+		}()
+		s.log.Info("admin listening", "addr", ln.Addr().String())
+	}
+	for _, serve := range tunnelServes {
+		go serve(runCtx)
+	}
+	serveErr := make(chan error, 1)
+	if inline != nil {
+		go func() {
+			if err := inline.srv.Serve(inline.ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				serveErr <- err
+			}
+		}()
+	}
+	go s.reloadLoop(runCtx, cfg.ReloadInterval.D())
+	if opts.Ready != nil {
+		opts.Ready(s)
+	}
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+	case runErr = <-serveErr:
+		s.log.Error("listener failed", "err", runErr)
+	}
+
+	// Drain: fail readiness first so load balancers stop sending new
+	// connections, then stop accepting, then let requests finish.
+	s.draining.Store(true)
+	delay := s.cur.Load().cfg.DrainDelay.D()
+	s.log.Info("shutting down: draining", "delay", delay.String())
+	time.Sleep(delay)
+	sctx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+	defer cancel()
+	cancelRun() // stops tunnels and the reload loop
+	if inline != nil {
+		if err := inline.srv.Shutdown(sctx); err != nil {
+			s.log.Warn("some requests did not finish before shutdown", "err", err)
+		}
+	}
+	if admin != nil {
+		_ = admin.Shutdown(sctx)
+	}
+	s.cur.Load().rt.Close()
+	if err := s.dlog.Close(); err != nil {
+		s.log.Warn("could not flush the decision log", "err", err)
+	}
+	s.log.Info("stopped")
+	return runErr
+}
+
+type inlineServer struct {
+	srv *http.Server
+	ln  net.Listener
+}
+
+func (s *Server) openInline(cfg *config.Config) (*inlineServer, error) {
+	if !cfg.HasInline() {
+		return nil, nil
+	}
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.cur.Load().rt.Handler.ServeHTTP(w, r) }),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10, // countersignatures add several kilobytes to a header
+		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+	}
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cfg.Listen)
+	if err != nil {
+		return nil, fmt.Errorf("listen: cannot listen on %s: %w", cfg.Listen, err)
+	}
+	if cfg.TLS != nil {
+		pol, err := pqtls.ParsePolicy(cfg.TLS.Policy)
+		if err != nil {
+			_ = ln.Close()
+			return nil, err
+		}
+		tcfg, err := pqtls.ServerConfigFunc(func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			return s.cur.Load().rt.GetCertificate(h)
+		}, pol)
+		if err != nil {
+			_ = ln.Close()
+			return nil, err
+		}
+		tcfg.VerifyConnection = func(cs tls.ConnectionState) error {
+			pq := "false"
+			if pqtls.IsPostQuantum(cs.CurveID) {
+				pq = "true"
+			}
+			s.m.TLSHandshakes.Inc("inline", pqtls.GroupName(cs.CurveID), pq)
+			return nil
+		}
+		srv.TLSConfig = tcfg
+		ln = tls.NewListener(ln, tcfg)
+		groups, _ := pol.Groups()
+		s.log.Info("listening", "addr", ln.Addr().String(), "tls_policy", string(pol), "groups", fmt.Sprint(groups))
+	} else {
+		if !isLoopback(cfg.Listen) {
+			s.log.Warn("egress listener is reachable from other machines: anyone who can connect gets their requests countersigned. Bind it to 127.0.0.1", "addr", cfg.Listen)
+		}
+		s.log.Info("listening without TLS, for local egress clients", "addr", ln.Addr().String())
+	}
+	s.mu.Lock()
+	s.inlineLn = ln
+	s.mu.Unlock()
+	return &inlineServer{srv: srv, ln: ln}, nil
+}
+
+func (s *Server) closeAll(rt *proxy.Runtime) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, ln := range append(s.tunnelLns, s.inlineLn, s.adminLn) {
+		if ln != nil {
+			_ = ln.Close()
+		}
+	}
+	rt.Close()
+	_ = s.dlog.Close()
+}
+
+// Addrs returns the addresses of the open listeners ("inline", "admin",
+// "tunnel/<i>").
+func (s *Server) Addrs() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]string{}
+	if s.inlineLn != nil {
+		out["inline"] = s.inlineLn.Addr().String()
+	}
+	if s.adminLn != nil {
+		out["admin"] = s.adminLn.Addr().String()
+	}
+	for i, ln := range s.tunnelLns {
+		out[fmt.Sprintf("tunnel/%d", i)] = ln.Addr().String()
+	}
+	return out
+}
+
+// Ready reports whether the process should receive traffic: a config is
+// loaded, its keys were loaded, and it is not shutting down.
+func (s *Server) Ready() bool { return !s.draining.Load() && s.cur.Load() != nil }
+
+// Config returns the running config.
+func (s *Server) Config() *config.Config { return s.cur.Load().cfg }
+
+func (s *Server) reloadLoop(ctx context.Context, every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.opts.Reload:
+			s.Reload("SIGHUP", true)
+		case <-tick.C:
+			s.Reload("files changed", false)
+		}
+	}
+}
+
+// Reload loads the config again and swaps it in if it is valid. Without
+// force, nothing happens unless the config or a file it names changed.
+func (s *Server) Reload(why string, force bool) {
+	old := s.cur.Load()
+	cfg, err := s.opts.Load()
+	if err == nil && !force && config.Fingerprint(cfg) == old.fp {
+		return
+	}
+	var rt *proxy.Runtime
+	if err == nil {
+		err = sameListeners(old.cfg, cfg)
+	}
+	if err == nil {
+		rt, err = proxy.Build(cfg, s.log)
+	}
+	if err != nil {
+		msg := err.Error()
+		if prev := s.lastErr.Load(); prev != nil && *prev == msg && !force {
+			return // already reported
+		}
+		s.lastErr.Store(&msg)
+		s.m.ConfigReloads.Inc("error")
+		s.log.Error("reload failed; still running the previous configuration", "why", why, "err", msg)
+		return
+	}
+	next := &state{cfg: cfg, rt: rt, fp: config.Fingerprint(cfg), modes: policyModes(cfg), at: time.Now()}
+	s.cur.Store(next)
+	empty := ""
+	s.lastErr.Store(&empty)
+	s.m.ConfigReloads.Inc("ok")
+	s.recordPolicy(old.modes, next.modes)
+	s.log.Info("configuration reloaded", "why", why)
+	// Let requests already in flight finish on the old upstream pools.
+	time.AfterFunc(time.Minute, old.rt.Close)
+}
+
+// sameListeners refuses reloads that move a listener: those need a restart.
+func sameListeners(a, b *config.Config) error {
+	if a.Listen != b.Listen || a.Admin != b.Admin || (a.TLS == nil) != (b.TLS == nil) || a.HasInline() != b.HasInline() {
+		return errors.New("listen, admin or tls was added, removed or moved; restart pqproxy to apply that change")
+	}
+	if a.TLS != nil && a.TLS.Policy != b.TLS.Policy {
+		return errors.New("tls.policy changed; restart pqproxy to apply that change")
+	}
+	if len(a.Tunnels) != len(b.Tunnels) {
+		return errors.New("tunnels changed; restart pqproxy to apply that change")
+	}
+	for i := range a.Tunnels {
+		if a.Tunnels[i] != b.Tunnels[i] {
+			return errors.New("tunnels changed; restart pqproxy to apply that change")
+		}
+	}
+	return nil
+}
+
+// policyModes lists the mode of every policy rule, the default, and every
+// route-level shorthand, for policy_change events and the mode gauge.
+func policyModes(c *config.Config) map[string]string {
+	m := map[string]string{"default": c.Policy.Default.Mode}
+	for _, r := range c.Policy.Rules {
+		m[r.Name] = r.Mode
+	}
+	for _, r := range c.Routes {
+		if r.Role == config.RoleGuard && r.Mode != "" {
+			m["route:"+r.Name] = r.Mode
+		}
+	}
+	return m
+}
+
+func (s *Server) recordPolicy(old, next map[string]string) {
+	s.m.PolicyMode.Reset()
+	names := slices.Sorted(maps.Keys(next))
+	for _, n := range names {
+		s.m.PolicyMode.Set(1, n, next[n])
+		if old == nil || old[n] != next[n] {
+			s.dlog.PolicyChange(n, old[n], next[n])
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(old)) {
+		if _, ok := next[n]; !ok {
+			s.dlog.PolicyChange(n, old[n], "")
+		}
+	}
+}
+
+func (s *Server) refreshGauges() {
+	st := s.cur.Load()
+	if st == nil {
+		return
+	}
+	s.m.UpstreamUp.Reset()
+	for route, targets := range st.rt.Upstreams() {
+		for _, t := range targets {
+			v := 0.0
+			if t.Up {
+				v = 1
+			}
+			s.m.UpstreamUp.Set(v, route, t.URL)
+		}
+	}
+}
+
+// AdminHandler serves /healthz, /readyz, /status and /metrics.
+func (s *Server) AdminHandler() http.Handler {
+	mux := http.NewServeMux()
+	// Liveness: the process is running. Never depends on upstreams, so an
+	// IdP outage does not make the orchestrator restart healthy proxies.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if !s.Ready() {
+			http.Error(w, "not ready: shutting down", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ready\n"))
+	})
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(s.Status())
+	})
+	mux.Handle("GET /metrics", s.m.Registry.Handler())
+	return mux
+}
+
+// RouteStatus describes one route at /status.
+type RouteStatus struct {
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+	Front string `json:"front,omitempty"`
+	Host  string `json:"host,omitempty"`
+	Path  string `json:"path"`
+	Mode  string `json:"mode,omitempty"`
+}
+
+// Status is the JSON document at /status.
+type Status struct {
+	Version         string         `json:"version"`
+	Commit          string         `json:"commit"`
+	ConfigFile      string         `json:"config_file,omitempty"`
+	ConfigHash      string         `json:"config_hash"`
+	LoadedAt        time.Time      `json:"loaded_at"`
+	Ready           bool           `json:"ready"`
+	Draining        bool           `json:"draining"`
+	Routes          []RouteStatus  `json:"routes"`
+	Upstreams       map[string]any `json:"upstreams"`
+	Keysets         map[string]any `json:"keysets"`
+	LastReloadError string         `json:"last_reload_error"`
+}
+
+// Status describes the running process.
+func (s *Server) Status() Status {
+	st := s.cur.Load()
+	routes := make([]RouteStatus, 0, len(st.cfg.Routes))
+	for i := range st.cfg.Routes {
+		r := &st.cfg.Routes[i]
+		rs := RouteStatus{Name: r.Name, Role: r.Role, Front: r.Front, Host: r.Match.Host, Path: r.Match.PathPrefix}
+		if r.Role == config.RoleGuard {
+			rs.Mode = proxy.RouteMode(st.cfg, r)
+		}
+		routes = append(routes, rs)
+	}
+	ups := map[string]any{}
+	for k, v := range st.rt.Upstreams() {
+		ups[k] = v
+	}
+	return Status{
+		Version: s.opts.Version, Commit: s.opts.Commit, ConfigFile: st.cfg.File,
+		ConfigHash: st.fp[:16], LoadedAt: st.at.UTC(), Ready: s.Ready(), Draining: s.draining.Load(),
+		Routes: routes, Upstreams: ups, Keysets: map[string]any{}, LastReloadError: *s.lastErr.Load(),
+	}
+}
+
+func isLoopback(addr string) bool {
+	h, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}

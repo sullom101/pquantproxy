@@ -1,0 +1,10 @@
+version: 2
+idps: [{name: okta, countersigned_by: {keys_dir: a}}]
+policy:
+  default: {mode: strict, accept: [rsa]}
+  rules:
+    - {name: r, match: {idp: otka, route: biling, protocol: ldap, path_prefix: health}, mode: enforce, accept: []}
+    - {name: r, match: {idp: nobody-at-all}, mode: watch}
+    - {match: {idp: unknown}, mode: monitor}
+routes: [{name: billing, role: guard, front: authz}]
+authz: {grpc_listen: ":9191"}

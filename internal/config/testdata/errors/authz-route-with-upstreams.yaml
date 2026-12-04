@@ -1,0 +1,4 @@
+version: 2
+authz: {grpc_listen: ":9191"}
+idps: [{name: i, countersigned_by: {keys_dir: a}}]
+routes: [{name: g, role: guard, front: authz, upstreams: ["http://127.0.0.1:1"]}]

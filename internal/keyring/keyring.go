@@ -94,7 +94,7 @@ func Generate(dir, alg string) (string, error) {
 func Load(dir string) (*Ring, error) {
 	algB, err := readIn(dir, "alg")
 	if err != nil {
-		return nil, fmt.Errorf("keyring: %w (run pqkeygen first)", err)
+		return nil, fmt.Errorf("keyring: %w (create a key with: pqproxy keys generate -dir <folder>)", err)
 	}
 	params, err := ParseParams(strings.TrimSpace(string(algB)))
 	if err != nil {

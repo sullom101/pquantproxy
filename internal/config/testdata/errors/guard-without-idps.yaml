@@ -1,0 +1,4 @@
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+routes: [{name: g, role: guard, upstreams: ["http://127.0.0.1:1"]}]
