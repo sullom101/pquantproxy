@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/countersign"
-	"github.com/sullom101/pq-auth-proxy/internal/demo"
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
-	"github.com/sullom101/pq-auth-proxy/internal/pqtls"
-	"github.com/sullom101/pq-auth-proxy/internal/upstream"
+	"github.com/sullom101/pqproxy/internal/countersign"
+	"github.com/sullom101/pqproxy/internal/demo"
+	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/upstream"
 )
 
 type stack struct {

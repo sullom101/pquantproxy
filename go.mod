@@ -1,3 +1,3 @@
-module github.com/sullom101/pq-auth-proxy
+module github.com/sullom101/pqproxy
 
 go 1.27

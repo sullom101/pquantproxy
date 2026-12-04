@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/config"
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
-	"github.com/sullom101/pq-auth-proxy/internal/proxy"
-	"github.com/sullom101/pq-auth-proxy/internal/selfsigned"
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
 // cmdCheck explains a config in plain language and lists what to fix.

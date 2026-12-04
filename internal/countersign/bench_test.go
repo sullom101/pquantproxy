@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keyring"
 )
 
 func benchRing(b *testing.B, p mldsa.Parameters) *keyring.Ring {

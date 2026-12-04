@@ -31,10 +31,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/config"
-	"github.com/sullom101/pq-auth-proxy/internal/pqtls"
-	"github.com/sullom101/pq-auth-proxy/internal/proxy"
-	"github.com/sullom101/pq-auth-proxy/internal/tunnel"
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pqproxy/internal/tunnel"
 )
 
 func main() {

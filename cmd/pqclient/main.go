@@ -20,7 +20,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sullom101/pq-auth-proxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/pqtls"
 )
 
 func main() {

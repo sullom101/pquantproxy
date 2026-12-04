@@ -8,7 +8,7 @@ All countersignatures use one construction. The proxy signs
 pqv1.<kid>.<exp>.<value>
 ```
 
-with ML-DSA (FIPS 204) under the context string `pq-auth-proxy/countersig/v1`. `<value>` is the exact token or form value, `<kid>` names the signing key, and `<exp>` is a Unix time after which the signature is refused. A signature can't be moved to another value or have its lifetime extended.
+with ML-DSA (FIPS 204) under the context string `pqproxy/countersig/v1`. `<value>` is the exact token or form value, `<kid>` names the signing key, and `<exp>` is a Unix time after which the signature is refused. A signature can't be moved to another value or have its lifetime extended.
 
 ## OAuth 2.0 and OpenID Connect
 

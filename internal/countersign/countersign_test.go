@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keyring"
 )
 
 func newRing(t *testing.T, kid string) *keyring.Ring {

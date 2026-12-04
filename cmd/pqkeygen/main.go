@@ -14,8 +14,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
-	"github.com/sullom101/pq-auth-proxy/internal/selfsigned"
+	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
 func main() {

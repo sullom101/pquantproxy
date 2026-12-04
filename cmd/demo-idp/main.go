@@ -10,7 +10,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/sullom101/pq-auth-proxy/internal/demo"
+	"github.com/sullom101/pqproxy/internal/demo"
 )
 
 func main() {

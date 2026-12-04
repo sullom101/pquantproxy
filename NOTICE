@@ -1,0 +1,8 @@
+pqproxy
+Copyright 2026 The pqproxy authors
+
+This product includes software developed by the pqproxy authors and is
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+pqproxy started as pq-auth-proxy (v0.2). Third-party modules and their
+licenses are listed in THIRD_PARTY_LICENSES.md once dependencies are added.

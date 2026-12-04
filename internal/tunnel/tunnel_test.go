@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sullom101/pq-auth-proxy/internal/config"
-	"github.com/sullom101/pq-auth-proxy/internal/selfsigned"
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
 // A stand-in for an LDAP server: answers each line it receives.

@@ -20,7 +20,7 @@ spec:
           image: registry.example.com/orders-api:1.8.2
           args: ["--listen=127.0.0.1:9100"]
         - name: pq-guard
-          image: ghcr.io/sullom101/pq-auth-proxy:0.2.0
+          image: ghcr.io/sullom101/pqproxy:0.2.0
           command: ["pqproxy"]
           env:
             - { name: PQPROXY_ROLE, value: guard }

@@ -20,7 +20,7 @@ spec:
         - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: { matchLabels: { app: pq-gateway } } }
       containers:
         - name: pqproxy
-          image: ghcr.io/sullom101/pq-auth-proxy:0.2.0
+          image: ghcr.io/sullom101/pqproxy:0.2.0
           command: ["pqproxy", "-config", "/config/pqproxy.json"]
           ports:
             - { containerPort: 8443, name: pq-https }

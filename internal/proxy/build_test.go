@@ -17,11 +17,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pq-auth-proxy/internal/config"
-	"github.com/sullom101/pq-auth-proxy/internal/demo"
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
-	"github.com/sullom101/pq-auth-proxy/internal/pqtls"
-	"github.com/sullom101/pq-auth-proxy/internal/selfsigned"
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/demo"
+	"github.com/sullom101/pqproxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
 
 // managed builds a two-tenant gateway (the managed-SaaS shape): each tenant

@@ -18,7 +18,7 @@ import (
 
 // Subject marks certificates made by this package so `pqproxy check` can
 // warn when one is still in use.
-const Subject = "pq-auth-proxy self-signed (replace before production)"
+const Subject = "pqproxy self-signed (replace before production)"
 
 // Write creates dir/cert.pem and dir/key.pem for the given host names and IP
 // addresses. The certificate is ECDSA P-256: post-quantum certificates are

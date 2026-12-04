@@ -29,12 +29,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pq-auth-proxy/internal/keyring"
+	"github.com/sullom101/pqproxy/internal/keyring"
 )
 
 const (
 	Prefix  = "pqv1"
-	Context = "pq-auth-proxy/countersig/v1"
+	Context = "pqproxy/countersig/v1"
 )
 
 var (
