@@ -1,0 +1,5 @@
+/bin/
+/keys/
+/pub/
+/tls/
+*.seed

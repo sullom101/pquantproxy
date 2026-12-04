@@ -1,0 +1,61 @@
+// Package demo holds a deliberately tiny "legacy" RS256 JWT implementation
+// used by the demo IdP and API. It stands in for whatever classical identity
+// stack a customer already runs. Do not use it for anything real.
+package demo
+
+import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+var b64 = base64.RawURLEncoding
+
+// SignRS256 issues a JWT signed with RSA PKCS#1 v1.5 + SHA-256.
+func SignRS256(key *rsa.PrivateKey, kid string, claims map[string]any) (string, error) {
+	h, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": kid})
+	c, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	signing := b64.EncodeToString(h) + "." + b64.EncodeToString(c)
+	d := sha256.Sum256([]byte(signing))
+	sig, err := rsa.SignPKCS1v15(nil, key, crypto.SHA256, d[:])
+	if err != nil {
+		return "", err
+	}
+	return signing + "." + b64.EncodeToString(sig), nil
+}
+
+// VerifyRS256 checks signature and expiry and returns the claims.
+func VerifyRS256(pub *rsa.PublicKey, token string, now time.Time) (map[string]any, error) {
+	p := strings.Split(token, ".")
+	if len(p) != 3 {
+		return nil, errors.New("jwt: malformed")
+	}
+	sig, err := b64.DecodeString(p[2])
+	if err != nil {
+		return nil, errors.New("jwt: malformed signature")
+	}
+	d := sha256.Sum256([]byte(p[0] + "." + p[1]))
+	if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, d[:], sig); err != nil {
+		return nil, errors.New("jwt: bad signature")
+	}
+	raw, err := b64.DecodeString(p[1])
+	if err != nil {
+		return nil, errors.New("jwt: malformed claims")
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		return nil, err
+	}
+	if exp, ok := claims["exp"].(float64); !ok || now.Unix() >= int64(exp) {
+		return nil, errors.New("jwt: expired")
+	}
+	return claims, nil
+}

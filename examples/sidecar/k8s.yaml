@@ -1,0 +1,54 @@
+# Sidecar mode: pqproxy runs in the same pod as a legacy app. The app listens
+# on loopback only, so the classical hop never leaves the pod. The Service
+# points at the proxy's post-quantum port.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # never drop below full capacity
+  selector: { matchLabels: { app: orders-api } }
+  template:
+    metadata:
+      labels: { app: orders-api }
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: app                       # your existing service, unchanged
+          image: registry.example.com/orders-api:1.8.2
+          args: ["--listen=127.0.0.1:9100"]
+        - name: pq-guard
+          image: ghcr.io/sullom101/pq-auth-proxy:0.2.0
+          command: ["pqproxy"]
+          env:
+            - { name: PQPROXY_ROLE, value: guard }
+            - { name: PQPROXY_LISTEN, value: ":9443" }
+            - { name: PQPROXY_ADMIN, value: ":9902" }
+            - { name: PQPROXY_UPSTREAM, value: "http://127.0.0.1:9100" }
+            - { name: PQPROXY_CERT, value: /tls/tls.crt }
+            - { name: PQPROXY_KEY, value: /tls/tls.key }
+            - { name: PQPROXY_KEYS, value: /pq-pub }
+            - { name: PQPROXY_MODE, value: monitor }   # switch to enforce once pq_passed_in_monitor_mode stays at 0
+          ports: [{ containerPort: 9443, name: pq-https }]
+          livenessProbe:  { httpGet: { path: /healthz, port: 9902 } }
+          readinessProbe: { httpGet: { path: /readyz,  port: 9902 }, periodSeconds: 2 }
+          resources: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 128Mi } }
+          volumeMounts:
+            - { name: tls, mountPath: /tls, readOnly: true }
+            - { name: pq-pub, mountPath: /pq-pub, readOnly: true }
+          securityContext: { runAsNonRoot: true, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false }
+      volumes:
+        - name: tls
+          secret: { secretName: orders-api-tls }       # for example from cert-manager; renewed files are picked up without a restart
+        - name: pq-pub
+          configMap: { name: pq-countersign-pubkeys }  # public keys only, never seeds
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+spec:
+  selector: { app: orders-api }
+  ports: [{ name: https, port: 443, targetPort: pq-https }]

@@ -1,0 +1,10 @@
+{
+  "tunnels": [
+    {
+      "name": "ldap",
+      "mode": "out",
+      "listen": "127.0.0.1:389",
+      "upstream": "ldap.corp.example:1636"
+    }
+  ]
+}

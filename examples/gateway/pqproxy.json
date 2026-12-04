@@ -1,0 +1,43 @@
+{
+  "listen": ":8443",
+  "admin": ":9901",
+  "tls_policy": "pq-only",
+  "drain_delay": "10s",
+  "tenants": [
+    {
+      "name": "acme",
+      "hosts": ["login.acme.example", "api.acme.example", "hr.acme.example"],
+      "cert": "/tls/tls.crt",
+      "key": "/tls/tls.key",
+      "keys": "/pq-keys",
+      "routes": [
+        {
+          "host": "login.acme.example",
+          "role": "edge",
+          "upstreams": ["http://keycloak-0.keycloak:8080", "http://keycloak-1.keycloak:8080"],
+          "health_path": "/health/ready"
+        },
+        {
+          "host": "api.acme.example",
+          "role": "guard",
+          "upstreams": ["http://orders-api-a:9100", "http://orders-api-b:9100"],
+          "mode": "enforce"
+        },
+        {
+          "host": "api.acme.example",
+          "path": "/scim/",
+          "role": "guard",
+          "upstreams": ["http://directory-sync:7000", "http://directory-sync-standby:7000"],
+          "mode": "enforce"
+        },
+        {
+          "host": "hr.acme.example",
+          "role": "guard",
+          "upstreams": ["http://hr-portal:3000", "http://hr-portal-standby:3000"],
+          "mode": "monitor",
+          "form_fields": ["SAMLResponse"]
+        }
+      ]
+    }
+  ]
+}
