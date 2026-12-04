@@ -40,8 +40,8 @@ func newManaged(t *testing.T) *managed {
 	cfg := &config.Config{Listen: "127.0.0.1:0"}
 	for _, name := range []string{"acme", "globex"} {
 		key, _ := rsa.GenerateKey(rand.Reader, 2048)
-		idp := httptest.NewServer((&demo.IdP{Key: key, Issuer: name}).Handler())
-		api := httptest.NewServer((&demo.API{IdPKey: &key.PublicKey}).Handler())
+		idp := httptest.NewServer((&demo.IDP{Key: key, Issuer: name}).Handler())
+		api := httptest.NewServer((&demo.API{IDPKey: &key.PublicKey}).Handler())
 		t.Cleanup(idp.Close)
 		t.Cleanup(api.Close)
 		td := filepath.Join(dir, name)
@@ -52,7 +52,7 @@ func newManaged(t *testing.T) *managed {
 		if err := selfsigned.Write(filepath.Join(td, "tls"), []string{login, apiHost}); err != nil {
 			t.Fatal(err)
 		}
-		pem, _ := os.ReadFile(filepath.Join(td, "tls", "cert.pem"))
+		pem, _ := os.ReadFile(filepath.Clean(filepath.Join(td, "tls", "cert.pem")))
 		roots.AppendCertsFromPEM(pem)
 		cfg.Tenants = append(cfg.Tenants, config.Tenant{
 			Name: name, Hosts: []string{login, apiHost},
@@ -94,13 +94,15 @@ func newManaged(t *testing.T) *managed {
 func (m *managed) token(t *testing.T, tenant string) string {
 	t.Helper()
 	host := "login." + tenant + ".test"
-	resp, err := m.client(host).PostForm("https://"+host+"/oauth/token", url.Values{"grant_type": {"client_credentials"}})
+	resp, err := postForm(t, m.client(host), "https://"+host+"/oauth/token", url.Values{"grant_type": {"client_credentials"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var body map[string]any
-	json.NewDecoder(resp.Body).Decode(&body)
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
 	at, _ := body["access_token"].(string)
 	if !strings.HasPrefix(at, "pqv1.") {
 		t.Fatalf("tenant %s: token not countersigned: %v", tenant, body)
@@ -110,14 +112,14 @@ func (m *managed) token(t *testing.T, tenant string) string {
 
 func (m *managed) orders(t *testing.T, sni, host, bearer string) int {
 	t.Helper()
-	req, _ := http.NewRequest("GET", "https://"+sni+"/orders", nil)
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "https://"+sni+"/orders", nil)
 	req.Host = host
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	resp, err := m.client(sni).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	return resp.StatusCode
 }
 
@@ -143,13 +145,13 @@ func TestTenantsAreIsolated(t *testing.T) {
 		t.Fatalf("server name / host mismatch: got %d, want 421", code)
 	}
 	// Unknown host.
-	req, _ := http.NewRequest("GET", "https://api.acme.test/", nil)
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", "https://api.acme.test/", nil)
 	req.Host = "nobody.test"
 	resp, err := m.client("api.acme.test").Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != 404 {
 		t.Fatalf("unknown host: got %d, want 404", resp.StatusCode)
 	}

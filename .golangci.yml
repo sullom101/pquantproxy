@@ -1,0 +1,28 @@
+# golangci-lint v2 configuration. Linters from PLAN.md task 0.2.
+# Rule: never disable a linter for a whole file or path. When a finding is a
+# false positive, use a line-level //nolint:<linter> // <reason>.
+version: "2"
+run:
+  timeout: 10m
+  tests: true
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - gosec
+    - revive
+    - ineffassign
+    - unused
+    - bodyclose
+    - noctx
+    - errorlint
+    - gocritic
+formatters:
+  enable:
+    - gofmt
+issues:
+  # Show every finding, not only the first few per linter.
+  max-issues-per-linter: 0
+  max-same-issues: 0

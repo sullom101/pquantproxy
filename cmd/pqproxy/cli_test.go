@@ -64,7 +64,9 @@ func TestCheckExplainsBrokenConfig(t *testing.T) {
 	}
 	for cfg, want := range cases {
 		p := filepath.Join(dir, "c.json")
-		os.WriteFile(p, []byte(cfg), 0o644)
+		if err := os.WriteFile(p, []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		var out bytes.Buffer
 		if code := check(&out, p, true); code != 1 || !strings.Contains(out.String(), want) {
 			t.Errorf("config %s\n  exit %d, want 1 and %q in:\n%s", cfg, code, want, out.String())

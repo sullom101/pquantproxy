@@ -26,6 +26,7 @@ import (
 // Duration is a time.Duration written as a string such as "30s" or "1h".
 type Duration time.Duration
 
+// UnmarshalJSON reads a duration string such as "30s".
 func (d *Duration) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
@@ -39,8 +40,11 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// MarshalJSON writes the duration as a string such as "30s".
 func (d Duration) MarshalJSON() ([]byte, error) { return json.Marshal(time.Duration(d).String()) }
-func (d Duration) D() time.Duration             { return time.Duration(d) }
+
+// D returns the value as a time.Duration.
+func (d Duration) D() time.Duration { return time.Duration(d) }
 
 // Roles a route can play.
 const (
@@ -49,6 +53,7 @@ const (
 	RoleEgress = "egress" // beside a legacy client: upgrades outbound calls
 )
 
+// Config is a whole v0.2 configuration file.
 type Config struct {
 	Listen         string   `json:"listen"`
 	Admin          string   `json:"admin,omitempty"`
@@ -69,6 +74,7 @@ type Tenant struct {
 	Routes []Route  `json:"routes"`
 }
 
+// Route is one host/path the proxy handles and the role it plays there.
 type Route struct {
 	Host      string   `json:"host,omitempty"` // empty matches any host
 	Path      string   `json:"path,omitempty"` // prefix, default "/"
@@ -112,6 +118,7 @@ type Tunnel struct {
 	TLSPolicy  string `json:"tls_policy,omitempty"`
 }
 
+// Default token endpoint paths and SAML/WS-Fed form fields the edge countersigns.
 var (
 	DefaultTokenPaths = []string{"/oauth/token", "/oauth2/token", "/token", "/oauth2/v1/token", "/oauth2/default/v1/token", "/oauth2/v2.0/token", "/protocol/openid-connect/token"}
 	DefaultFormFields = []string{"SAMLResponse", "wresult"}
@@ -120,7 +127,7 @@ var (
 // Load reads, defaults and validates a config file. Relative paths inside
 // the file are resolved against the file's directory.
 func Load(path string) (*Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}
@@ -332,13 +339,13 @@ func Fingerprint(path string, c *Config) string {
 			return
 		}
 		if fi, err := os.Stat(p); err == nil {
-			fmt.Fprintf(h, "%s|%d|%d\n", p, fi.Size(), fi.ModTime().UnixNano())
+			_, _ = fmt.Fprintf(h, "%s|%d|%d\n", p, fi.Size(), fi.ModTime().UnixNano())
 		} else {
-			fmt.Fprintf(h, "%s|missing\n", p)
+			_, _ = fmt.Fprintf(h, "%s|missing\n", p)
 		}
 	}
 	if path != "" {
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := os.ReadFile(filepath.Clean(path)); err == nil {
 			h.Write(b)
 		}
 	}

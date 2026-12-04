@@ -163,7 +163,7 @@ func cmdInit(args []string) int {
 
 	b, _ := json.MarshalIndent(c, "", "  ")
 	cfgPath := filepath.Join(*dir, "pqproxy.json")
-	if err := os.WriteFile(cfgPath, append(b, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(cfgPath, append(b, '\n'), 0o600); err != nil {
 		return fail("%v", err)
 	}
 	if _, err := config.Load(cfgPath); err != nil {

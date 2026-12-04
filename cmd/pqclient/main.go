@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -37,7 +38,8 @@ func main() {
 	}
 	cfg.RootCAs = x509.NewCertPool()
 	for _, f := range strings.Split(*ca, ",") {
-		pem, err := os.ReadFile(f)
+		pem, err := os.ReadFile(f) //nolint:gosec // demo client: the CA path comes from the operator's own flag
+
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -46,14 +48,13 @@ func main() {
 	c := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}
 
 	fmt.Println("1. Token request through the edge (hybrid ML-KEM TLS)")
-	resp, err := c.PostForm(*edge+"/oauth/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {"billing-service"}})
-	if err != nil {
-		log.Fatal(err)
-	}
+	resp := do(c, http.MethodPost, *edge+"/oauth/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {"billing-service"}}.Encode(), formType, "")
 	fmt.Printf("   negotiated key exchange: %s\n", pqtls.GroupName(resp.TLS.CurveID))
 	var tok map[string]any
-	json.NewDecoder(resp.Body).Decode(&tok)
-	resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil {
+		log.Fatalf("token response is not JSON: %v", err)
+	}
+	closeBody(resp)
 	at, _ := tok["access_token"].(string)
 	fmt.Printf("   access_token: %s... (%d bytes, wrapped with %v)\n", at[:min(40, len(at))], len(at), tok["pq_alg"])
 	fmt.Printf("   id_token countersig present: %v\n\n", tok["pq_id_token_countersig"] != nil)
@@ -70,19 +71,18 @@ func main() {
 	classical := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
 		RootCAs: cfg.RootCAs, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519},
 	}}}
-	if _, err := classical.Get(*guard + "/orders"); err != nil {
+	creq, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, *guard+"/orders", nil)
+	if cresp, err := classical.Do(creq); err != nil {
 		fmt.Printf("   handshake refused as expected: %v\n", err)
 	} else {
+		closeBody(cresp)
 		fmt.Println("   UNEXPECTED: classical handshake accepted (is the guard in pq-preferred mode?)")
 	}
 
 	fmt.Println("\n5. SAML login: the IdP's login form through the edge, posted to the app's guard")
-	resp, err = c.Get(*edge + "/saml/sso?RelayState=/home&acs=" + url.QueryEscape(*guard+"/saml/acs"))
-	if err != nil {
-		log.Fatal(err)
-	}
+	resp = do(c, http.MethodGet, *edge+"/saml/sso?RelayState=/home&acs="+url.QueryEscape(*guard+"/saml/acs"), "", "", "")
 	page, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	closeBody(resp)
 	form := url.Values{}
 	for _, m := range regexp.MustCompile(`name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(string(page), -1) {
 		form.Add(m[1], html.UnescapeString(m[2]))
@@ -97,16 +97,7 @@ func main() {
 	if *egress != "" {
 		fmt.Println("7. SCIM: a legacy provisioning tool posts a user to the local egress proxy over plain HTTP")
 		scim := func(cl *http.Client, base string) {
-			req, _ := http.NewRequest("POST", base+"/scim/v2/Users", strings.NewReader(`{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"bob@example.com"}`))
-			req.Header.Set("Authorization", "Bearer "+*scimToken)
-			req.Header.Set("Content-Type", "application/scim+json")
-			resp, err := cl.Do(req)
-			if err != nil {
-				log.Fatal(err)
-			}
-			b, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			fmt.Printf("   HTTP %d %s\n\n", resp.StatusCode, strings.TrimSpace(string(b)))
+			request(cl, http.MethodPost, base+"/scim/v2/Users", `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"bob@example.com"}`, "application/scim+json", *scimToken)
 		}
 		scim(http.DefaultClient, *egress)
 		fmt.Println("8. The same SCIM token sent straight to the guard, as someone who stole it would")
@@ -114,16 +105,47 @@ func main() {
 	}
 }
 
-func show(c *http.Client, u, token string) {
-	req, _ := http.NewRequest("GET", u, nil)
-	req.Header.Set("Authorization", "Bearer "+token)
+const formType = "application/x-www-form-urlencoded"
+
+// do sends one request and stops the walk-through if it can't be sent.
+func do(c *http.Client, method, u, body, contentType, bearer string) *http.Response {
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, u, r)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		log.Fatal(err)
 	}
+	return resp
+}
+
+func closeBody(resp *http.Response) {
+	if err := resp.Body.Close(); err != nil {
+		log.Printf("closing response body: %v", err)
+	}
+}
+
+// request sends one request and prints its status and body.
+func request(c *http.Client, method, u, body, contentType, bearer string) {
+	resp := do(c, method, u, body, contentType, bearer)
+	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	fmt.Printf("   HTTP %d %s\n\n", resp.StatusCode, strings.TrimSpace(string(b)))
+}
+
+func show(c *http.Client, u, token string) {
+	request(c, http.MethodGet, u, "", "", token)
 }
 
 // unwrapUnverified pulls the inner RS256 token out of a wrapped token for the
@@ -138,13 +160,7 @@ func unwrapUnverified(w string) string {
 }
 
 func postForm(c *http.Client, u string, form url.Values) {
-	resp, err := c.PostForm(u, form)
-	if err != nil {
-		log.Fatal(err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	fmt.Printf("   HTTP %d %s\n\n", resp.StatusCode, strings.TrimSpace(string(b)))
+	request(c, http.MethodPost, u, form.Encode(), formType, "")
 }
 
 func keys(v url.Values) []string {

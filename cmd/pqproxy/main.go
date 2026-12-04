@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"expvar"
 	"flag"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -148,7 +150,7 @@ func run(log *slog.Logger, cfgPath string, load func() (*config.Config, error)) 
 	state := func() (*config.Config, string, error) {
 		c, err := load()
 		if err != nil {
-			raw, _ := os.ReadFile(cfgPath)
+			raw, _ := os.ReadFile(filepath.Clean(cfgPath))
 			return nil, fmt.Sprintf("invalid:%x", sha256.Sum256(raw)), err
 		}
 		return c, config.Fingerprint(cfgPath, c), nil
@@ -229,7 +231,9 @@ func run(log *slog.Logger, cfgPath string, load func() (*config.Config, error)) 
 		time.Sleep(cfg.DrainDelay.D())
 		sctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		srv.Shutdown(sctx)
+		if err := srv.Shutdown(sctx); err != nil {
+			log.Warn("shutdown did not finish cleanly", "err", err)
+		}
 	}()
 
 	if cfg.HasTLS() {
@@ -250,7 +254,7 @@ func run(log *slog.Logger, cfgPath string, load func() (*config.Config, error)) 
 		log.Info("listening (plaintext, egress only)", "addr", cfg.Listen)
 		err = srv.ListenAndServe()
 	}
-	if err != http.ErrServerClosed {
+	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
@@ -272,24 +276,25 @@ func serveAdmin(log *slog.Logger, addr string, cur *atomic.Pointer[proxy.Runtime
 	mux := http.NewServeMux()
 	// Liveness: the process is running. Never depends on upstreams, so an
 	// IdP outage does not make the orchestrator restart healthy proxies.
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	// Readiness: stop receiving traffic while shutting down.
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
 		if draining.Load() {
 			http.Error(w, "draining", http.StatusServiceUnavailable)
 			return
 		}
-		w.Write([]byte("ready\n"))
+		_, _ = w.Write([]byte("ready\n"))
 	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"draining": draining.Load(), "upstreams": cur.Load().Health(), "last_reload_error": lastErr.Load(),
 		})
 	})
 	mux.Handle("GET /debug/vars", expvar.Handler())
 	log.Info("admin listening", "addr", addr)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Error("admin server", "err", err)
 	}
 }
@@ -298,7 +303,10 @@ func serveAdmin(log *slog.Logger, addr string, cur *atomic.Pointer[proxy.Runtime
 func envDefaults() {
 	flag.VisitAll(func(f *flag.Flag) {
 		if v, ok := os.LookupEnv("PQPROXY_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))); ok {
-			f.Value.Set(v)
+			if err := f.Value.Set(v); err != nil {
+				fmt.Fprintf(os.Stderr, "Environment variable PQPROXY_%s has a bad value: %v\n", strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_")), err)
+				os.Exit(2)
+			}
 		}
 	})
 }

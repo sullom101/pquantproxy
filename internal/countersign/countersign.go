@@ -32,11 +32,13 @@ import (
 	"github.com/sullom101/pqproxy/internal/keyring"
 )
 
+// Prefix starts every v1 wrapped token; Context is the ML-DSA context string.
 const (
 	Prefix  = "pqv1"
 	Context = "pqproxy/countersig/v1"
 )
 
+// Errors returned by Unwrap and Verify.
 var (
 	ErrMalformed  = errors.New("countersign: malformed countersignature")
 	ErrUnknownKID = errors.New("countersign: unknown key id")

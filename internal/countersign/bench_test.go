@@ -20,7 +20,9 @@ func BenchmarkWrapMLDSA65(b *testing.B) {
 	r := benchRing(b, mldsa.MLDSA65())
 	exp := time.Now().Add(time.Hour).Unix()
 	for b.Loop() {
-		Wrap(r, tok, exp)
+		if _, err := Wrap(r, tok, exp); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -29,7 +31,9 @@ func BenchmarkUnwrapMLDSA65(b *testing.B) {
 	now := time.Now()
 	w, _ := Wrap(r, tok, now.Add(time.Hour).Unix())
 	for b.Loop() {
-		Unwrap(r, w, now)
+		if _, err := Unwrap(r, w, now); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -37,6 +41,8 @@ func BenchmarkWrapMLDSA87(b *testing.B) {
 	r := benchRing(b, mldsa.MLDSA87())
 	exp := time.Now().Add(time.Hour).Unix()
 	for b.Loop() {
-		Wrap(r, tok, exp)
+		if _, err := Wrap(r, tok, exp); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

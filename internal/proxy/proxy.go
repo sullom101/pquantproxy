@@ -109,7 +109,7 @@ func newReverseProxy(backend http.RoundTripper, preserveHost, forwardedHeaders b
 func readLimited(body io.ReadCloser, limit int64) (data []byte, rest io.ReadCloser, over bool, err error) {
 	data, err = io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
-		body.Close()
+		_ = body.Close()
 		return nil, nil, false, err
 	}
 	if int64(len(data)) > limit {
@@ -118,7 +118,7 @@ func readLimited(body io.ReadCloser, limit int64) (data []byte, rest io.ReadClos
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(data), body), body}, true, nil
 	}
-	body.Close()
+	_ = body.Close()
 	return data, nil, false, nil
 }
 
@@ -298,7 +298,7 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 	return out, firstErr
 }
 
-func (c EdgeConfig) serveKeys(w http.ResponseWriter, r *http.Request) {
+func (c EdgeConfig) serveKeys(w http.ResponseWriter, _ *http.Request) {
 	type key struct {
 		KID string `json:"kid"`
 		Alg string `json:"alg"`
@@ -312,7 +312,7 @@ func (c EdgeConfig) serveKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	json.NewEncoder(w).Encode(map[string]any{"active": c.Signer.ActiveKID(), "keys": keys})
+	_ = json.NewEncoder(w).Encode(map[string]any{"active": c.Signer.ActiveKID(), "keys": keys})
 }
 
 // ---------------------------------------------------------------- guard
@@ -320,6 +320,7 @@ func (c EdgeConfig) serveKeys(w http.ResponseWriter, r *http.Request) {
 // GuardMode decides what happens to a request without a valid countersignature.
 type GuardMode string
 
+// Guard modes.
 const (
 	Enforce GuardMode = "enforce" // reject with 401
 	Monitor GuardMode = "monitor" // log, count and forward (rollout only)

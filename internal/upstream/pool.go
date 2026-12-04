@@ -114,7 +114,7 @@ func (p *Pool) check(ctx context.Context, t *target) bool {
 		if err != nil {
 			return false
 		}
-		c.Close()
+		_ = c.Close()
 		return true
 	}
 	req, _ := http.NewRequestWithContext(ctx, "GET", t.scheme+"://"+t.host+p.opts.HealthPath, nil)
@@ -122,7 +122,7 @@ func (p *Pool) check(ctx context.Context, t *target) bool {
 	if err != nil {
 		return false
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	return resp.StatusCode < 500
 }
 
@@ -161,7 +161,7 @@ func (p *Pool) RoundTrip(req *http.Request) (*http.Response, error) {
 	if len(p.targets) > 1 && req.Body != nil && req.Body != http.NoBody && req.GetBody == nil &&
 		req.ContentLength > 0 && req.ContentLength <= maxReplayBody {
 		b, err := io.ReadAll(req.Body)
-		req.Body.Close()
+		_ = req.Body.Close()
 		if err != nil {
 			return nil, err
 		}
@@ -189,7 +189,7 @@ func (p *Pool) RoundTrip(req *http.Request) (*http.Response, error) {
 		if dialFailed {
 			t.down.Store(true)
 		}
-		if !replayable || !(dialFailed || idempotent(req.Method)) {
+		if !replayable || (!dialFailed && !idempotent(req.Method)) {
 			return nil, err
 		}
 		p.opts.Log.Warn("upstream attempt failed; trying the next target", "target", t.host, "err", err)

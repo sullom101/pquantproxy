@@ -3,3 +3,6 @@
 /pub/
 /tls/
 *.seed
+/dist/
+coverage.out
+/cache/

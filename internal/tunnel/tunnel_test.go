@@ -19,11 +19,11 @@ import (
 
 // A stand-in for an LDAP server: answers each line it receives.
 func lineServer(t *testing.T) string {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { _ = ln.Close() })
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -31,10 +31,10 @@ func lineServer(t *testing.T) string {
 				return
 			}
 			go func() {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				sc := bufio.NewScanner(c)
 				for sc.Scan() {
-					fmt.Fprintf(c, "bound:%s\n", sc.Text())
+					_, _ = fmt.Fprintf(c, "bound:%s\n", sc.Text())
 				}
 			}()
 		}
@@ -65,22 +65,22 @@ func TestTunnelPair(t *testing.T) {
 	go serveOut(ctx)
 
 	// A legacy client speaking plain TCP to the local end of the tunnel.
-	c, err := net.Dial("tcp", out.Addr().String())
+	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", out.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
-	fmt.Fprintln(c, "cn=alice")
+	defer func() { _ = c.Close() }()
+	_, _ = fmt.Fprintln(c, "cn=alice")
 	line, err := bufio.NewReader(c).ReadString('\n')
 	if err != nil || line != "bound:cn=alice\n" {
 		t.Fatalf("got %q, %v", line, err)
 	}
 
 	// A classical-only client is refused by the tunnel's TLS end.
-	pem, _ := os.ReadFile(filepath.Join(dir, "cert.pem"))
+	pem, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "cert.pem")))
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(pem)
-	_, err = tls.Dial("tcp", in.Addr().String(), &tls.Config{RootCAs: roots, ServerName: "ldap.test", CurvePreferences: []tls.CurveID{tls.X25519}})
+	_, err = (&tls.Dialer{Config: &tls.Config{RootCAs: roots, ServerName: "ldap.test", CurvePreferences: []tls.CurveID{tls.X25519}}}).DialContext(t.Context(), "tcp", in.Addr().String())
 	if err == nil {
 		t.Fatal("classical-only TLS client connected to a pq-only tunnel")
 	}

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/sullom101/pqproxy/internal/demo"
 )
@@ -22,5 +23,6 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("legacy IdP (RS256) on %s", *listen)
-	log.Fatal(http.ListenAndServe(*listen, (&demo.IdP{Key: key, Issuer: *issuer}).Handler()))
+	srv := &http.Server{Addr: *listen, Handler: (&demo.IDP{Key: key, Issuer: *issuer}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(srv.ListenAndServe())
 }

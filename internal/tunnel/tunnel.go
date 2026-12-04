@@ -62,7 +62,7 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 		if cfg.ServerName == "" {
 			cfg.ServerName, _, _ = net.SplitHostPort(t.Upstream)
 		}
-		if ln, err = net.Listen("tcp", t.Listen); err != nil {
+		if ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", t.Listen); err != nil {
 			return nil, nil, fmt.Errorf("tunnel %q: %w", t.Name, err)
 		}
 		td := &tls.Dialer{NetDialer: d, Config: cfg}
@@ -71,7 +71,7 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 		return nil, nil, fmt.Errorf("tunnel %q: unknown mode %q", t.Name, t.Mode)
 	}
 	serve := func(ctx context.Context) {
-		go func() { <-ctx.Done(); ln.Close() }()
+		go func() { <-ctx.Done(); _ = ln.Close() }()
 		for {
 			c, err := ln.Accept()
 			if err != nil {
@@ -83,7 +83,7 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 				continue
 			}
 			go func() {
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				if tc, ok := c.(*tls.Conn); ok {
 					hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 					err := tc.HandshakeContext(hctx)
@@ -100,7 +100,7 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 					log.Error("could not reach upstream", "upstream", t.Upstream, "err", err)
 					return
 				}
-				defer up.Close()
+				defer func() { _ = up.Close() }()
 				mConns.Add(t.Name+"/ok", 1)
 				pipe(c, up)
 			}()
@@ -115,13 +115,13 @@ func pipe(a, b net.Conn) {
 	var wg sync.WaitGroup
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
-		io.Copy(dst, src)
+		_, _ = io.Copy(dst, src)
 		// Tell the other side there is no more data, but keep reading
 		// its reply.
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
-			cw.CloseWrite()
+			_ = cw.CloseWrite()
 		} else {
-			dst.Close()
+			_ = dst.Close()
 		}
 	}
 	wg.Add(2)

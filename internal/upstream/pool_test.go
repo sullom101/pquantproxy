@@ -17,7 +17,7 @@ func get(t *testing.T, p *Pool, method, body string) (*http.Response, error) {
 	if body != "" {
 		rd = strings.NewReader(body)
 	}
-	req, _ := http.NewRequest(method, "http://upstream.invalid/x", rd)
+	req, _ := http.NewRequestWithContext(context.Background(), method, "http://upstream.invalid/x", rd)
 	return p.RoundTrip(req)
 }
 
@@ -26,7 +26,7 @@ func TestFailoverToLiveTarget(t *testing.T) {
 	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		b, _ := io.ReadAll(r.Body)
-		w.Write(b)
+		_, _ = w.Write(b)
 	}))
 	defer live.Close()
 	p, _ := New([]string{"http://127.0.0.1:1", live.URL, "http://127.0.0.1:2"}, Options{})
@@ -38,7 +38,7 @@ func TestFailoverToLiveTarget(t *testing.T) {
 			t.Fatalf("request %d: %v", i, err)
 		}
 		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if string(b) != "payload" {
 			t.Fatalf("request %d: body %q", i, b)
 		}
@@ -54,20 +54,21 @@ func TestFailoverToLiveTarget(t *testing.T) {
 func TestPostIsNotRepeatedAfterItWasSent(t *testing.T) {
 	var a, b atomic.Int32
 	// First target accepts the request, then drops the connection.
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		a.Add(1)
 		c, _, _ := w.(http.Hijacker).Hijack()
-		c.Close()
+		_ = c.Close()
 	}))
 	defer bad.Close()
-	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Add(1) }))
+	good := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { b.Add(1) }))
 	defer good.Close()
 
 	p, _ := New([]string{bad.URL}, Options{})
 	p.targets = append(p.targets, &target{scheme: "http", host: strings.TrimPrefix(good.URL, "http://")})
 	p.next.Store(^uint32(0)) // next request starts at target 0
 
-	if _, err := get(t, p, "POST", "create-user"); err == nil {
+	if resp, err := get(t, p, "POST", "create-user"); err == nil {
+		_ = resp.Body.Close()
 		t.Fatal("want an error: a POST that may have been processed must not be sent twice")
 	}
 	if b.Load() != 0 {
@@ -79,14 +80,14 @@ func TestPostIsNotRepeatedAfterItWasSent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET should fail over: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if b.Load() != 1 {
 		t.Fatalf("good target saw %d GETs, want 1", b.Load())
 	}
 }
 
 func TestHealthCheckBringsTargetBack(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	p, _ := New([]string{srv.URL}, Options{HealthInterval: 20 * time.Millisecond, HealthPath: "/healthz"})
 	p.targets[0].down.Store(true)

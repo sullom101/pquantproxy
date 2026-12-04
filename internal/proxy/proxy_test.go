@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
@@ -39,9 +40,9 @@ func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idp := httptest.NewServer((&demo.IdP{Key: idpKey, Issuer: "test"}).Handler())
+	idp := httptest.NewServer((&demo.IDP{Key: idpKey, Issuer: "test"}).Handler())
 	t.Cleanup(idp.Close)
-	api := httptest.NewServer((&demo.API{IdPKey: &idpKey.PublicKey, SCIMToken: "scim-secret"}).Handler())
+	api := httptest.NewServer((&demo.API{IDPKey: &idpKey.PublicKey, SCIMToken: "scim-secret"}).Handler())
 	t.Cleanup(api.Close)
 
 	sk, _ := mldsa.GenerateKey(mldsa.MLDSA65())
@@ -96,22 +97,24 @@ func newStack(t *testing.T, mode GuardMode, wrap bool) *stack {
 
 func (s *stack) token(t *testing.T) map[string]any {
 	t.Helper()
-	resp, err := s.client.PostForm(s.edge.URL+"/oauth/token", url.Values{"grant_type": {"client_credentials"}})
+	resp, err := postForm(t, s.client, s.edge.URL+"/oauth/token", url.Values{"grant_type": {"client_credentials"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if !pqtls.IsPostQuantum(resp.TLS.CurveID) {
 		t.Fatalf("edge negotiated %v, want an ML-KEM group", resp.TLS.CurveID)
 	}
 	var m map[string]any
-	json.NewDecoder(resp.Body).Decode(&m)
+	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+		t.Fatal(err)
+	}
 	return m
 }
 
 func (s *stack) call(t *testing.T, bearer string, extra map[string]string) (int, map[string]any) {
 	t.Helper()
-	req, _ := http.NewRequest("GET", s.guard.URL+"/orders", nil)
+	req, _ := http.NewRequestWithContext(context.Background(), "GET", s.guard.URL+"/orders", nil)
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	for k, v := range extra {
 		req.Header.Set(k, v)
@@ -120,9 +123,15 @@ func (s *stack) call(t *testing.T, bearer string, extra map[string]string) (int,
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var m map[string]any
-	json.NewDecoder(resp.Body).Decode(&m)
+	// The demo API answers JSON; the guard's rejections are plain text, so
+	// only successful answers are decoded (as before).
+	if resp.StatusCode < 300 {
+		if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return resp.StatusCode, m
 }
 
@@ -202,23 +211,26 @@ func TestClassicalHandshakeRefused(t *testing.T) {
 	s := newStack(t, Enforce, true)
 	cl := s.guard.Client()
 	cl.Transport.(*http.Transport).TLSClientConfig.CurvePreferences = []tls.CurveID{tls.X25519}
-	if _, err := cl.Get(s.guard.URL + "/orders"); err == nil {
+	if resp, err := getURL(t, cl, s.guard.URL+"/orders"); err == nil {
+		_ = resp.Body.Close()
 		t.Fatal("classical-only client completed a handshake under pq-only policy")
 	}
 }
 
 func TestPublishesKeys(t *testing.T) {
 	s := newStack(t, Enforce, true)
-	resp, err := s.client.Get(s.edge.URL + "/.well-known/pq-keys")
+	resp, err := getURL(t, s.client, s.edge.URL+"/.well-known/pq-keys")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var doc struct {
 		Active string
 		Keys   []struct{ KID, Alg, Pub string }
 	}
-	json.NewDecoder(resp.Body).Decode(&doc)
+	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
 	if doc.Active != "k1" || len(doc.Keys) != 1 || doc.Keys[0].Alg != "ML-DSA-65" {
 		t.Fatalf("got %+v", doc)
 	}
@@ -228,11 +240,11 @@ func TestPublishesKeys(t *testing.T) {
 // fields a browser would post.
 func (s *stack) samlForm(t *testing.T) url.Values {
 	t.Helper()
-	resp, err := s.client.Get(s.edge.URL + "/saml/sso?RelayState=/home&acs=" + url.QueryEscape(s.guard.URL+"/saml/acs"))
+	resp, err := getURL(t, s.client, s.edge.URL+"/saml/sso?RelayState=/home&acs="+url.QueryEscape(s.guard.URL+"/saml/acs"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	page, _ := io.ReadAll(resp.Body)
 	vals := url.Values{}
 	for _, m := range regexp.MustCompile(`name="([^"]+)" value="([^"]*)"`).FindAllStringSubmatch(string(page), -1) {
@@ -243,13 +255,17 @@ func (s *stack) samlForm(t *testing.T) url.Values {
 
 func (s *stack) postACS(t *testing.T, form url.Values) (int, map[string]any) {
 	t.Helper()
-	resp, err := s.client.PostForm(s.guard.URL+"/saml/acs", form)
+	resp, err := postForm(t, s.client, s.guard.URL+"/saml/acs", form)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var m map[string]any
-	json.NewDecoder(resp.Body).Decode(&m)
+	if resp.StatusCode < 300 { // rejections are plain text
+		if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return resp.StatusCode, m
 }
 
@@ -278,16 +294,16 @@ func TestForgedSAMLRejected(t *testing.T) {
 		t.Fatalf("no countersignature: got %d, want 401", code)
 	}
 	// Borrowing the countersignature of a genuine login fails too.
-	real := s.samlForm(t)
-	if code, _ := s.postACS(t, url.Values{"SAMLResponse": {forged}, FormCountersig: real[FormCountersig]}); code != 401 {
+	genuine := s.samlForm(t)
+	if code, _ := s.postACS(t, url.Values{"SAMLResponse": {forged}, FormCountersig: genuine[FormCountersig]}); code != 401 {
 		t.Fatalf("borrowed countersignature: got %d, want 401", code)
 	}
 	// Other form posts are not affected.
-	resp, err := s.client.PostForm(s.guard.URL+"/anything", url.Values{"q": {"x"}})
+	resp, err := postForm(t, s.client, s.guard.URL+"/anything", url.Values{"q": {"x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode == 401 && resp.Header.Get("WWW-Authenticate") != "" {
 		t.Fatal("guard rejected an ordinary form post")
 	}
@@ -298,16 +314,20 @@ func TestForgedSAMLRejected(t *testing.T) {
 func TestSCIMThroughEgress(t *testing.T) {
 	s := newStack(t, Enforce, true)
 	post := func(base string, c *http.Client) (int, map[string]any) {
-		req, _ := http.NewRequest("POST", base+"/scim/v2/Users", strings.NewReader(`{"userName":"bob@example.com"}`))
+		req, _ := http.NewRequestWithContext(context.Background(), "POST", base+"/scim/v2/Users", strings.NewReader(`{"userName":"bob@example.com"}`))
 		req.Header.Set("Authorization", "Bearer scim-secret")
 		req.Header.Set("Content-Type", "application/scim+json")
 		resp, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		var m map[string]any
-		json.NewDecoder(resp.Body).Decode(&m)
+		if resp.StatusCode < 300 { // rejections are plain text
+			if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return resp.StatusCode, m
 	}
 	code, body := post(s.egress.URL, http.DefaultClient)
@@ -321,4 +341,25 @@ func TestSCIMThroughEgress(t *testing.T) {
 	if code, _ := post(s.guard.URL, s.client); code != 401 {
 		t.Fatalf("stolen SCIM token without countersignature: got %d, want 401", code)
 	}
+}
+
+// postForm posts a form with the test's context.
+func postForm(t *testing.T, c *http.Client, u string, form url.Values) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, u, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return c.Do(req)
+}
+
+// getURL sends a GET with the test's context.
+func getURL(t *testing.T, c *http.Client, u string) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req)
 }

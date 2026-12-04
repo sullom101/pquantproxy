@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -79,7 +80,7 @@ func ClientConfig(rootsPEM string, p Policy) (*tls.Config, error) {
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: groups}
 	if rootsPEM != "" {
-		pem, err := os.ReadFile(rootsPEM)
+		pem, err := os.ReadFile(filepath.Clean(rootsPEM))
 		if err != nil {
 			return nil, err
 		}

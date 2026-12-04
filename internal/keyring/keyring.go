@@ -80,19 +80,19 @@ func Generate(dir, alg string) (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, kid+".seed"), sk.Bytes(), 0o600); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, kid+".pub"), sk.PublicKey().Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, kid+".pub"), sk.PublicKey().Bytes(), 0o644); err != nil { //nolint:gosec // public key material and plain metadata, meant to be shared
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "alg"), []byte(params.String()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "alg"), []byte(params.String()), 0o644); err != nil { //nolint:gosec // public key material and plain metadata, meant to be shared
 		return "", err
 	}
-	return kid, os.WriteFile(filepath.Join(dir, "active"), []byte(kid), 0o644)
+	return kid, os.WriteFile(filepath.Join(dir, "active"), []byte(kid), 0o644) //nolint:gosec // public key material and plain metadata, meant to be shared
 }
 
 // Load reads every key in dir. Seeds are optional: a guard that only verifies
 // should be given public keys alone.
 func Load(dir string) (*Ring, error) {
-	algB, err := os.ReadFile(filepath.Join(dir, "alg"))
+	algB, err := readIn(dir, "alg")
 	if err != nil {
 		return nil, fmt.Errorf("keyring: %w (run pqkeygen first)", err)
 	}
@@ -101,7 +101,7 @@ func Load(dir string) (*Ring, error) {
 		return nil, err
 	}
 	r := &Ring{params: params, priv: map[string]*mldsa.PrivateKey{}, pub: map[string]*mldsa.PublicKey{}}
-	if b, err := os.ReadFile(filepath.Join(dir, "active")); err == nil {
+	if b, err := readIn(dir, "active"); err == nil {
 		r.active = strings.TrimSpace(string(b))
 	}
 	entries, err := os.ReadDir(dir)
@@ -110,7 +110,7 @@ func Load(dir string) (*Ring, error) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		b, err := os.ReadFile(filepath.Join(dir, name))
+		b, err := readIn(dir, name)
 		if err != nil {
 			return nil, err
 		}
@@ -147,12 +147,16 @@ func New(kid string, sk *mldsa.PrivateKey) *Ring {
 	}
 }
 
+// ActiveKID returns the key id used for new signatures.
 func (r *Ring) ActiveKID() string { return r.active }
+
+// Algorithm returns the ML-DSA parameter set name.
 func (r *Ring) Algorithm() string { return r.params.String() }
 
 // CanSign reports whether the active key's private half is loaded.
 func (r *Ring) CanSign() bool { _, ok := r.priv[r.active]; return ok }
 
+// Sign signs message with the active key under the given context string.
 func (r *Ring) Sign(message []byte, context string) ([]byte, error) {
 	sk, ok := r.priv[r.active]
 	if !ok {
@@ -161,6 +165,7 @@ func (r *Ring) Sign(message []byte, context string) ([]byte, error) {
 	return sk.Sign(nil, message, &mldsa.Options{Context: context})
 }
 
+// PublicKey returns the public key for kid, if loaded.
 func (r *Ring) PublicKey(kid string) (*mldsa.PublicKey, bool) {
 	pk, ok := r.pub[kid]
 	return pk, ok
@@ -181,11 +186,11 @@ func (r *Ring) KIDs() []string {
 // copied. Keys already in to are kept, so one guard can trust several
 // signers (they must all use the same ML-DSA parameter set).
 func ExportPublic(from, to string) error {
-	if err := os.MkdirAll(to, 0o755); err != nil {
+	if err := os.MkdirAll(to, 0o755); err != nil { //nolint:gosec // holds public keys only
 		return err
 	}
-	if have, err := os.ReadFile(filepath.Join(to, "alg")); err == nil {
-		want, _ := os.ReadFile(filepath.Join(from, "alg"))
+	if have, err := readIn(to, "alg"); err == nil {
+		want, _ := readIn(from, "alg")
 		if strings.TrimSpace(string(have)) != strings.TrimSpace(string(want)) {
 			return fmt.Errorf("keyring: %s holds %s keys but %s holds %s keys; use one parameter set per guard", to, strings.TrimSpace(string(have)), from, strings.TrimSpace(string(want)))
 		}
@@ -199,11 +204,11 @@ func ExportPublic(from, to string) error {
 		if strings.HasSuffix(n, ".seed") || n == "active" {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(from, n))
+		b, err := readIn(from, n)
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(to, n), b, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(to, n), b, 0o644); err != nil { //nolint:gosec // public key material and plain metadata, meant to be shared
 			return err
 		}
 	}
@@ -212,3 +217,8 @@ func ExportPublic(from, to string) error {
 
 // HasPrivate reports whether any private seed is loaded.
 func (r *Ring) HasPrivate() bool { return len(r.priv) > 0 }
+
+// readIn reads dir/name. Both come from the operator's key directory setting.
+func readIn(dir, name string) ([]byte, error) {
+	return os.ReadFile(filepath.Clean(filepath.Join(dir, name)))
+}

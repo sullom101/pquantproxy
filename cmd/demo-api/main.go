@@ -3,10 +3,12 @@
 package main
 
 import (
+	"context"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -22,15 +24,24 @@ func main() {
 	flag.Parse()
 	pub := fetchKey(*idp)
 	log.Printf("legacy API (verifies RS256 only) on %s", *listen)
-	log.Fatal(http.ListenAndServe(*listen, (&demo.API{IdPKey: pub, SCIMToken: *scim}).Handler()))
+	srv := &http.Server{Addr: *listen, Handler: (&demo.API{IDPKey: pub, SCIMToken: *scim}).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(srv.ListenAndServe())
 }
 
 func fetchKey(idp string) *rsa.PublicKey {
 	for i := 0; ; i++ {
-		resp, err := http.Get(idp + "/pubkey.pem")
-		if err == nil && resp.StatusCode == 200 {
+		var resp *http.Response
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, idp+"/pubkey.pem", nil)
+		if err == nil {
+			resp, err = http.DefaultClient.Do(req)
+		}
+		if err == nil && resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			err = fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		if err == nil {
 			b, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			blk, _ := pem.Decode(b)
 			if blk == nil {
 				log.Fatal("no PEM from IdP")

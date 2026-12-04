@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"flag"
@@ -33,15 +34,16 @@ func cmdCheck(args []string) int {
 }
 
 func check(w io.Writer, path string, offline bool) int {
+	say := func(format string, a ...any) { _, _ = fmt.Fprintf(w, format, a...) }
 	cfg, err := config.Load(path)
 	if err != nil {
-		fmt.Fprintf(w, "PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
+		say("PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
 		return 1
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	rt, err := proxy.Build(cfg, quiet)
 	if err != nil {
-		fmt.Fprintf(w, "PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
+		say("PROBLEM  %v\n\nThe proxy will not start until this is fixed.\n", err)
 		return 1
 	}
 	rt.Close()
@@ -49,12 +51,12 @@ func check(w io.Writer, path string, offline bool) int {
 	var advice []string
 	add := func(format string, a ...any) { advice = append(advice, fmt.Sprintf(format, a...)) }
 
-	fmt.Fprintf(w, "What this proxy will do\n\n")
+	say("What this proxy will do\n\n")
 	if len(cfg.Tenants) > 0 {
 		if cfg.HasTLS() {
-			fmt.Fprintf(w, "  Listens on %s. %s\n", cfg.Listen, describePolicy(cfg.TLSPolicy))
+			say("  Listens on %s. %s\n", cfg.Listen, describePolicy(cfg.TLSPolicy))
 		} else {
-			fmt.Fprintf(w, "  Listens on %s without encryption, for programs on this machine only.\n", cfg.Listen)
+			say("  Listens on %s without encryption, for programs on this machine only.\n", cfg.Listen)
 			if !isLoopback(cfg.Listen) {
 				add("The listener %s can be reached from other machines, and anything that connects gets its requests signed. Change \"listen\" to 127.0.0.1:<port>.", cfg.Listen)
 			}
@@ -65,7 +67,7 @@ func check(w io.Writer, path string, offline bool) int {
 	}
 	for _, t := range cfg.Tenants {
 		if len(cfg.Tenants) > 1 {
-			fmt.Fprintf(w, "\n  Tenant %s\n", t.Name)
+			say("\n  Tenant %s\n", t.Name)
 		}
 		if t.Cert != "" {
 			checkCert(t, add)
@@ -96,16 +98,16 @@ func check(w io.Writer, path string, offline bool) int {
 			ups := strings.Join(r.Upstreams, " or ")
 			switch r.Role {
 			case config.RoleEdge:
-				fmt.Fprintf(w, "  - %s%s: identity provider at %s.\n      Adds a post-quantum signature to every token and SAML login it issues.\n", from, r.Path, ups)
+				say("  - %s%s: identity provider at %s.\n      Adds a post-quantum signature to every token and SAML login it issues.\n", from, r.Path, ups)
 			case config.RoleGuard:
 				what := "Blocks tokens and SAML logins that lack a valid post-quantum signature."
 				if r.Mode == "monitor" {
 					what = "Only logs tokens and SAML logins that lack a post-quantum signature (monitor mode). Nothing is blocked yet."
 					add(`%s is in "monitor" mode, so it does not protect yet. When pq_passed_in_monitor_mode stays at 0, set "mode": "enforce".`, label)
 				}
-				fmt.Fprintf(w, "  - %s%s: app or API at %s.\n      %s\n", from, r.Path, ups, what)
+				say("  - %s%s: app or API at %s.\n      %s\n", from, r.Path, ups, what)
 			case config.RoleEgress:
-				fmt.Fprintf(w, "  - %s%s: outgoing calls to %s.\n      Sends them over post-quantum TLS and signs the access token.\n", from, r.Path, ups)
+				say("  - %s%s: outgoing calls to %s.\n      Sends them over post-quantum TLS and signs the access token.\n", from, r.Path, ups)
 			}
 			if len(r.Upstreams) == 1 && r.Role != config.RoleEgress {
 				add("%s has one upstream (%s). If that stops, logins through it stop too. List a second copy in \"upstreams\" for automatic failover.", label, r.Upstreams[0])
@@ -116,11 +118,12 @@ func check(w io.Writer, path string, offline bool) int {
 					add("Traffic between this proxy and %s is not encrypted and leaves this machine. Run the proxy on the same machine (or pod) as the service, or use an https upstream.", u)
 				}
 				if !offline {
-					c, err := net.DialTimeout("tcp", hostPort(pu), 2*time.Second)
+					d := net.Dialer{Timeout: 2 * time.Second}
+					c, err := d.DialContext(context.Background(), "tcp", hostPort(pu))
 					if err != nil {
 						add("Could not connect to %s right now (%v). Is the service running, and is the address right?", u, rootCause(err))
 					} else {
-						c.Close()
+						_ = c.Close()
 					}
 				}
 			}
@@ -128,9 +131,9 @@ func check(w io.Writer, path string, offline bool) int {
 	}
 	for _, t := range cfg.Tunnels {
 		if t.Mode == "in" {
-			fmt.Fprintf(w, "  - Tunnel %s: accepts post-quantum TLS on %s and passes the bytes to %s.\n", t.Name, t.Listen, t.Upstream)
+			say("  - Tunnel %s: accepts post-quantum TLS on %s and passes the bytes to %s.\n", t.Name, t.Listen, t.Upstream)
 		} else {
-			fmt.Fprintf(w, "  - Tunnel %s: accepts plain connections on %s and sends them to %s over post-quantum TLS.\n", t.Name, t.Listen, t.Upstream)
+			say("  - Tunnel %s: accepts plain connections on %s and sends them to %s over post-quantum TLS.\n", t.Name, t.Listen, t.Upstream)
 			if !isLoopback(t.Listen) {
 				add("Tunnel %s listens on %s without encryption. Bind it to 127.0.0.1 so only local programs can use it.", t.Name, t.Listen)
 			}
@@ -138,12 +141,12 @@ func check(w io.Writer, path string, offline bool) int {
 	}
 
 	if len(advice) == 0 {
-		fmt.Fprintf(w, "\nOK  No problems found.\n")
+		say("\nOK  No problems found.\n")
 		return 0
 	}
-	fmt.Fprintf(w, "\nOK  It will start. %d thing(s) to look at:\n\n", len(advice))
+	say("\nOK  It will start. %d thing(s) to look at:\n\n", len(advice))
 	for i, a := range advice {
-		fmt.Fprintf(w, "  %d. %s\n", i+1, a)
+		say("  %d. %s\n", i+1, a)
 	}
 	return 0
 }

@@ -13,15 +13,16 @@ import (
 	"time"
 )
 
-// IdP is a minimal OAuth 2.0 client-credentials token endpoint that signs
+// IDP is a minimal OAuth 2.0 client-credentials token endpoint that signs
 // RS256 access and ID tokens, like a legacy identity provider.
-type IdP struct {
+type IDP struct {
 	Key    *rsa.PrivateKey
 	Issuer string
 	Now    func() time.Time
 }
 
-func (p *IdP) Handler() http.Handler {
+// Handler serves the token endpoint, the SAML login page and the public key.
+func (p *IDP) Handler() http.Handler {
 	if p.Now == nil {
 		p.Now = time.Now
 	}
@@ -45,7 +46,7 @@ func (p *IdP) Handler() http.Handler {
 		id, _ := SignRS256(p.Key, "legacy-rsa-1", it)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": access, "id_token": id, "token_type": "Bearer", "expires_in": 900,
 		})
 	})
@@ -59,16 +60,16 @@ func (p *IdP) Handler() http.Handler {
 		}
 		resp := NewSAMLResponse(p.Key, p.Issuer, "alice@example.com", p.Now())
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body onload="document.forms[0].submit()">
+		_, _ = fmt.Fprintf(w, `<!doctype html><html><body onload="document.forms[0].submit()">
 <form method="post" action="%s">
 <input type="hidden" name="SAMLResponse" value="%s"/>
 <input type="hidden" name="RelayState" value="%s"/>
 <noscript><button>Continue</button></noscript>
 </form></body></html>`, html.EscapeString(acs), resp, html.EscapeString(r.URL.Query().Get("RelayState")))
 	})
-	mux.HandleFunc("GET /pubkey.pem", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /pubkey.pem", func(w http.ResponseWriter, _ *http.Request) {
 		der, _ := x509.MarshalPKIXPublicKey(&p.Key.PublicKey)
-		pem.Encode(w, &pem.Block{Type: "PUBLIC KEY", Bytes: der})
+		_ = pem.Encode(w, &pem.Block{Type: "PUBLIC KEY", Bytes: der})
 	})
 	return mux
 }
@@ -77,7 +78,7 @@ func (p *IdP) Handler() http.Handler {
 // at /saml/acs, and exposes a SCIM user endpoint protected by a static
 // bearer token. It knows nothing about post-quantum cryptography.
 type API struct {
-	IdPKey    *rsa.PublicKey
+	IDPKey    *rsa.PublicKey
 	SCIMToken string
 	Now       func() time.Time
 
@@ -85,6 +86,7 @@ type API struct {
 	users []map[string]any
 }
 
+// Handler serves the protected API, the SAML ACS and the SCIM endpoint.
 func (a *API) Handler() http.Handler {
 	if a.Now == nil {
 		a.Now = time.Now
@@ -100,7 +102,7 @@ func (a *API) Handler() http.Handler {
 	reply := func(w http.ResponseWriter, code int, m map[string]any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
-		json.NewEncoder(w).Encode(m)
+		_ = json.NewEncoder(w).Encode(m)
 	}
 	// SAML assertion consumer service.
 	mux.HandleFunc("POST /saml/acs", func(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +110,7 @@ func (a *API) Handler() http.Handler {
 			http.Error(w, "bad form", http.StatusBadRequest)
 			return
 		}
-		sub, err := VerifySAMLResponse(a.IdPKey, r.PostForm.Get("SAMLResponse"), a.Now())
+		sub, err := VerifySAMLResponse(a.IDPKey, r.PostForm.Get("SAMLResponse"), a.Now())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
@@ -151,13 +153,13 @@ func (a *API) Handler() http.Handler {
 			http.Error(w, "missing bearer token", http.StatusUnauthorized)
 			return
 		}
-		claims, err := VerifyRS256(a.IdPKey, tok, a.Now())
+		claims, err := VerifyRS256(a.IDPKey, tok, a.Now())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"orders":         []map[string]any{{"id": "ord_1042", "total": "129.00", "currency": "USD"}},
 			"subject":        claims["sub"],
 			"pq_verified":    r.Header.Get("PQ-Verified-KID") != "",
