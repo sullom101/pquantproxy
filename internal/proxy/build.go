@@ -42,6 +42,7 @@ type Runtime struct {
 	publisher *keyset.Publisher
 	static    *keyset.Set
 	publishAt string
+	signers   *signerSet
 }
 
 // Hooks lets the caller count and log what the runtime does.
@@ -172,15 +173,22 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 			}
 		}
 	}
-	var signer keys.Signer
+	var signer, fallback keys.Signer
 	var ownKeys keys.Verifier
 	var store *local.Store
-	if c.Signer != nil && c.Signs() {
+	var sset *signerSet
+	if c.Signer != nil && (c.Signs() || (c.Keyset != nil && c.Keyset.Publish != nil)) {
 		var err error
-		if signer, store, err = loadSigner(c.Signer); err != nil {
+		if sset, err = loadSigners(ctx, c.Signer, log); err != nil {
 			return nil, err
 		}
-		ownKeys = store
+		signer, fallback, store, ownKeys = sset.primary, sset.fallback, sset.store, sset.own
+		for _, run := range sset.runners {
+			go run(ctx)
+		}
+		rt.signers = sset
+		in := sset.info()
+		log.Info("signing key loaded", "backend", in.Backend, "kid", in.KID, "algorithm", in.Algorithm, "fallback_kid", in.Fallback)
 	}
 	verifier, owners, algs, fetchers, err := loadVerifier(c, log, hooks.OnKeysetFetch)
 	if err != nil {
@@ -198,7 +206,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 		}
 		return false
 	}
-	if err := rt.loadPublisher(ctx, c, store, log); err != nil {
+	if err := rt.loadPublisher(ctx, c, sset, log); err != nil {
 		return nil, err
 	}
 	skew := c.ClockSkew.D()
@@ -254,7 +262,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 		switch r.Role {
 		case config.RoleEdge:
 			h = NewEdge(EdgeConfig{
-				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Keys: ownKeys,
+				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Fallback: fallback, Keys: ownKeys,
 				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
 				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
@@ -266,14 +274,18 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 			if !hasHTTPS(r.Upstreams) {
 				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
 			}
-			es := signer
+			es, efb := signer, fallback
 			if r.CountersignAlgorithm != "" {
+				if store == nil {
+					return nil, fmt.Errorf("route %q countersign_algorithm: SLH-DSA egress keys are only supported with signer.type local", r.Name)
+				}
+				efb = nil
 				if es, err = store.SignerFor(keys.Algorithm(r.CountersignAlgorithm)); err != nil {
 					return nil, fmt.Errorf("route %q countersign_algorithm: %w. Create one with: pqproxy keys generate -dir %s -alg %s", r.Name, err, c.Signer.Local.Dir, r.CountersignAlgorithm)
 				}
 			}
 			h = NewEgress(EgressConfig{
-				Backend: pool, Signer: es, Iss: issuerURL(r), IDP: r.IDP, TTL: r.EgressTTL.D(), Log: rlog,
+				Backend: pool, Signer: es, Fallback: efb, Iss: issuerURL(r), IDP: r.IDP, TTL: r.EgressTTL.D(), Log: rlog,
 				Route: r.Name, OnCountersign: hooks.OnCountersign,
 			})
 		}
@@ -348,21 +360,6 @@ func issuerURL(r *config.Route) string {
 		return ""
 	}
 	return "https://" + r.Match.Host
-}
-
-func loadSigner(s *config.Signer) (keys.Signer, *local.Store, error) {
-	if s.Type != config.SignerLocal {
-		return nil, nil, fmt.Errorf("signer.type %q is not supported by this build yet; use signer.type: local", s.Type)
-	}
-	st, err := local.Load(s.Local.Dir)
-	if err != nil {
-		return nil, nil, fmt.Errorf("signer.local.dir: %w", err)
-	}
-	sg, err := st.Signer()
-	if err != nil {
-		return nil, nil, fmt.Errorf("signer.local.dir: %w. Create a key with: pqproxy keys generate -dir %s", err, s.Local.Dir)
-	}
-	return sg, st, nil
 }
 
 // loadVerifier joins the trusted keys of every IdP: key folders and fetched
@@ -459,7 +456,7 @@ func DefaultCacheDir() string {
 }
 
 // loadPublisher sets up key-set publishing on an edge.
-func (rt *Runtime) loadPublisher(ctx context.Context, c *config.Config, store *local.Store, log *slog.Logger) error {
+func (rt *Runtime) loadPublisher(ctx context.Context, c *config.Config, ss *signerSet, log *slog.Logger) error {
 	if c.Keyset == nil || c.Keyset.Publish == nil {
 		return nil
 	}
@@ -479,36 +476,29 @@ func (rt *Runtime) loadPublisher(ctx context.Context, c *config.Config, store *l
 	if edge == nil {
 		return errors.New("keyset.publish: there is no edge route")
 	}
-	switch {
-	case p.Root.Type != config.SignerLocal:
-		return fmt.Errorf("keyset.publish.root.type %q is not supported by this build yet; use type: local", p.Root.Type)
-	case p.Root.File != "":
+	if p.Root.File != "" {
 		st, err := keyset.LoadStatic(p.Root.File, nil)
 		if err != nil {
 			return fmt.Errorf("keyset.publish.root.file: %w", err)
 		}
 		rt.static = st.Set
-		if store != nil {
-			if active := store.ActiveID; !slices.ContainsFunc(st.Set.Payload.Keys, func(k keyset.Key) bool { return k.KID == active }) {
+		if ss != nil {
+			if active := ss.primary.KID(); !slices.ContainsFunc(st.Set.Payload.Keys, func(k keyset.Key) bool { return k.KID == active }) {
 				log.Warn("the pre-signed key set does not list the active signing key, so guards that use it will refuse new logins; sign a new one with pqproxy root sign", "file", p.Root.File, "active", active)
 			}
 		}
 		return nil
 	}
-	if store == nil {
+	if ss == nil {
 		return errors.New("keyset.publish: the signer's keys are needed to build the key set")
 	}
-	rs, err := local.Load(p.Root.Dir)
+	root, err := rootSigner(ctx, c, p.Root, ss.vault, log)
 	if err != nil {
-		return fmt.Errorf("keyset.publish.root.dir: %w. Create a root with: pqproxy root init -dir %s", err, p.Root.Dir)
-	}
-	root, err := rs.Signer()
-	if err != nil {
-		return fmt.Errorf("keyset.publish.root.dir: %w", err)
+		return err
 	}
 	pub := &keyset.Publisher{
-		Source: store, Root: root, Issuer: issuerURL(edge), IDP: edge.IDP,
-		Validity: p.Validity.D(), MaxTTL: maxTTL, SeqDir: store.Dir, Log: log,
+		Source: ss.source, Root: root, Issuer: issuerURL(edge), IDP: edge.IDP,
+		Validity: p.Validity.D(), MaxTTL: maxTTL, SeqDir: ss.seqDir, Log: log,
 	}
 	if _, err := pub.Publish(ctx); err != nil {
 		return fmt.Errorf("keyset.publish: %w", err)

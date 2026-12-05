@@ -369,3 +369,54 @@ written. Newest at the bottom. Each entry says what was decided and why.
   `./cache`.
 - **`pqproxy check` builds the runtime**, so with an online root it signs a
   key set and advances `keyset-seq`. Harmless (seq only grows).
+
+## Phase 6: Key storage backends
+
+- **AWS KMS names** (checked 2026-12-05 against
+  https://docs.aws.amazon.com/kms/latest/developerguide/mldsa.html and the
+  `Sign` API reference): key specs `ML_DSA_44|65|87`, signing algorithm
+  `ML_DSA_SHAKE_256`, message type `RAW` (limit 4096 bytes; the JWS signing
+  input is far smaller). `EXTERNAL_MU` also exists and is not used.
+- **AWS SDK modules.** `aws-sdk-go-v2` core v1.49.0, `config` v1.33.26,
+  `service/kms` v1.63.3. `credentials` (for `stscreds` with `role_arn`) and
+  `service/sts` come with `config` already; they are part of the allowlisted
+  SDK, not new dependencies.
+- **KMS startup checks** use `GetPublicKey` (it returns key spec and usage),
+  so the role needs only `kms:GetPublicKey` and `kms:Sign`.
+  `fallback_key_id` must have the same key spec as `key_id`; its region is
+  taken from its ARN when it has one.
+- **Vault Transit names** (checked against
+  https://developer.hashicorp.com/vault/api-docs/secret/transit): `type
+  ml-dsa` with `parameter_set` 44/65/87; SLH-DSA by type name
+  (`slh-dsa-shake-128s`, `slh-dsa-shake-256s`). The docs mark these
+  Enterprise and experimental and do not pin the `public_key` encoding, so
+  pqproxy accepts PEM SubjectPublicKeyInfo, base64 DER SubjectPublicKeyInfo,
+  or base64 raw FIPS 204/205 bytes. Every new version is checked with a test
+  signature before use. Signing pins `key_version` so a signature always
+  matches the KID in the header.
+- **Keys seen since start.** For Vault backends the edge's own verifier and
+  the published key set include every key used since the process started
+  (current: active, fallback: next, older: retired), so tokens signed before
+  a Vault rotation still unwrap.
+- **Algorithm must match.** If the backend's key algorithm differs from
+  `signer.algorithm` (set by the profile) the proxy refuses to start.
+- **SLH-DSA egress keys** stay `local` only: KMS has no SLH-DSA, and the
+  rarely used break-glass algorithm does not justify a second remote key.
+- **Vault login.** Token file re-read every minute; Kubernetes and AppRole
+  tokens renewed at 2/3 of the lease, with a new login when renewal fails or
+  Vault answers 403. Vault must be https except to localhost.
+- **`keys generate -vault-kv`** reads `VAULT_ADDR`, `VAULT_TOKEN` and
+  `VAULT_CACERT` (the standard Vault CLI variables) instead of new flags.
+- **Local-key warning.** `pqproxy check` warns whenever a config with an edge
+  route signs with a `local` key. The edge cannot see whether guards enforce,
+  so it warns for every edge (simplest safe reading of "edge in front of an
+  enforced IdP").
+- **Keys doc location.** The warning says "see docs/keys"; until the site
+  exists (Phase 13) the page is `docs/KEYS.md` and moves to
+  `site/content/docs/keys/` then.
+- **Test fakes** `internal/keys/awskms/kmstest` and
+  `internal/keys/vault/vaulttest` are excluded from the coverage gate (test
+  helpers, like the other `*test` packages).
+- **Vault HTTP timeout** is 30 s, an outer limit. Token signing has its own
+  2 s deadline from the breaker, and SLH-DSA root signatures (key-set
+  publishing) can take several seconds.

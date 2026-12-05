@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 STRICT=(countersign jose keyset policy native authz/extauthz authz/forward decision)
-EXCLUDE_RE='/cmd/demo-|/cmd/pqclient|/internal/demo|/test/|/tools/'
+EXCLUDE_RE='/cmd/demo-|/cmd/pqclient|/internal/demo|/test/|/tools/|/vaulttest$|/kmstest$'
 mod=$(go list -m)
 pkgs=$(go list ./... | grep -vE "$EXCLUDE_RE")
 CGO_ENABLED=1 go test -count=1 -coverprofile=coverage.out $pkgs >/tmp/pqproxy-cover.$$ 2>&1 || { cat /tmp/pqproxy-cover.$$; exit 1; }

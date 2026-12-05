@@ -10,8 +10,40 @@ import (
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/keys/vault"
+	"github.com/sullom101/pqproxy/internal/keys/vaultkv"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
 )
+
+// generateVaultKV writes a new key version to Vault KV v2.
+func generateVaultKV(env *cli.Env, mountPath string, a keys.Algorithm) int {
+	mount, path, ok := strings.Cut(strings.Trim(mountPath, "/"), "/")
+	if !ok || mount == "" || path == "" {
+		env.Errorf("pqproxy keys generate: -vault-kv %q must be MOUNT/PATH, for example secret/pqproxy/edge\n", mountPath)
+		return cli.Usage
+	}
+	getenv := func(k string) string { v, _ := env.LookupEnv(k); return v }
+	addr, token := getenv("VAULT_ADDR"), getenv("VAULT_TOKEN")
+	if addr == "" || token == "" {
+		env.Errorf("pqproxy keys generate: set VAULT_ADDR and VAULT_TOKEN to the Vault server and a token that may write %s\n", mountPath)
+		return cli.Usage
+	}
+	c, err := vault.New(vault.Options{Address: addr, Token: token, CA: getenv("VAULT_CACERT")})
+	if err != nil {
+		env.Errorf("pqproxy keys generate: %v\n", err)
+		return cli.Problem
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	kid, ver, err := vaultkv.Write(ctx, c, mount, path, a)
+	if err != nil {
+		env.Errorf("pqproxy keys generate: %v\n", err)
+		return cli.Problem
+	}
+	env.Printf("Wrote key %s (%s) to Vault as version %d of %s. Running proxies switch to it within a minute.\n", kid, a, ver, mountPath)
+	env.Printf("Guards get the new public key from the published key set (/.well-known/pq-keys); nothing needs a restart.\n")
+	return cli.OK
+}
 
 const algHelp = "ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHAKE-128s or SLH-DSA-SHAKE-256s; leave the default unless you have a written reason"
 
@@ -26,17 +58,21 @@ func keysCommand() *cli.Command {
 		Subs: []*cli.Command{
 			{
 				Name: "generate", Summary: "create a signing key (the first key in a folder becomes the active one)",
-				Usage: "-dir DIR [-alg ML-DSA-65]", Example: "pqproxy keys generate -dir keys",
+				Usage: "-dir DIR [-alg ML-DSA-65] | -vault-kv MOUNT/PATH [-alg ML-DSA-65]", Example: "pqproxy keys generate -dir keys",
 				Flags: func(fs *flag.FlagSet) func(*cli.Env, []string) int {
 					dir := dirFlag(fs)
 					alg := fs.String("alg", "ML-DSA-65", algHelp)
 					tlsDir := fs.String("tls", "", "also write a self-signed test TLS certificate to this folder")
 					hosts := fs.String("hosts", "localhost,127.0.0.1", "with -tls: host names for the certificate")
+					kvPath := fs.String("vault-kv", "", "write the key as a new version of this Vault KV v2 secret (MOUNT/PATH, for example secret/pqproxy/edge) instead of a folder. Uses VAULT_ADDR, VAULT_TOKEN and VAULT_CACERT")
 					return func(env *cli.Env, _ []string) int {
 						a, err := keys.ParseAlgorithm(*alg)
 						if err != nil {
 							env.Errorf("pqproxy keys generate: %v\n", err)
 							return cli.Problem
+						}
+						if *kvPath != "" {
+							return generateVaultKV(env, *kvPath, a)
 						}
 						kid, err := local.Generate(*dir, a)
 						if err != nil {

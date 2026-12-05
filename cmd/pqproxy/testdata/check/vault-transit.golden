@@ -1,0 +1,10 @@
+What this proxy will do
+
+  Signs with key <kid> (ML-DSA-65), kept in Vault Transit as transit/edge (the private key never leaves Vault).
+  Listens on 127.0.0.1:8443. Clients must use post-quantum key exchange (ML-KEM); others are refused.
+  - Route login (login.test/): identity provider okta at https://idp-a.test or https://idp-b.test.
+      Adds a post-quantum countersignature to every token and SAML login it issues.
+
+OK  It will start. 1 thing(s) to look at:
+
+  1. <dir>/tls/cert.pem is the self-signed test certificate. Browsers and clients will not trust it. Replace cert and key under tls.certificates with a real certificate before going live.

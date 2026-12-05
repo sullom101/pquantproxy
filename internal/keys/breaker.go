@@ -37,8 +37,13 @@ func NewBreaker(primary, fallback Signer, now func() time.Time) *Breaker {
 // Primary returns the primary signer.
 func (b *Breaker) Primary() Signer { return b.primary }
 
-// Pick returns the signer to use now.
+// Pick returns the signer to use now (a snapshot, for signers whose key can
+// change).
 func (b *Breaker) Pick() Signer {
+	return snapshot(b.pick())
+}
+
+func (b *Breaker) pick() Signer {
 	if b.fallback == nil {
 		return b.primary
 	}
@@ -48,6 +53,13 @@ func (b *Breaker) Pick() Signer {
 		return b.fallback
 	}
 	return b.primary
+}
+
+func snapshot(s Signer) Signer {
+	if sn, ok := s.(Snapshotter); ok {
+		return sn.Snapshot()
+	}
+	return s
 }
 
 // Report records the result of signing with s.
@@ -71,10 +83,10 @@ func (b *Breaker) Report(s Signer, err error) {
 // Do picks a signer, calls f with it under a SignTimeout deadline, and
 // records the result.
 func (b *Breaker) Do(ctx context.Context, f func(context.Context, Signer) error) error {
-	s := b.Pick()
+	s := b.pick()
 	ctx, cancel := context.WithTimeout(ctx, SignTimeout)
 	defer cancel()
-	err := f(ctx, s)
+	err := f(ctx, snapshot(s))
 	if err == nil {
 		err = ctx.Err()
 	}
