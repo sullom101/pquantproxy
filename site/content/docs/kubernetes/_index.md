@@ -66,6 +66,11 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
    helm upgrade pqproxy ./charts/pqproxy -n pqproxy --reuse-values --set policy.default.mode=enforce
    ```
 
+The guards reload the new mode without a restart, but Kubernetes updates
+the mounted config in each pod on its own schedule, often a minute or more
+after `helm upgrade` returns. Until then some guards still monitor. Wait
+until `pqproxy coverage` shows no monitor passes before you rely on enforce.
+
 Every value is listed in the [values reference](/docs/kubernetes/values/).
 To use your own complete guard config instead of the one rendered from
 values, pass `--set-file config=pqproxy.yaml`.

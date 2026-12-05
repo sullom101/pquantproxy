@@ -91,9 +91,18 @@ cp "$bin" "$ctx/linux/$arch/pqproxy"
 docker run -d --rm --name "$reg" -p 127.0.0.1:5005:5000 \
   registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e >/dev/null
 img=127.0.0.1:5005/pqproxy:snapshot
-docker build -q --platform "linux/$arch" -f Dockerfile.release -t "$img" "$ctx" >/dev/null
+docker build -q --load --platform "linux/$arch" -f Dockerfile.release -t "$img" "$ctx" >/dev/null
 docker push -q "$img" >/dev/null
-digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$img")
+# Ask the registry for the digest it stores. The engine's RepoDigests can
+# differ: Podman re-encodes the image when it pushes.
+accept='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
+sum=$(curl -fsSI -H "Accept: $accept" "http://127.0.0.1:5005/v2/pqproxy/manifests/snapshot" |
+  tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" {print $2}')
+if [ -z "$sum" ]; then
+  echo "release-local: the local registry did not return a digest for $img" >&2
+  exit 1
+fi
+digest=127.0.0.1:5005/pqproxy@$sum
 COSIGN_PASSWORD="" cosign sign --yes --key "$keys/cosign.key" --signing-config "$sc" "$digest" >/dev/null
 cosign verify --key "$keys/cosign.pub" --insecure-ignore-tlog=true "$digest" >/dev/null
 echo "release-local: image $digest is signed and verifies"

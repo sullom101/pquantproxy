@@ -16,6 +16,10 @@ import (
 // collectLogs copies the decision logs out of the stack's volume.
 func collectLogs(t *testing.T, dir string) []string {
 	t.Helper()
+	// docker compose cp does not create the destination folder.
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
 	var files []string
 	for _, svc := range []string{"guard-inline", "guard-authz-1", "guard-authz-2", "edge", "egress"} {
 		dst := filepath.Join(dir, svc+".jsonl")

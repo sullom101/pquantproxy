@@ -12,7 +12,25 @@ Thanks for helping. This page says how to get a change merged.
 ## Set up
 
 You need Go (the version in `go.mod`), `make` and `git`. Docker is needed
-only for the integration and end-to-end tests.
+only for the integration and end-to-end tests. Podman works too: the
+scripts only run the `docker` command, so point it at Podman's socket.
+
+```sh
+podman machine init --memory 6144 && podman machine start
+export DOCKER_HOST="unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')"
+make integration
+```
+
+The `docker` command and its Compose plugin must still be installed; only
+the engine behind them changes. For `make e2e`, also run
+`podman machine set --rootful` (kind's nodes are privileged containers) and
+set `KIND_EXPERIMENTAL_PROVIDER=podman`. For `make release-check`, let
+Podman push to the throwaway local registry over HTTP, as Docker does by
+default:
+
+```sh
+podman machine ssh "printf '[[registry]]\nlocation = \"127.0.0.1:5005\"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-pqproxy-release-local.conf"
+```
 
 ```sh
 make tools   # installs pinned linters and helpers into ./bin

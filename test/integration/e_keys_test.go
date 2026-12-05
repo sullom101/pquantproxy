@@ -156,6 +156,18 @@ func TestKeysetRotation(t *testing.T) {
 // 20. guard-authz fetches the Keycloak key set through echo-api, which can
 // re-sign it with a root the guards do not trust.
 func TestKeysetRootPinning(t *testing.T) {
+	// Start from a settled state: guard-authz-1 already holds the key the
+	// edge signs with (an earlier test may have just rotated it), so the
+	// only key set left to fetch is the rogue one.
+	signing := signerKID(t, "edge")
+	settle := hupEvery(t, "guard-authz-1")
+	waitFor(t, "guard-authz-1 to hold the edge's current key", 100*time.Second, func() bool {
+		if slices.Contains(keysetKIDs(t, "guard-authz-1", "keycloak"), signing) {
+			return true
+		}
+		settle()
+		return false
+	})
 	labels := map[string]string{"idp": "keycloak", "result": "rejected_signature"}
 	before := metric(t, "guard-authz-1", "pqproxy_keyset_fetch_total", labels)
 	kidsBefore := keysetKIDs(t, "guard-authz-1", "keycloak")

@@ -117,7 +117,9 @@ proxy_set_header Authorization $pq_auth_or_original;
 ```
 
 The answer carries the unwrapped token, so the auth subrequest location
-also needs `proxy_buffer_size 16k;`.
+also needs `proxy_buffer_size 16k;` and `proxy_buffers 8 16k;`. With only
+the first, NGINX refuses to start: "proxy_busy_buffers_size must be less
+than the size of all proxy_buffers minus one buffer".
 
 ### TLS handshake fails against an inline listener
 

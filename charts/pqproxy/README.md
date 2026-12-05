@@ -23,9 +23,14 @@ pqproxy coverage -admin http://127.0.0.1:9090
 helm upgrade pqproxy charts/pqproxy -n pqproxy --reuse-values --set policy.default.mode=enforce
 ```
 
-Mode changes are reloaded by the guards without a restart. To use your own
-pqproxy config file for the guards instead of the one rendered from these
-values, pass it with `--set-file config=pqproxy.yaml`.
+Mode changes are reloaded by the guards without a restart. Kubernetes
+updates the mounted config in each pod on its own schedule, often a minute
+or more after `helm upgrade` returns, so the guards switch one at a time.
+Wait until `pqproxy coverage` shows no monitor passes from any guard before
+you rely on enforce.
+
+To use your own pqproxy config file for the guards instead of the one
+rendered from these values, pass it with `--set-file config=pqproxy.yaml`.
 
 ## What the chart sets for you
 
@@ -93,7 +98,7 @@ values, pass it with `--set-file config=pqproxy.yaml`.
 | networkPolicy.enabled | bool | `false` | Allow guard traffic only from the listed namespaces and the admin port only from monitoring. |
 | networkPolicy.gatewayNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"istio-system"}]` | Labels of namespaces whose pods (gateways, sidecars) call the guards. |
 | networkPolicy.monitoringNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"monitoring"}]` | Labels of namespaces allowed to scrape the admin port. |
-| podSecurityContext | object | `{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. pqproxy runs as a non-root user. |
+| podSecurityContext | object | `{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. pqproxy runs as a non-root user. |
 | policies | list | `[]` | Gateway bindings: {name, namespace, selector (pod labels, Istio), targetRefs (Envoy Gateway), paths, notPaths, forms}. forms: true sends request bodies up to 64 KiB to the guard, so SAML and WS-Federation form logins are checked; without it the guard never sees forms and lets them through. Use it on the login (ACS) paths only: larger bodies get 413. |
 | policy.default.mode | string | `"monitor"` | monitor, enforce or off for logins no rule matches. |
 | policy.rules | list | `[]` | Policy rules, in the config v2 shape. The first match wins. |

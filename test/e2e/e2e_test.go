@@ -161,9 +161,23 @@ func TestEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("helm upgrade: %v\n%s", err, out)
 	}
-	waitFor(t, "the guards to enforce", 3*time.Minute, func() bool { return status(t, unsigned) == "401" })
+	// Kubernetes updates the mounted ConfigMap in each pod on its own
+	// schedule (often a minute or more), so the guards switch one by one.
+	// Wait until a burst spread across all of them is refused every time.
+	switched := time.Now()
+	waitFor(t, "every guard to enforce", 4*time.Minute, func() bool {
+		res := call(t, unsigned, "-for", "3s")
+		return res.Sent > 0 && res.Status["401"] == res.Sent
+	})
+	t.Logf("all guards enforced %s after helm upgrade returned", time.Since(switched).Round(time.Second))
 	if s := status(t, wrapped); s != "200" {
 		t.Fatalf("wrapped token after enforce: %s", s)
+	}
+	// Every guard enforces: a burst of unsigned requests, spread across the
+	// three pods by the mesh, is refused every time. This also gives each
+	// pod denials to count, since port-forward below reads one pod only.
+	if res := call(t, unsigned, "-for", "5s"); res.Status["401"] != res.Sent || res.Sent == 0 {
+		t.Fatalf("unsigned requests after enforce: %+v", res)
 	}
 
 	// pqproxy coverage shows the change: denials for demo now.

@@ -77,8 +77,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "e2e: building images"
-docker build -q -t pqproxy:dev . >/dev/null
-docker build -q -f Dockerfile.test -t pqproxy-test:dev . >/dev/null
+docker build -q --load -t pqproxy:dev . >/dev/null
+docker build -q --load -f Dockerfile.test -t pqproxy-test:dev . >/dev/null
 
 echo "e2e: creating the kind cluster"
 kind delete cluster --name "$cluster" >/dev/null 2>&1 || true

@@ -18,8 +18,12 @@ func TestEnvoyExtAuthz(t *testing.T) {
 	c := newClient()
 	r := get(t, c, "https://envoy:10000/orders", bearer(at))
 	want(t, r, http.StatusOK)
-	if r.echo(t).Headers["authorization"] != "Bearer "+unwrap(t, at) {
+	e := r.echo(t)
+	if e.Headers["authorization"] != "Bearer "+unwrap(t, at) {
 		t.Fatal("the app did not receive the original token through Envoy")
+	}
+	if e.Headers["pq-verified-kid"] == "" || e.Headers["pq-verified-by"] != decision.ByCountersig || e.Headers["pq-idp"] != "keycloak" {
+		t.Fatalf("the app did not receive the guard's headers through Envoy: %v", e.Headers)
 	}
 	plain := clientCredentials(t, "http://keycloak:8080").str("access_token")
 	wantDeny(t, get(t, c, "https://envoy:10000/orders", bearer(plain)), http.StatusUnauthorized, decision.Missing)
