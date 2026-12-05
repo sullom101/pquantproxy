@@ -1,0 +1,33 @@
+# Dependabot opens pull requests for outdated dependencies. Each update still
+# has to pass CI, and new Go modules must be on the allowlist (PLAN.md 2.4).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      aws:
+        patterns: ["github.com/aws/*"]
+      grpc-and-protobuf:
+        patterns: ["google.golang.org/*", "github.com/envoyproxy/*"]
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /oss-fuzz
+    schedule:
+      interval: monthly
+  - package-ecosystem: helm
+    directory: /charts/pqproxy
+    schedule:
+      interval: monthly

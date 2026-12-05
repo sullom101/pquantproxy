@@ -1,0 +1,48 @@
+name: Bug report
+description: pqproxy did something wrong or unexpected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to the Security tab, not here.
+        Remove secrets (keys, tokens, passwords) from everything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest config and commands that show the problem.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pqproxy version
+      description: Output of `pqproxy version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Role
+      multiple: true
+      options: [edge, guard (ext_authz), guard (forward-auth), guard (inline), egress, tunnel, CLI, Helm chart]
+  - type: input
+    id: gateway
+    attributes:
+      label: Gateway and IdP
+      description: For example "Envoy 1.37, Keycloak 26".
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and decision log lines
+      description: Relevant lines from pqproxy's log and decision log.
+      render: text

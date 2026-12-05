@@ -11,6 +11,7 @@ package scan
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/fips140"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -77,6 +78,10 @@ type Options struct {
 
 // Groups are the TLS key exchange groups probed, in report order.
 var Groups = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519, tls.CurveP256}
+
+// fipsMode reports whether Go runs in FIPS 140-3 mode, which refuses X25519
+// on its own. A variable so tests can pretend.
+var fipsMode = fips140.Enabled
 
 // ProbeSizes are the dummy PQ-Countersig header sizes sent by
 // -probe-headers, in bytes.
@@ -365,7 +370,13 @@ func (s *scanner) tls(u *url.URL) {
 	var leaf *x509.Certificate
 	var version uint16
 	var lastErr error
+	if fipsMode() {
+		s.add(u.Host, "tls", Info, "This pqproxy build runs in FIPS 140-3 mode, which can't test X25519 on its own, so a server that accepts only X25519 shows as \"Could not check\". Scan with the standard build to see every group.")
+	}
 	for _, g := range Groups {
+		if g == tls.X25519 && fipsMode() {
+			continue
+		}
 		st, err := s.dial(addr, host, g)
 		if err != nil {
 			lastErr = err

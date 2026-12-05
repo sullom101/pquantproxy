@@ -1,0 +1,7 @@
+# Release image, built by GoReleaser (dockers_v2) from binaries it already
+# built and checksummed. Not for `docker build` by hand: use Dockerfile.
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/pqproxy /usr/local/bin/pqproxy
+USER nonroot
+ENTRYPOINT ["pqproxy"]
