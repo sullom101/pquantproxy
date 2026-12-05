@@ -113,6 +113,7 @@ type Authz struct {
 	MaxRequestBody Size     `json:"max_request_body,omitempty" doc:"Largest request body a gateway may forward for SAML form checks. Default: 64KiB."`
 	GRPCTLS        *GRPCTLS `json:"grpc_tls,omitempty" doc:"Optional mutual TLS for the gRPC listener."`
 	MaxInFlight    int      `json:"max_in_flight,omitempty" doc:"Checks handled at once before new ones are refused quickly with UNAVAILABLE. Default: 4096."`
+	TLSGroupHeader bool     `json:"tls_group_header,omitempty" doc:"Trust the x-pq-tls-group header from the gateway as the key exchange the client used. Set only if the gateway always sets or removes it. Default: false."`
 }
 
 // GRPCTLS is mutual TLS for the ext_authz gRPC listener.

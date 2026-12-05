@@ -16,7 +16,12 @@ import (
 	"testing"
 	"time"
 
+	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	"github.com/sullom101/pqproxy/internal/config"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/metrics"
@@ -399,4 +404,58 @@ func TestSubjectKeyFile(t *testing.T) {
 		t.Fatal(l.Subject("alice"))
 	}
 	_ = l.Close()
+}
+
+const authzConfig = `version: 2
+admin: 127.0.0.1:0
+drain_delay: 100ms
+idps: [{name: corp, countersigned_by: {keys_dir: pub}}]
+decision_log: {path: decisions.jsonl}
+authz: {grpc_listen: "127.0.0.1:0", http_listen: "127.0.0.1:0"}
+routes: [{name: api, role: guard, front: authz, mode: enforce, match: {host: api.example}}]
+`
+
+func TestAuthzGRPCFrontDoor(t *testing.T) {
+	f := newFixture(t)
+	f.writeRaw(t, authzConfig)
+	f.start(t)
+	addr := f.srv.Load().Addrs()["authz_grpc"]
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	h, err := healthpb.NewHealthClient(conn).Check(t.Context(), &healthpb.HealthCheckRequest{})
+	if err != nil || h.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		t.Fatal(err, h)
+	}
+	resp, err := authv3.NewAuthorizationClient(conn).Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{Request: &authv3.AttributeContext_Request{
+		Http: &authv3.AttributeContext_HttpRequest{Method: "GET", Host: "api.example", Path: "/orders", Headers: map[string]string{"authorization": "Bearer classical"}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetDeniedResponse().GetStatus().GetCode() != 401 {
+		t.Fatalf("%v", resp)
+	}
+	if v := f.m.Decisions.Value("api", "unknown", "oidc", "deny", "missing", "none"); v != 1 {
+		t.Fatalf("decisions = %v", v)
+	}
+	// The forward-auth door answers too.
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://"+f.srv.Load().Addrs()["authz_http"]+"/authz", nil)
+	req.Header.Set("X-Forwarded-Uri", "/orders")
+	req.Header.Set("X-Forwarded-Host", "api.example")
+	req.Header.Set("Authorization", "Bearer classical")
+	hr, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = hr.Body.Close()
+	if hr.StatusCode != 401 || f.m.Decisions.Value("api", "unknown", "oidc", "deny", "missing", "none") != 2 {
+		t.Fatalf("forward-auth: %d", hr.StatusCode)
+	}
+	// Moving the authz listener needs a restart.
+	f.writeRaw(t, strings.Replace(authzConfig, `grpc_listen: "127.0.0.1:0"`, `grpc_listen: "127.0.0.1:1"`, 1))
+	f.reload <- struct{}{}
+	waitFor(t, "reload refused", func() bool { return f.m.ConfigReloads.Value("error") >= 1 })
 }

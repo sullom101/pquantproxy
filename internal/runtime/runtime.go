@@ -78,6 +78,7 @@ type Server struct {
 	inlineLn  net.Listener
 	adminLn   net.Listener
 	tunnelLns []net.Listener
+	authz     *authzServers
 }
 
 // Run starts pqproxy and blocks until ctx is cancelled and the drain
@@ -103,7 +104,7 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	s.dlog = dlog
-	rt, err := proxy.Build(cfg, opts.Log, s.record)
+	rt, err := proxy.Build(cfg, opts.Log, s.hooks())
 	if err != nil {
 		_ = dlog.Close()
 		return err
@@ -124,6 +125,14 @@ func Run(ctx context.Context, opts Options) error {
 		s.closeAll(rt)
 		return err
 	}
+	az, err := s.openAuthz(cfg)
+	if err != nil {
+		s.closeAll(rt)
+		return err
+	}
+	s.mu.Lock()
+	s.authz = az
+	s.mu.Unlock()
 	var tunnelServes []func(context.Context)
 	for _, t := range cfg.Tunnels {
 		ln, serve, err := tunnel.Listen(t, s.log)
@@ -157,7 +166,7 @@ func Run(ctx context.Context, opts Options) error {
 	for _, serve := range tunnelServes {
 		go serve(runCtx)
 	}
-	serveErr := make(chan error, 1)
+	serveErr := make(chan error, 4)
 	if inline != nil {
 		go func() {
 			if err := inline.srv.Serve(inline.ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -165,6 +174,7 @@ func Run(ctx context.Context, opts Options) error {
 			}
 		}()
 	}
+	az.serve(serveErr)
 	go s.reloadLoop(runCtx, cfg.ReloadInterval.D())
 	if opts.Ready != nil {
 		opts.Ready(s)
@@ -180,6 +190,7 @@ func Run(ctx context.Context, opts Options) error {
 	// Drain: fail readiness first so load balancers stop sending new
 	// connections, then stop accepting, then let requests finish.
 	s.draining.Store(true)
+	az.drain()
 	delay := s.cur.Load().cfg.DrainDelay.D()
 	s.log.Info("shutting down: draining", "delay", delay.String())
 	time.Sleep(delay)
@@ -191,6 +202,7 @@ func Run(ctx context.Context, opts Options) error {
 			s.log.Warn("some requests did not finish before shutdown", "err", err)
 		}
 	}
+	az.shutdown(sctx)
 	if admin != nil {
 		_ = admin.Shutdown(sctx)
 	}
@@ -267,6 +279,9 @@ func (s *Server) closeAll(rt *proxy.Runtime) {
 			_ = ln.Close()
 		}
 	}
+	if s.authz != nil {
+		s.authz.close()
+	}
 	rt.Close()
 	_ = s.dlog.Close()
 }
@@ -286,6 +301,7 @@ func (s *Server) Addrs() map[string]string {
 	for i, ln := range s.tunnelLns {
 		out[fmt.Sprintf("tunnel/%d", i)] = ln.Addr().String()
 	}
+	s.authz.addrs(out)
 	return out
 }
 
@@ -324,7 +340,7 @@ func (s *Server) Reload(why string, force bool) {
 		err = sameListeners(old.cfg, cfg)
 	}
 	if err == nil {
-		rt, err = proxy.Build(cfg, s.log, s.record)
+		rt, err = proxy.Build(cfg, s.log, s.hooks())
 	}
 	if err != nil {
 		msg := err.Error()
@@ -370,6 +386,13 @@ func openDecisionLog(c config.DecisionLog, m *metrics.Set) (*decision.Log, error
 	return l, nil
 }
 
+func (s *Server) hooks() proxy.Hooks {
+	return proxy.Hooks{
+		OnDecision:  s.record,
+		OnJWKSFetch: func(idp, result string) { s.m.NativeJWKSFetch.Inc(idp, result) },
+	}
+}
+
 // record counts and logs one guard decision.
 func (s *Server) record(d decision.Decision) {
 	s.m.Decisions.Inc(d.Route, d.IDP, d.Protocol, string(d.Outcome), string(d.Reason), d.VerifiedBy)
@@ -400,6 +423,9 @@ func sameListeners(a, b *config.Config) error {
 	}
 	if a.Listen != b.Listen || a.Admin != b.Admin || (a.TLS == nil) != (b.TLS == nil) || a.HasInline() != b.HasInline() {
 		return errors.New("listen, admin or tls was added, removed or moved; restart pqproxy to apply that change")
+	}
+	if !sameAuthz(a.Authz, b.Authz) {
+		return errors.New("authz changed; restart pqproxy to apply that change")
 	}
 	if a.TLS != nil && a.TLS.Policy != b.TLS.Policy {
 		return errors.New("tls.policy changed; restart pqproxy to apply that change")
@@ -459,6 +485,12 @@ func (s *Server) refreshGauges() {
 				v = 1
 			}
 			s.m.UpstreamUp.Set(v, route, t.URL)
+		}
+	}
+	s.m.KeysetAge.Reset()
+	for _, n := range st.rt.NativeStatus() {
+		if !n.FetchedAt.IsZero() {
+			s.m.KeysetAge.Set(time.Since(n.FetchedAt).Seconds(), n.IDP)
 		}
 	}
 }
@@ -527,10 +559,14 @@ func (s *Server) Status() Status {
 	for k, v := range st.rt.Upstreams() {
 		ups[k] = v
 	}
+	keysets := map[string]any{}
+	for _, n := range st.rt.NativeStatus() {
+		keysets[n.IDP] = map[string]any{"kind": "native_jwks", "keys": n.Keys, "fetched_at": n.FetchedAt, "last_error": n.LastError}
+	}
 	return Status{
 		Version: s.opts.Version, Commit: s.opts.Commit, ConfigFile: st.cfg.File,
 		ConfigHash: st.fp[:16], LoadedAt: st.at.UTC(), Ready: s.Ready(), Draining: s.draining.Load(),
-		Routes: routes, Upstreams: ups, Keysets: map[string]any{}, LastReloadError: *s.lastErr.Load(),
+		Routes: routes, Upstreams: ups, Keysets: keysets, LastReloadError: *s.lastErr.Load(),
 	}
 }
 

@@ -11,6 +11,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sullom101/pqproxy/internal/jose"
+	"github.com/sullom101/pqproxy/internal/keys"
 )
 
 // IDP is a minimal OAuth 2.0 client-credentials token endpoint that signs
@@ -19,6 +22,10 @@ type IDP struct {
 	Key    *rsa.PrivateKey
 	Issuer string
 	Now    func() time.Time
+	// Native, if set, signs access tokens with ML-DSA (RFC 9964) instead
+	// of RS256 and publishes an AKP JWKS through OIDC discovery, like an
+	// IdP with native post-quantum support.
+	Native keys.Signer
 }
 
 // Handler serves the token endpoint, the SAML login page and the public key.
@@ -43,6 +50,9 @@ func (p *IDP) Handler() http.Handler {
 		it := clone(base)
 		it["aud"], it["name"] = client, "Demo Client"
 		access, _ := SignRS256(p.Key, "legacy-rsa-1", at)
+		if p.Native != nil {
+			access, _ = SignNative(r.Context(), p.Native, at)
+		}
 		id, _ := SignRS256(p.Key, "legacy-rsa-1", it)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -67,6 +77,19 @@ func (p *IDP) Handler() http.Handler {
 <noscript><button>Continue</button></noscript>
 </form></body></html>`, html.EscapeString(acs), resp, html.EscapeString(r.URL.Query().Get("RelayState")))
 	})
+	if p.Native != nil {
+		mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"issuer": p.Issuer, "jwks_uri": "http://" + r.Host + "/jwks.json",
+				"token_endpoint": "http://" + r.Host + "/oauth/token",
+			})
+		})
+		mux.HandleFunc("GET /jwks.json", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []jose.JWK{jose.FromPublicKey(p.Native.Public())}})
+		})
+	}
 	mux.HandleFunc("GET /pubkey.pem", func(w http.ResponseWriter, _ *http.Request) {
 		der, _ := x509.MarshalPKIXPublicKey(&p.Key.PublicKey)
 		_ = pem.Encode(w, &pem.Block{Type: "PUBLIC KEY", Bytes: der})

@@ -5,11 +5,11 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
-	"encoding/xml"
 	"strings"
 
 	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/jose"
+	"github.com/sullom101/pqproxy/internal/saml"
 )
 
 // Protocols.
@@ -31,9 +31,6 @@ const (
 	KindWSFed  = "wsfed"
 	KindNone   = ""
 )
-
-// maxXML is the largest assertion read for its issuer and audience.
-const maxXML = 256 << 10
 
 // Registry maps issuers and SAML entity IDs to IdP names.
 type Registry struct {
@@ -197,55 +194,12 @@ func jwtClaims(tok []byte) claims {
 
 type assertion struct{ issuer, audience, subject string }
 
-// assertionInfo reads the first Issuer, Audience and NameID of a SAML 1.1
-// or 2.0 assertion (or a WS-Federation response wrapping one). It does not
-// check signatures. Go's XML decoder never fetches external entities.
+// assertionInfo reads the issuer, audience and subject of a SAML or
+// WS-Federation assertion without checking signatures (see package saml).
 func assertionInfo(doc []byte) assertion {
-	var a assertion
-	if len(doc) > maxXML {
-		return a
+	in, err := saml.Read(doc)
+	if err != nil {
+		return assertion{}
 	}
-	d := xml.NewDecoder(bytes.NewReader(doc))
-	d.Strict = true
-	var field *string
-	for n := 0; n < 10000; n++ {
-		t, err := d.Token()
-		if err != nil { // io.EOF included
-			break
-		}
-		switch t := t.(type) {
-		case xml.StartElement:
-			field = nil
-			switch t.Name.Local {
-			case "Issuer":
-				if a.issuer == "" {
-					field = &a.issuer
-				}
-			case "Audience":
-				if a.audience == "" {
-					field = &a.audience
-				}
-			case "NameID", "NameIdentifier":
-				if a.subject == "" {
-					field = &a.subject
-				}
-			case "Assertion":
-				for _, at := range t.Attr { // SAML 1.1 puts the issuer in an attribute
-					if at.Name.Local == "Issuer" && a.issuer == "" {
-						a.issuer = strings.TrimSpace(at.Value)
-					}
-				}
-			}
-		case xml.CharData:
-			if field != nil {
-				*field += string(t)
-			}
-		case xml.EndElement:
-			if field != nil {
-				*field = strings.TrimSpace(*field)
-			}
-			field = nil
-		}
-	}
-	return a
+	return assertion{in.Issuer, in.Audience, in.Subject}
 }
