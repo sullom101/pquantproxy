@@ -75,6 +75,20 @@ check "preStop sleep must be left out before Kubernetes 1.30" no_sleep_old
 check "preStop sleep must be set from Kubernetes 1.30" grep -q "sleep: {seconds: 5}" <(t)
 check "the memory limit must reach pqproxy" grep -q PQPROXY_MEMORY_LIMIT_MIB <(t)
 check "--set-file config= must replace the rendered guard config" grep -q "custom-config-marker" <(t --set-string config="version: 2 # custom-config-marker")
+eg_forms() { # only the forms: true policy sends bodies to the guard
+  out=$(t) && [ "$(grep -c 'bodyToExtAuth:' <<<"$out")" = 1 ] &&
+    grep -A20 'name: pqproxy-storefront-sso' <<<"$out" | grep -q 'maxRequestBytes: 65536'
+}
+check "Envoy Gateway: forms: true must send bodies to the guard, and only for that policy" eg_forms
+is=charts/pqproxy/ci/istio-values.yaml
+istio_forms() {
+  out=$("$bin/helm" template pqproxy "$chart" -n pqproxy -f "$is" --kube-version 1.31.0) &&
+    prov=$(grep -A1 '^  provider:' <<<"$out") &&
+    [ "$(grep -c 'name: pqproxy-forms$' <<<"$prov")" = 1 ] && [ "$(grep -c 'name: pqproxy$' <<<"$prov")" = 2 ]
+}
+check "Istio: forms: true policies must use the -forms provider, others the plain one" istio_forms
+alert_guards_only() { grep -q 'up{job="pqproxy-guard", namespace="pqproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
+check "the guards-down alert must count guards only" alert_guards_only
 
 cp -R "$chart" "$tmp/chart-docs"
 "$bin/helm-docs" --chart-search-root "$tmp/chart-docs" >/dev/null 2>&1

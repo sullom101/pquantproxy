@@ -45,6 +45,7 @@ func app() *cli.App {
 			versionCommand(),
 			benchAuthzCommand(),
 			probeCommand(),
+			genDocsCommand(),
 		},
 	}
 }

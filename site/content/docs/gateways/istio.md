@@ -1,0 +1,124 @@
+---
+title: "Istio"
+weight: 20
+---
+
+Istio uses Envoy's `ext_authz` filter under the hood. You register the
+guard once as an extension provider in the mesh config, then an
+`AuthorizationPolicy` with `action: CUSTOM` sends the requests for an app
+to it. The sidecar (or ingress gateway) of the app asks the guard before
+the request reaches the app.
+
+This page covers the files `pqproxy init guard -gateway istio` writes. If
+you install the guards with the Helm chart, read
+[Istio with the Helm chart](/docs/kubernetes/istio/) instead: the chart
+renders the policies for you.
+
+Token checks through Istio are tested by the nightly kind end-to-end test
+(Istio 1.29, minimal profile). Form checks through Istio
+(`includeRequestBodyInCheck`) are documented, not tested in CI.
+
+## 1. Generate the files
+
+```sh
+pqproxy init guard -dir pq-guard -gateway istio -trust pq-edge/trust-bundle -app-host api.example.com
+```
+
+The folder gets `pqproxy.yaml`, `istio-meshconfig.yaml` and
+`istio-authorizationpolicy.yaml`. The guard listens on `:9191` (all
+addresses) because sidecars in other pods call it:
+
+```yaml
+authz:
+  grpc_listen: :9191
+```
+
+## 2. Run the guard in the cluster
+
+Run it with the [Helm chart](/docs/kubernetes/), or as your own Deployment
+with a Service named `pqproxy` in namespace `pqproxy` on port 9191 (the
+address the snippet uses). Run at least two copies.
+
+## 3. Register the extension provider
+
+Add this to the mesh config (`istioctl install -f`, IstioOperator
+`spec.meshConfig`, or the `istio` ConfigMap):
+
+```yaml
+meshConfig:
+  extensionProviders:
+    - name: pqproxy
+      envoyExtAuthzGrpc:
+        service: pqproxy.pqproxy.svc.cluster.local
+        port: 9191
+        timeout: 0.5s
+        failOpen: false
+        includeRequestBodyInCheck:   # needed to check SAML and WS-Federation forms
+          maxRequestBytes: 65536
+          allowPartialMessage: false
+          packAsBytes: true
+```
+
+If you installed with the Helm chart, the Service is `<release>-guard`, for
+example `pqproxy-guard.pqproxy.svc.cluster.local`.
+
+## 4. Send the app's requests to the guard
+
+Edit the namespace and selector to match your app's pods, then apply:
+
+```yaml
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pqproxy
+  namespace: default        # the app's namespace
+spec:
+  selector:
+    matchLabels:
+      app: my-app           # the app's pod labels
+  action: CUSTOM
+  provider:
+    name: pqproxy
+  rules:
+    - to:
+        - operation:
+            hosts: ["api.example.com"]
+```
+
+```sh
+kubectl apply -f pq-guard/istio-authorizationpolicy.yaml
+```
+
+Requests must go through the app's sidecar to be checked. A
+`kubectl port-forward` to the pod skips the sidecar, so test from a pod
+inside the mesh.
+
+## Failure mode
+
+`failOpen` in the extension provider is Istio's name for Envoy's
+`failure_mode_allow`. Keep it `false` once any route or policy rule
+enforces. It may be `true` only while everything is in monitor mode, if you
+prefer traffic to flow when no guard answers. `pqproxy check` says which
+one your config needs. With the Helm chart, `helm install` prints the right
+value in its notes.
+
+## Forms
+
+With `includeRequestBodyInCheck`, the guard checks SAML and WS-Federation
+forms. ext_authz cannot change the body, so the `PQCountersig` field stays
+in the form your app receives. Without it, forms are not checked at all:
+they pass with no decision.
+
+## What can go wrong
+
+- **No request is checked.** The selector does not match the app's pods,
+  or the pods have no sidecar. Fix: check the labels with
+  `kubectl get pods --show-labels -n <namespace>` and that the namespace
+  has sidecar injection on.
+- **Every request is refused.** Istio cannot reach the guard Service, so
+  `failOpen: false` blocks traffic. Fix: check the `service` name and port
+  in the mesh config, and that a NetworkPolicy allows the app's namespace
+  to reach the guards on port 9191.
+- **403 "No pqproxy route covers this host and path".** The guard route's
+  `match.host` differs from the host the sidecar reports. Fix: leave
+  `match.host` empty or set it to the host clients use.

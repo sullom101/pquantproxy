@@ -668,3 +668,18 @@ Flags:
   -url string
       URL to check (default http://127.0.0.1:9090/readyz)
 
+$ pqproxy gen-docs -h
+pqproxy gen-docs: write the CLI reference page for the docs site
+
+Usage:
+  pqproxy gen-docs [-out FILE] [-check]
+
+Example:
+  pqproxy gen-docs -out site/content/docs/reference/cli.md
+
+Flags:
+  -check
+      exit 1 if the file is out of date instead of writing it
+  -out string
+      file to write (default site/content/docs/reference/cli.md)
+

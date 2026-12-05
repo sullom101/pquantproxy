@@ -109,6 +109,11 @@ Other protections:
 Be honest with your auditors about these:
 
 - **Traffic recorded before you deployed pqproxy.** Nothing can fix that.
+- **Requests the guard never sees.** A gateway only asks the guard about
+  the routes you wire up, and only sends the body when you ask it to. SAML
+  and WS-Federation forms on a route without `forms: true` (Kubernetes) or
+  body forwarding (other gateways) pass unchecked. `pqproxy coverage` shows
+  which routes the guard has seen.
 - **Classical hops.** Edge to IdP, and gateway or guard to app, are classical
   unless they stay on one pod or host. If they cross a network, they can be
   recorded and attacked.

@@ -22,6 +22,11 @@ policies:
     namespace: billing
     selector: {app: billing}
     paths: ["/api/*"]
+  - name: orders-sso
+    namespace: shop
+    selector: {app: orders}
+    paths: [/saml/acs]
+    forms: true
 istio: {enabled: true}
 networkPolicy: {enabled: true}
 decisionLog: {persistence: true, size: 2Gi}

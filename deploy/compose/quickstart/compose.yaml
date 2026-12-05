@@ -1,0 +1,88 @@
+# pqproxy quickstart: Keycloak + edge + Envoy + guard + echo API, and a
+# client that walks through allowed, blocked and monitor-mode requests and
+# ends with `pqproxy report`. Run from the repository root:
+#
+#   docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
+#   docker compose -f deploy/compose/quickstart/compose.yaml down -v
+#
+# Keys, the key set root and the TLS certificate are made fresh by the
+# setup service on every run. The Keycloak client secret in
+# keycloak/realm-demo.json is a demo value: never use this stack in
+# production. Images are pinned by digest (see ../integration/IMAGES.md).
+# No ports are published: everything runs on the stack's own network, so
+# it doesn't clash with other stacks (the integration tests run it).
+name: pqproxy-quickstart
+
+x-pqproxy: &pqproxy
+  image: pqproxy-quickstart:dev
+  volumes: [qs:/qs]
+  depends_on:
+    setup: {condition: service_completed_successfully}
+
+volumes:
+  qs: {}
+
+services:
+  setup:
+    image: pqproxy-quickstart:dev
+    build: {context: ../../.., dockerfile: Dockerfile.test}
+    user: "0:0"
+    command: [walkthrough, setup, -dir, /qs, -uid, "65532"]
+    volumes: [qs:/qs]
+    network_mode: none
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: https://edge:8443
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes: ["./keycloak/realm-demo.json:/opt/keycloak/data/import/realm-demo.json:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 3s
+      timeout: 3s
+      retries: 80
+
+  edge:
+    <<: *pqproxy
+    command: [pqproxy, run, -config, /etc/pqproxy/edge.yaml]
+    volumes: [qs:/qs, ./pqproxy/edge.yaml:/etc/pqproxy/edge.yaml:ro]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+
+  guard:
+    <<: *pqproxy
+    command: [pqproxy, run, -config, /etc/pqproxy/guard.yaml]
+    volumes: [qs:/qs, ./pqproxy/guard.yaml:/etc/pqproxy/guard.yaml:ro]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      edge: {condition: service_started}
+
+  echo-api:
+    <<: *pqproxy
+    command: [echoapi, -listen, ":8080"]
+
+  envoy:
+    image: envoyproxy/envoy:v1.37.11@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4
+    user: "65532:65532"
+    command: [envoy, -c, /etc/envoy/envoy.yaml, --log-level, warn]
+    volumes: ["./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro", "qs:/qs:ro"]
+    depends_on: [guard, echo-api]
+
+  client:
+    <<: *pqproxy
+    command: [walkthrough, run, -dir, /qs, -edge, "https://edge:8443", -gateway, "https://envoy:10000",
+              -keycloak, "http://keycloak:8080", -guard-config, /etc/pqproxy/guard.yaml]
+    environment:
+      # Demo client from keycloak/realm-demo.json. Not a real secret.
+      QS_CLIENT_ID: svc-billing
+      QS_CLIENT_SECRET: quickstart-demo-secret-not-for-production
+    volumes: [qs:/qs, ./pqproxy/guard.yaml:/etc/pqproxy/guard.yaml:ro]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      envoy: {condition: service_started}
+      edge: {condition: service_started}
