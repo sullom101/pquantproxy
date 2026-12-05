@@ -1,0 +1,21 @@
+# Edge in front of Keycloak. Three host names pick three behaviours:
+# edge (wrapped tokens), edge-detached (detached countersignatures) and
+# edge-short (countersignatures that expire after 5 seconds).
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:8443
+reload_interval: 2s
+tls: {certificates: [{cert: /it/tls/cert.pem, key: /it/tls/key.pem}]}
+signer: {type: local, local: {dir: /it/edge/keys}}
+keyset:
+  publish:
+    root: {type: local, dir: /it/edge/root}
+idps:
+  - name: keycloak
+    issuers: ["https://edge:8443/realms/pqproxy"]
+    saml_entity_ids: ["https://edge:8443/realms/pqproxy"]
+decision_log: {path: /it/logs/edge.jsonl}
+routes:
+  - {name: login, role: edge, idp: keycloak, match: {host: edge}, upstreams: ["http://keycloak:8080"]}
+  - {name: login-detached, role: edge, idp: keycloak, match: {host: edge-detached}, wrap: false, upstreams: ["http://keycloak:8080"]}
+  - {name: login-short, role: edge, idp: keycloak, match: {host: edge-short}, max_ttl: 5s, upstreams: ["http://keycloak:8080"]}

@@ -19,6 +19,8 @@ import (
 func main() {
 	listen := flag.String("listen", ":9000", "listen address (plain HTTP: put pqproxy -role edge in front)")
 	issuer := flag.String("issuer", "https://localhost:8443", "issuer claim")
+	cert := flag.String("cert", "", "serve HTTPS with this certificate (PEM); needs -key")
+	keyFile := flag.String("key", "", "private key (PEM) for -cert")
 	nativeAlg := flag.String("native-alg", "", "sign access tokens with this ML-DSA algorithm (for example ML-DSA-65) and publish an AKP JWKS, like an IdP with native post-quantum support")
 	flag.Parse()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -43,5 +45,8 @@ func main() {
 	}
 	log.Printf("%s on %s", kind, *listen)
 	srv := &http.Server{Addr: *listen, Handler: idp.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	if *cert != "" {
+		log.Fatal(srv.ListenAndServeTLS(*cert, *keyFile))
+	}
 	log.Fatal(srv.ListenAndServe())
 }

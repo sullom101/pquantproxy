@@ -663,3 +663,95 @@ written. Newest at the bottom. Each entry says what was decided and why.
   `--set-file config=`; ship the alert `pqproxy_keyset_age_seconds >
   3600`. `helm-lint.sh` looks for `charts/pqproxy` while `pqproxy
   enforce` prints `deploy/helm/pqproxy`: settle on PLAN's path then.
+
+## Phase 9
+
+- **Docker could not run tonight, so `make integration` and `make e2e`
+  were not run.** Docker Desktop on this machine stops at its licence
+  screen, and accepting a licence is the owner's decision, not mine. So
+  everything that can be checked without Docker was:
+  - `go vet` and `golangci-lint` on the `integration` and `e2e` tagged
+    code, now part of `make lint`;
+  - `docker compose config -q`, which checks the compose file without a
+    daemon;
+  - `TestGenAndLoad`, which builds a run folder and loads every pqproxy
+    config of the stack with `config.Load`.
+  Run `make integration` and then `make e2e` once Docker is started. Until
+  they pass, Tasks 9.1–9.3 are written but not proven, and PROGRESS says
+  so.
+- **Tests run on the host, not in a container.** The Go tests reach each
+  service by its compose name (TLS checks the real host names), and the
+  HTTP client dials the matching port published on 127.0.0.1. Every port
+  is published on loopback only.
+- **Fresh keys for every run.** `test/integration/itsetup gen` makes the
+  TLS certificate, the edge keys, three SLH-DSA-SHAKE-128s roots (edge,
+  edge-vault and a rogue one) and the egress keys in
+  `deploy/compose/integration/.run/` (git-ignored). A one-shot `setup`
+  service copies them into the shared volume, owned by the uid pqproxy
+  runs as. Nothing secret is committed. The test-only Vault token, Keycloak
+  password and client secret are in `test-credentials.env` and the realm
+  file, both under `deploy/compose/`.
+- **SLH-DSA-SHAKE-128s roots in the stack.** They make key-set signing
+  fast enough for tests that re-sign after rotation. Production
+  `pqproxy root init` still defaults to SLH-DSA-SHAKE-256s.
+- **Extra service: `egress`.** PLAN's service list has no egress, but
+  tests 21 and 22 need one. It listens on 0.0.0.0 inside its container
+  (published on 127.0.0.1 only), because the test client is on the host.
+- **edge-vault shares Vault's network** (`network_mode: service:vault`).
+  That puts Vault on `http://127.0.0.1:8200`, the only plain-HTTP Vault
+  address pqproxy accepts. Its ports are published on the vault service,
+  which carries the network alias `edge-vault`.
+- **Two copies of the authz guard from one template.**
+  `guard-authz.yaml.tmpl` is rendered into `guard-authz-1.yaml` and
+  `guard-authz-2.yaml`, so each copy has its own log file and cache.
+  Their `trusted_proxies` list the gateways' fixed addresses
+  (172.30.1.10–12/32), so test 14 (a direct call from the host) is
+  untrusted.
+- **Root pinning through echo-api.** guard-authz fetches Keycloak's key
+  set from echo-api's HTTPS copy of the edge's set. `POST /keyset/rogue`
+  makes echo-api re-sign it with the rogue root (with seq + 1000, so only
+  the signature can stop it).
+- **TLS options on the demo programs.** `demo-idp` gained `-cert` and
+  `-key`, and its discovery document says https when it is served over
+  TLS. pqproxy accepts native JWKS only over HTTPS, unless the address is
+  loopback.
+- **Test order.** The test files are named `a_` to `z_` so Go runs them in
+  plan order. The decision log and report test (16) runs last. It checks
+  that the report's per-IdP counts equal what guard-inline itself counted
+  since it started (`/coverage` since_start, which survives reloads). It
+  also checks that no token, and no token signature, appears in any log or
+  in the report.
+- **Config switches inside containers.** Tests 17 and 22 change
+  guard-inline's config with `pqproxy enforce/monitor` and
+  `itsetup install`, both through `docker compose exec`, and put the
+  original back afterwards. Key-set fetches are sped up with SIGHUP
+  (`docker compose kill -s HUP`), at most every 10 seconds.
+- **The `watch-demo-native` rule matches only the IdP**, so
+  `pqproxy enforce -idp demo-native` edits that rule rather than adding a
+  later rule that the earlier one would hide.
+- **e2e pins.**
+  - The kind node image is v0.33.0's default:
+    `kindest/node:v1.37.0@sha256:a1ed56cf…`.
+  - kubectl v1.37.0 and istioctl 1.29.7 are downloaded by the script and
+    checked against the `.sha256` files published with them. They are not
+    Go modules, so `tools/versions.env` cannot install them.
+  - The optional Envoy Gateway step needs an exact chart version in
+    `E2E_ENVOY_GATEWAY_VERSION`; there is no default. The test checks the
+    chart's SecurityPolicy only, and does not yet drive traffic through
+    Envoy Gateway.
+- **e2e client.** `test/e2e/e2eclient` runs in a pod inside the mesh,
+  driven by `kubectl exec`. Requests must go through the app's Istio
+  sidecar, which a port-forward skips.
+- **Chart values the e2e uses, for Phase 10:**
+  - `image.{repository,tag,pullPolicy}`
+  - `edge.tls.secretName`
+  - `signer.local.secretName`
+  - `keyset.rootSecretName`
+  - `trust.secretName`, mounted at `/etc/pqproxy/trust`
+  - the Service names `pqproxy-guard` (gRPC 9191, admin 9090) and
+    `pqproxy-edge` (8443)
+  - the label `app.kubernetes.io/component=guard`
+- **Container limits test.** compose gives guard-inline 2 CPUs and
+  256 MiB, the way the chart sets limits. `TestContainerLimits` checks
+  that `/status` reports `gomaxprocs: 2` and a memory limit of 90% of
+  256 MiB. This is the check promised in Phase 8.

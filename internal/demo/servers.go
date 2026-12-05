@@ -79,10 +79,14 @@ func (p *IDP) Handler() http.Handler {
 	})
 	if p.Native != nil {
 		mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+			scheme := "http://"
+			if r.TLS != nil {
+				scheme = "https://"
+			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer": p.Issuer, "jwks_uri": "http://" + r.Host + "/jwks.json",
-				"token_endpoint": "http://" + r.Host + "/oauth/token",
+				"issuer": p.Issuer, "jwks_uri": scheme + r.Host + "/jwks.json",
+				"token_endpoint": scheme + r.Host + "/oauth/token",
 			})
 		})
 		mux.HandleFunc("GET /jwks.json", func(w http.ResponseWriter, _ *http.Request) {

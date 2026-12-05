@@ -7,3 +7,5 @@
 coverage.out
 /cache/
 /pqproxy
+/deploy/compose/integration/.run/
+/test/e2e/.run/

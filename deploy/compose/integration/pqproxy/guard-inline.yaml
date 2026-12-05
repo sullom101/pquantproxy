@@ -1,0 +1,46 @@
+# Inline guard in front of echo-api. Each path is a route the tests aim at.
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:9443
+reload_interval: 2s
+clock_skew: 2s
+tls: {certificates: [{cert: /it/tls/cert.pem, key: /it/tls/key.pem}]}
+idps:
+  - name: keycloak
+    issuers: ["https://edge:8443/realms/pqproxy"]
+    saml_entity_ids: ["https://edge:8443/realms/pqproxy"]
+    countersigned_by:
+      keyset_url: https://edge:8443/.well-known/pqproxy/keyset
+      roots: [/it/edge/root/root.jwk]
+      ca: /it/tls/cert.pem
+      cache_dir: /it/cache/guard-inline
+  - name: keycloak-vault
+    issuers: ["https://edge:8443/realms/pqproxy"]
+    countersigned_by:
+      keyset_url: https://edge-vault:8444/.well-known/pqproxy/keyset
+      roots: [/it/edge-vault/root/root.jwk]
+      ca: /it/tls/cert.pem
+      cache_dir: /it/cache/guard-inline
+  - name: demo-native
+    issuers: ["https://demo-idp-native:9000"]
+    native:
+      jwks_url: https://demo-idp-native:9000/jwks.json
+      audiences: [orders-api]
+      ca: /it/tls/cert.pem
+  - name: scim-egress
+    countersigned_by:
+      keys_dir: /it/egress/pub
+      algorithms: [ML-DSA-65, SLH-DSA-SHAKE-128s] # break-glass
+policy:
+  default: {mode: enforce}
+  rules:
+    - {name: watch-demo-native, match: {idp: demo-native}, mode: monitor}
+decision_log: {path: /it/logs/guard-inline.jsonl}
+routes:
+  - {name: saml-acs, role: guard, match: {path_prefix: /saml/acs}, mode: enforce, upstreams: ["http://echo-api:8080"]}
+  - {name: scim, role: guard, match: {path_prefix: /scim/v2}, mode: enforce, upstreams: ["http://echo-api:8080"]}
+  - {name: slh, role: guard, match: {path_prefix: /slh}, mode: enforce, upstreams: ["http://echo-api:8080"]}
+  - {name: monitor, role: guard, match: {path_prefix: /monitor}, mode: monitor, upstreams: ["http://echo-api:8080"]}
+  # No route mode: the policy rules decide (Keycloak enforced, demo-native watched).
+  - {name: policy, role: guard, match: {path_prefix: /policy}, upstreams: ["http://echo-api:8080"]}
+  - {name: app, role: guard, match: {path_prefix: /}, mode: enforce, upstreams: ["http://echo-api:8080"]}

@@ -1,0 +1,10 @@
+# Traefik static configuration: one plain HTTP entry point and the file
+# provider for the routes below.
+entryPoints:
+  web:
+    address: ":8081"
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yaml
+log:
+  level: INFO
