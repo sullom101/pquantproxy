@@ -1,0 +1,89 @@
+# Envoy in front of echo-api. Clients must use hybrid post-quantum key
+# exchange (X25519MLKEM768 only). Every request is checked by the two
+# authz guards over gRPC ext_authz; if neither answers, the request is
+# refused (failure_mode_allow: false).
+admin:
+  address: {socket_address: {address: 127.0.0.1, port_value: 9901}}
+static_resources:
+  listeners:
+    - name: https
+      address: {socket_address: {address: 0.0.0.0, port_value: 10000}}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_3
+                  ecdh_curves: [X25519MLKEM768]
+                tls_certificates:
+                  - certificate_chain: {filename: /it/tls/cert.pem}
+                    private_key: {filename: /it/tls/key.pem}
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress
+                route_config:
+                  virtual_hosts:
+                    - name: app
+                      domains: ["*"]
+                      routes:
+                        - match: {prefix: /saml/acs}
+                          route: {cluster: echo-api}
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              check_settings:
+                                with_request_body: {max_request_bytes: 65536, allow_partial_message: false, pack_as_bytes: true}
+                        - match: {prefix: /}
+                          route: {cluster: echo-api}
+                http_filters:
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      transport_api_version: V3
+                      failure_mode_allow: false
+                      grpc_service:
+                        envoy_grpc:
+                          cluster_name: pqproxy-guards
+                          retry_policy:
+                            num_retries: 2
+                            retry_back_off: {base_interval: 0.01s, max_interval: 0.05s}
+                        timeout: 0.5s
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: echo-api
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: echo-api
+        endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: echo-api, port_value: 8080}}}}]}]
+    - name: pqproxy-guards
+      type: STRICT_DNS
+      connect_timeout: 0.25s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: {http2_protocol_options: {}}
+      health_checks:
+        - timeout: 0.5s
+          interval: 1s
+          unhealthy_threshold: 1
+          healthy_threshold: 1
+          no_traffic_interval: 1s
+          grpc_health_check: {}
+      outlier_detection:
+        consecutive_5xx: 1
+        consecutive_gateway_failure: 1
+        base_ejection_time: 5s
+        max_ejection_percent: 100
+      load_assignment:
+        cluster_name: pqproxy-guards
+        endpoints:
+          - lb_endpoints:
+              - endpoint: {address: {socket_address: {address: guard-authz-1, port_value: 9191}}}
+              - endpoint: {address: {socket_address: {address: guard-authz-2, port_value: 9191}}}

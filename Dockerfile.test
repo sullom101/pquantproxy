@@ -1,0 +1,14 @@
+# Test image for the integration stack (deploy/compose/integration): pqproxy,
+# the demo IdP and the test apps in one image. Not for production use; the
+# release image is built from Dockerfile.
+FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/pqproxy ./cmd/demo-idp ./test/integration/echoapi ./test/integration/itsetup ./test/e2e/e2eclient
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+COPY --from=build /out/ /usr/local/bin/
+USER nonroot
+ENTRYPOINT []

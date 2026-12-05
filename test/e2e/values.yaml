@@ -1,0 +1,37 @@
+# Helm values for the end-to-end test (scripts/e2e.sh). Keys, root and TLS
+# certificate are made fresh for each run and stored as Secrets by the
+# script; nothing secret is committed.
+image: {repository: pqproxy, tag: dev, pullPolicy: Never}
+guard:
+  replicas: 3
+  front: authz
+  topologySpread: none          # one kind node
+  hpa: {enabled: false}
+edge:
+  enabled: true
+  replicas: 2
+  idpURL: http://demo-idp.e2e.svc.cluster.local:9000
+  idpName: demo
+  tls: {secretName: pqproxy-e2e-tls}
+signer:
+  type: local
+  local: {secretName: pqproxy-e2e-keys}
+keyset:
+  rootSecretName: pqproxy-e2e-root
+trust:
+  secretName: pqproxy-e2e-trust  # mounted at /etc/pqproxy/trust
+idps:
+  - name: demo
+    issuers: ["http://demo-idp.e2e.svc.cluster.local:9000"]
+    countersigned_by:
+      keyset_url: https://pqproxy-edge.pqproxy.svc.cluster.local:8443/.well-known/pqproxy/keyset
+      roots: [/etc/pqproxy/trust/root.jwk]
+      ca: /etc/pqproxy/trust/ca.pem
+policy:
+  default: {mode: monitor}
+policies:
+  - name: echo-api
+    namespace: e2e
+    selector: {app: echo-api}
+istio: {enabled: true, provider: pqproxy}
+monitoring: {serviceMonitor: false, prometheusRule: false, grafanaDashboard: false}

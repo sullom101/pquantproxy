@@ -1,0 +1,23 @@
+# Traefik dynamic configuration, based on the snippet
+# `pqproxy init guard -gateway traefik` writes.
+http:
+  routers:
+    app:
+      entryPoints: [web]
+      rule: PathPrefix(`/`)
+      middlewares: [pqproxy, strip-countersig]
+      service: echo-api
+  middlewares:
+    pqproxy:
+      forwardAuth:
+        address: http://guard-authz-1:8080/authz
+        authResponseHeaders: [Authorization, PQ-Verified-KID, PQ-Verified-By, PQ-IdP, PQ-Monitor-Reason]
+    strip-countersig:
+      headers:
+        customRequestHeaders:
+          PQ-Countersig: ""
+  services:
+    echo-api:
+      loadBalancer:
+        servers:
+          - url: http://echo-api:8080

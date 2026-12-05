@@ -1,0 +1,12 @@
+# Egress beside a legacy SCIM client. The client sends plain HTTP to the
+# egress; the egress countersigns and calls the inline guard over
+# post-quantum TLS. /slh/ uses the SLH-DSA break-glass key.
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:8480
+reload_interval: 2s
+signer: {type: local, local: {dir: /it/egress/keys}}
+decision_log: {path: /it/logs/egress.jsonl}
+routes:
+  - {name: scim-out, role: egress, idp: scim-egress, match: {path_prefix: /scim/}, upstreams: ["https://guard-inline:9443"], upstream_ca: /it/tls/cert.pem}
+  - {name: slh-out, role: egress, idp: scim-egress, match: {path_prefix: /slh/}, countersign_algorithm: SLH-DSA-SHAKE-128s, upstreams: ["https://guard-inline:9443"], upstream_ca: /it/tls/cert.pem}

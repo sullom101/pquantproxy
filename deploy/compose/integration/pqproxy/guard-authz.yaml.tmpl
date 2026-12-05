@@ -1,0 +1,25 @@
+# Guard behind Envoy (gRPC ext_authz), NGINX and Traefik (forward-auth).
+# itsetup writes guard-authz-1.yaml and guard-authz-2.yaml from this file,
+# replacing __NAME__. Only the gateways' fixed addresses may send
+# X-Forwarded-* headers. The Keycloak key set is fetched through echo-api's
+# copy so the root-pinning test can swap in a key set signed by another root.
+version: 2
+admin: 0.0.0.0:9090
+reload_interval: 2s
+authz:
+  grpc_listen: 0.0.0.0:9191
+  http_listen: 0.0.0.0:8080
+  trusted_proxies: [172.30.1.10/32, 172.30.1.11/32, 172.30.1.12/32]
+idps:
+  - name: keycloak
+    issuers: ["https://edge:8443/realms/pqproxy"]
+    saml_entity_ids: ["https://edge:8443/realms/pqproxy"]
+    countersigned_by:
+      keyset_url: https://echo-api:8443/keyset
+      roots: [/it/edge/root/root.jwk]
+      ca: /it/tls/cert.pem
+      cache_dir: /it/cache/__NAME__
+decision_log: {path: /it/logs/__NAME__.jsonl}
+routes:
+  - {name: gw-saml-acs, role: guard, front: authz, match: {path_prefix: /saml/acs}, mode: enforce}
+  - {name: gw-app, role: guard, front: authz, match: {path_prefix: /}, mode: enforce}

@@ -1,0 +1,153 @@
+# Integration stack for `make integration` (scripts/integration.sh).
+# Every image is pinned by version and digest (see IMAGES.md). Ports are
+# published on 127.0.0.1 only. Credentials are test-only and come from
+# test-credentials.env (docker compose --env-file test-credentials.env).
+#
+# Keys, roots and the TLS certificate are made fresh for each run by
+# `itsetup gen` into .run/ (not committed); the setup service copies them
+# into the shared volume `it`, owned by the user pqproxy runs as.
+name: pqproxy-it
+
+x-test-image: &test-image
+  image: pqproxy-test:dev
+  volumes: [it:/it]
+  restart: "no"
+  depends_on:
+    setup: {condition: service_completed_successfully}
+
+networks:
+  backend: {}
+  gateways:
+    ipam:
+      config: [{subnet: 172.30.1.0/24}]
+
+volumes:
+  it: {}
+
+services:
+  setup:
+    image: pqproxy-test:dev
+    build: {context: ../../.., dockerfile: Dockerfile.test}
+    user: "0:0"
+    command: [itsetup, copy, -from, /src, -to, /it, -uid, "65532"]
+    volumes: ["./.run/files:/src:ro", "it:/it"]
+    network_mode: none
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    command: [start-dev, --import-realm]
+    environment:
+      KC_HOSTNAME: https://edge:8443
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    volumes: ["./keycloak/realm-pqproxy.json:/opt/keycloak/data/import/realm-pqproxy.json:ro"]
+    ports: ["127.0.0.1:18080:8080"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  edge:
+    <<: *test-image
+    command: [pqproxy, run, -config, /it/config/edge.yaml]
+    ports: ["127.0.0.1:8443:8443", "127.0.0.1:19090:9090"]
+    networks:
+      backend: {aliases: [edge-detached, edge-short]}
+
+  echo-api:
+    <<: *test-image
+    command: [echoapi, -listen, ":8080", -tls-listen, ":8443", -cert, /it/tls/cert.pem, -key, /it/tls/key.pem,
+              -keyset-url, "https://edge:8443/.well-known/pqproxy/keyset", -ca, /it/tls/cert.pem, -rogue-root, /it/rogue-root]
+    ports: ["127.0.0.1:18082:8080"]
+    networks: [backend, gateways]
+
+  guard-inline:
+    <<: *test-image
+    command: [pqproxy, run, -config, /it/config/guard-inline.yaml]
+    ports: ["127.0.0.1:9443:9443", "127.0.0.1:19093:9090"]
+    networks: [backend]
+    # Limits as the Helm chart sets them; TestContainerLimits checks
+    # pqproxy follows both.
+    cpus: 2
+    mem_limit: 256m
+    environment: {PQPROXY_MEMORY_LIMIT_MIB: "256"}
+
+  guard-authz-1:
+    <<: *test-image
+    command: [pqproxy, run, -config, /it/config/guard-authz-1.yaml]
+    ports: ["127.0.0.1:19091:9090", "127.0.0.1:18081:8080"]
+    networks:
+      backend: {}
+      gateways: {ipv4_address: 172.30.1.21}
+
+  guard-authz-2:
+    <<: *test-image
+    command: [pqproxy, run, -config, /it/config/guard-authz-2.yaml]
+    ports: ["127.0.0.1:19092:9090"]
+    networks:
+      backend: {}
+      gateways: {ipv4_address: 172.30.1.22}
+
+  envoy:
+    image: envoyproxy/envoy:v1.37.11@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4
+    # The key files in the volume belong to uid 65532.
+    user: "65532:65532"
+    command: [envoy, -c, /etc/envoy/envoy.yaml, --log-level, warn]
+    volumes: ["./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro", "it:/it:ro"]
+    ports: ["127.0.0.1:10000:10000"]
+    networks:
+      gateways: {ipv4_address: 172.30.1.10}
+    depends_on: [guard-authz-1, guard-authz-2, echo-api]
+
+  nginx:
+    image: nginx:1.29.8@sha256:1881968aff6f7cdcc4b888c00a11f4ce241ad7ec957e0cb4a9e19e93a3ff87ea
+    volumes: ["./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:10080:8080"]
+    networks:
+      gateways: {ipv4_address: 172.30.1.11}
+    depends_on: [guard-authz-1, guard-authz-2, echo-api]
+
+  traefik:
+    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
+    volumes: ["./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro", "./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro"]
+    ports: ["127.0.0.1:10081:8081"]
+    networks:
+      gateways: {ipv4_address: 172.30.1.12}
+    depends_on: [guard-authz-1, echo-api]
+
+  demo-idp-native:
+    <<: *test-image
+    command: [demo-idp, -listen, ":9000", -issuer, "https://demo-idp-native:9000", -native-alg, ML-DSA-65,
+              -cert, /it/tls/cert.pem, -key, /it/tls/key.pem]
+    ports: ["127.0.0.1:19000:9000"]
+    networks: [backend]
+
+  vault:
+    image: hashicorp/vault:1.21.4@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    command: [server, -dev]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN:?run with --env-file test-credentials.env}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    cap_add: [IPC_LOCK]
+    # edge-vault shares this container's network, so its ports are published here.
+    ports: ["127.0.0.1:18200:8200", "127.0.0.1:8444:8444", "127.0.0.1:19094:9094"]
+    networks:
+      backend: {aliases: [edge-vault]}
+
+  edge-vault:
+    image: pqproxy-test:dev
+    command: [pqproxy, run, -config, /it/config/edge-vault.yaml]
+    volumes: [it:/it]
+    network_mode: service:vault
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      vault: {condition: service_started}
+
+  egress:
+    <<: *test-image
+    command: [pqproxy, run, -config, /it/config/egress.yaml]
+    ports: ["127.0.0.1:18480:8480", "127.0.0.1:19095:9090"]
+    networks: [backend]
