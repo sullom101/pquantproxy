@@ -1,0 +1,41 @@
+name: integration
+on:
+  pull_request:
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - "deploy/**"
+      - "test/**"
+      - Dockerfile.test
+      - scripts/integration.sh
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    name: Compose stack (Keycloak, Envoy, NGINX, Traefik, Vault)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make integration
+        env:
+          KEEP_LOGS: deploy/compose/integration/.run/logs-ci
+      - name: Upload compose logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-logs
+          path: deploy/compose/integration/.run/logs-ci/
+          retention-days: 14

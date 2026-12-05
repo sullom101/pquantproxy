@@ -1,0 +1,44 @@
+name: docs
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/**", "charts/pqproxy/values.yaml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs
+  cancel-in-progress: false
+jobs:
+  build:
+    name: Build and check links
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: ./scripts/install-tools.sh HUGO HTMLTEST
+      - run: make docs-build
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: vars.DEPLOY_DOCS == 'true'
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: vars.DEPLOY_DOCS == 'true'
+        with:
+          path: site/public
+  deploy:
+    name: Deploy to GitHub Pages (off unless DEPLOY_DOCS is "true")
+    needs: build
+    if: vars.DEPLOY_DOCS == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

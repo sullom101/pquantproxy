@@ -23,6 +23,11 @@ cleanup() {
   if [ "$status" -ne 0 ]; then
     echo "integration: failed; last log lines of each service:" >&2
     "${compose[@]}" logs --no-color --tail 40 >&2 || true
+    if [ -n "${KEEP_LOGS:-}" ]; then
+      mkdir -p "$KEEP_LOGS"
+      "${compose[@]}" logs --no-color --timestamps >"$KEEP_LOGS/compose.log" 2>&1 || true
+      echo "integration: full logs saved in $KEEP_LOGS/compose.log" >&2
+    fi
   fi
   if [ "${IT_KEEP:-}" = "1" ]; then
     echo "integration: IT_KEEP=1, leaving the stack up. Remove it with: ${compose[*]} down -v" >&2
