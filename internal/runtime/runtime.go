@@ -551,17 +551,18 @@ type RouteStatus struct {
 
 // Status is the JSON document at /status.
 type Status struct {
-	Version         string         `json:"version"`
-	Commit          string         `json:"commit"`
-	ConfigFile      string         `json:"config_file,omitempty"`
-	ConfigHash      string         `json:"config_hash"`
-	LoadedAt        time.Time      `json:"loaded_at"`
-	Ready           bool           `json:"ready"`
-	Draining        bool           `json:"draining"`
-	Routes          []RouteStatus  `json:"routes"`
-	Upstreams       map[string]any `json:"upstreams"`
-	Keysets         map[string]any `json:"keysets"`
-	LastReloadError string         `json:"last_reload_error"`
+	Version         string            `json:"version"`
+	Commit          string            `json:"commit"`
+	ConfigFile      string            `json:"config_file,omitempty"`
+	ConfigHash      string            `json:"config_hash"`
+	LoadedAt        time.Time         `json:"loaded_at"`
+	Ready           bool              `json:"ready"`
+	Draining        bool              `json:"draining"`
+	Routes          []RouteStatus     `json:"routes"`
+	Upstreams       map[string]any    `json:"upstreams"`
+	Keysets         map[string]any    `json:"keysets"`
+	Signer          *proxy.SignerInfo `json:"signer,omitempty"`
+	LastReloadError string            `json:"last_reload_error"`
 }
 
 // Status describes the running process.
@@ -595,7 +596,7 @@ func (s *Server) Status() Status {
 	return Status{
 		Version: s.opts.Version, Commit: s.opts.Commit, ConfigFile: st.cfg.File,
 		ConfigHash: st.fp[:16], LoadedAt: st.at.UTC(), Ready: s.Ready(), Draining: s.draining.Load(),
-		Routes: routes, Upstreams: ups, Keysets: keysets, LastReloadError: *s.lastErr.Load(),
+		Routes: routes, Upstreams: ups, Keysets: keysets, Signer: st.rt.Signer(), LastReloadError: *s.lastErr.Load(),
 	}
 }
 

@@ -208,7 +208,7 @@ $ pqproxy keys generate -h
 pqproxy keys generate: create a signing key (the first key in a folder becomes the active one)
 
 Usage:
-  pqproxy keys generate -dir DIR [-alg ML-DSA-65]
+  pqproxy keys generate -dir DIR [-alg ML-DSA-65] | -vault-kv MOUNT/PATH [-alg ML-DSA-65]
 
 Example:
   pqproxy keys generate -dir keys
@@ -222,6 +222,8 @@ Flags:
       with -tls: host names for the certificate (default localhost,127.0.0.1)
   -tls string
       also write a self-signed test TLS certificate to this folder
+  -vault-kv string
+      write the key as a new version of this Vault KV v2 secret (MOUNT/PATH, for example secret/pqproxy/edge) instead of a folder. Uses VAULT_ADDR, VAULT_TOKEN and VAULT_CACERT
 
 $ pqproxy keys rotate -h
 pqproxy keys rotate: replace the signing key in two steps: --stage a new key, then --promote it once guards have it

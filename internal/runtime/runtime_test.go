@@ -166,6 +166,9 @@ func TestAdminEndpoints(t *testing.T) {
 	if _, ok := s.Upstreams["app"]; !ok {
 		t.Fatalf("status lacks upstream health: %+v", s.Upstreams)
 	}
+	if s.Signer != nil {
+		t.Fatalf("a guard-only proxy reports a signer: %+v", s.Signer)
+	}
 	_, m := f.admin(t, "/metrics")
 	for _, want := range []string{
 		`pqproxy_build_info{version="test",commit="c0ffee"`,
@@ -193,6 +196,21 @@ func TestAdminEndpoints(t *testing.T) {
 	}
 	if f.srv.Load().Config().Routes[0].Name != "app" {
 		t.Error("Config()")
+	}
+}
+
+func TestStatusShowsSigner(t *testing.T) {
+	f := newFixture(t)
+	f.writeRaw(t, `version: 2
+admin: 127.0.0.1:0
+listen: 127.0.0.1:0
+signer: {local: {dir: keys}}
+routes: [{name: out, role: egress, upstreams: ["https://api.partner.test"]}]
+`)
+	f.start(t)
+	s := f.status(t).Signer
+	if s == nil || s.Backend != keys.BackendLocal || s.Algorithm != "ML-DSA-65" || !strings.HasPrefix(s.KID, "ml-dsa-65-") {
+		t.Fatalf("status signer %+v", s)
 	}
 }
 

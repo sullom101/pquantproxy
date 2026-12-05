@@ -19,6 +19,7 @@ import (
 
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
 	"github.com/sullom101/pqproxy/internal/keyset"
 	"github.com/sullom101/pqproxy/internal/policy"
@@ -104,10 +105,20 @@ func check(path string, offline bool) *checkResult {
 		res.Problems = []config.Problem{{Problem: err.Error(), Fix: "see the message for what to change"}}
 		return res
 	}
+	si := rt.Signer()
 	rt.Close()
 	res.WillStart = true
 	sum := func(format string, a ...any) { res.Summary = append(res.Summary, fmt.Sprintf(format, a...)) }
 	add := func(format string, a ...any) { res.Advice = append(res.Advice, fmt.Sprintf(format, a...)) }
+	if si != nil {
+		sum("Signs with key %s (%s), %s.", si.KID, si.Algorithm, describeSigner(cfg.Signer))
+		if si.Fallback != "" {
+			sum("If that key fails twice in a row, signs with the fallback key %s for 60 seconds.", si.Fallback)
+		}
+		if si.Backend == keys.BackendLocal && hasEdge(cfg) {
+			add("Your signing key is a file on this machine. Anyone who copies it can sign logins. Use a KMS or Vault: see docs/keys.")
+		}
+	}
 
 	if cfg.HasInline() {
 		if cfg.TLS != nil {
@@ -207,6 +218,35 @@ func check(path string, offline bool) *checkResult {
 		}
 	}
 	return res
+}
+
+// describeSigner says in plain words where the signing key is kept.
+func describeSigner(s *config.Signer) string {
+	switch s.Type {
+	case config.SignerAWSKMS:
+		return "kept in AWS KMS as " + s.AWSKMS.KeyID
+	case config.SignerVaultTransit:
+		return fmt.Sprintf("kept in Vault Transit as %s/%s (the private key never leaves Vault)", orDefault(s.Vault.Transit.Mount, "transit"), s.Vault.Transit.Key)
+	case config.SignerVaultKV:
+		return fmt.Sprintf("read from the Vault KV secret %s/%s every minute", orDefault(s.Vault.KV.Mount, "secret"), s.Vault.KV.Path)
+	}
+	return "stored as a file in " + s.Local.Dir
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+func hasEdge(cfg *config.Config) bool {
+	for i := range cfg.Routes {
+		if cfg.Routes[i].Role == config.RoleEdge {
+			return true
+		}
+	}
+	return false
 }
 
 func describePolicy(p string) string {

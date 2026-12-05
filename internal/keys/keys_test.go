@@ -195,3 +195,30 @@ func testKey(t *testing.T) PublicKey {
 	}
 	return s.Public()
 }
+
+func TestSPKI(t *testing.T) {
+	for _, alg := range []Algorithm{MLDSA44, MLDSA65, MLDSA87, SLHDSASHAKE128s, SLHDSASHAKE256s} {
+		raw := make([]byte, alg.PublicKeySize())
+		raw[0] = 1
+		der, err := MarshalSPKI(alg, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, a, err := ParseSPKI(der)
+		if err != nil || a != alg || len(got) != len(raw) {
+			t.Fatalf("%s: %v", alg, err)
+		}
+	}
+	if _, err := MarshalSPKI("RS256", nil); err == nil {
+		t.Fatal("unknown algorithm marshalled")
+	}
+	der, _ := MarshalSPKI(MLDSA44, make([]byte, 10))
+	if _, _, err := ParseSPKI(der); err == nil {
+		t.Fatal("short key accepted")
+	}
+	for _, bad := range [][]byte{{1, 2}, append(der, 0)} {
+		if _, _, err := ParseSPKI(bad); err == nil {
+			t.Fatal("garbage accepted")
+		}
+	}
+}
