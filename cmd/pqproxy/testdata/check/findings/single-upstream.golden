@@ -1,0 +1,2 @@
+Route app has one upstream (http://127.0.0.1:1). If it stops, traffic through this route stops too.
+Fix: List a second copy in upstreams for automatic failover.

@@ -1,0 +1,14 @@
+What this proxy will do
+
+  It cannot tell until the problems below are fixed.
+
+Problems that stop it from starting
+
+  - routes[0].role: "gaurd" is not a role
+    Fix: set role to edge (in front of an IdP), guard (in front of an app or API) or egress (beside a client that calls out)
+
+Things to look at
+
+  None.
+
+PROBLEM  <dir>/broken.yaml will not start until the problems above are fixed.

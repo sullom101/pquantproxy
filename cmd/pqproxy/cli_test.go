@@ -28,7 +28,7 @@ func golden(t *testing.T, path, got string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(got), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(got), 0o600); err != nil { //nolint:gosec // golden paths are built by the tests themselves under testdata/
 			t.Fatal(err)
 		}
 		return
@@ -89,7 +89,7 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"config", "print-defaults", "-format", "toml"}, cli.Usage},
 		{[]string{"init"}, cli.Usage},
 		{[]string{"run", "extra-arg"}, cli.Usage},
-		{[]string{"scan"}, cli.Problem},
+		{[]string{"scan"}, cli.Usage},
 		{[]string{"help", "check"}, cli.OK},
 		{[]string{"version"}, cli.OK},
 		{[]string{"version", "-json"}, cli.OK},
@@ -119,7 +119,7 @@ func TestPrintDefaultsLoads(t *testing.T) {
 	if err := os.WriteFile(p, []byte(out), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res := check(p, true)
+	res := check(checkOptions{path: p, offline: true})
 	// The example names files that do not exist here; it must fail only on
 	// those, never on the schema.
 	if len(res.Problems) == 0 || !strings.Contains(res.Problems[0].Problem, "cannot load the certificate") {
@@ -187,72 +187,82 @@ func TestKeysCommands(t *testing.T) {
 
 func TestInitThenCheck(t *testing.T) {
 	dir := t.TempDir()
-	idp, app, scim := filepath.Join(dir, "idp"), filepath.Join(dir, "app"), filepath.Join(dir, "scim")
+	edge, guard, out := filepath.Join(dir, "edge"), filepath.Join(dir, "guard"), filepath.Join(dir, "out")
 	mustRun := func(args ...string) {
 		t.Helper()
-		if code, out, errOut := runCLI(t, nil, args...); code != cli.OK {
-			t.Fatalf("%v: exit %d\n%s%s", args, code, out, errOut)
+		if code, o, errOut := runCLI(t, nil, args...); code != cli.OK {
+			t.Fatalf("%v: exit %d\n%s%s", args, code, o, errOut)
 		}
 	}
-	mustRun("init", "-dir", idp, "-idp", "http://127.0.0.1:9000")
-	// The app side cannot be set up without the signer's public keys, and
-	// the message must say what to do.
-	if code, _, errOut := runCLI(t, nil, "init", "-dir", app, "-app", "http://127.0.0.1:9100"); code == cli.OK || !strings.Contains(errOut, "-trust") {
-		t.Fatalf("init -app without -trust should fail and explain: %s", errOut)
+	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-idp-name", "corp")
+	// The guard cannot be set up without the edge's trust bundle, and the
+	// message must say what is needed.
+	if code, _, errOut := runCLI(t, nil, "init", "guard", "-dir", guard, "-gateway", "none", "-app-url", "http://127.0.0.1:9100"); code == cli.OK || !strings.Contains(errOut, "-trust") {
+		t.Fatalf("init guard without -trust should fail and explain: %s", errOut)
 	}
-	mustRun("init", "-dir", app, "-app", "http://127.0.0.1:9100,http://127.0.0.1:9101", "-trust", filepath.Join(idp, "pub"))
-	mustRun("init", "-dir", scim, "-client", "https://scim.example.com")
-	mustRun("init", "-dir", filepath.Join(dir, "both"), "-idp", "http://127.0.0.1:9000", "-idp-host", "login.test", "-app", "http://127.0.0.1:9100", "-app-host", "api.test", "-cnsa2", "-enforce")
-	// Private seeds never reach the app side.
-	if m, _ := filepath.Glob(filepath.Join(app, "trust", "*.seed")); len(m) != 0 {
-		t.Fatalf("app proxy was given private seeds: %v", m)
+	if code, _, errOut := runCLI(t, nil, "init", "guard", "-dir", guard, "-gateway", "none", "-app-url", "http://x", "-trust", filepath.Join(edge, "keys")); code == cli.OK || !strings.Contains(errOut, "not a trust bundle") {
+		t.Fatalf("init guard with a key folder as bundle should fail and explain: %s", errOut)
+	}
+	mustRun("init", "guard", "-dir", guard, "-gateway", "none", "-app-url", "http://127.0.0.1:9100,http://127.0.0.1:9101", "-trust", filepath.Join(edge, bundleDir))
+	mustRun("init", "egress", "-dir", out, "-target", "https://scim.example.com")
+	mustRun("init", "edge", "-dir", filepath.Join(dir, "cnsa"), "-idp-url", "http://127.0.0.1:9000", "-cnsa2")
+	// Private keys never reach the guard or the trust bundles.
+	for _, d := range []string{guard, filepath.Join(edge, bundleDir), filepath.Join(out, bundleDir)} {
+		if err := filepath.WalkDir(d, func(p string, _ os.DirEntry, _ error) error {
+			if strings.HasSuffix(p, ".seed") {
+				t.Errorf("private key %s outside the signer's folder", p)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Refuses to overwrite an existing setup, unless told to keep it.
-	if code, _, _ := runCLI(t, nil, "init", "-dir", idp, "-idp", "http://127.0.0.1:9000"); code == cli.OK {
+	if code, _, _ := runCLI(t, nil, "init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000"); code == cli.OK {
 		t.Fatal("init should not overwrite an existing config")
 	}
-	mustRun("init", "-dir", idp, "-idp", "http://127.0.0.1:9000", "-keep-existing")
+	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-keep-existing")
 
-	code, out, _ := runCLI(t, nil, "check", "-offline", "-config", filepath.Join(app, "pqproxy.yaml"))
+	code, o, _ := runCLI(t, nil, "check", "-offline", "-config", filepath.Join(guard, "pqproxy.yaml"))
 	if code != cli.OK {
-		t.Fatalf("check exit %d:\n%s", code, out)
+		t.Fatalf("check exit %d:\n%s", code, o)
 	}
 	for _, want := range []string{"monitor mode", "self-signed", "app or API at http://127.0.0.1:9100 or http://127.0.0.1:9101"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("check output lacks %q:\n%s", want, out)
+		if !strings.Contains(o, want) {
+			t.Errorf("check output lacks %q:\n%s", want, o)
 		}
 	}
-	if strings.Contains(out, "one upstream") {
-		t.Errorf("two upstreams were configured, but check warns about a single one:\n%s", out)
+	if strings.Contains(o, "one upstream") {
+		t.Errorf("two upstreams were configured, but check warns about a single one:\n%s", o)
 	}
-	code, out, _ = runCLI(t, nil, "check", "-offline", "-config", filepath.Join(scim, "pqproxy.yaml"))
-	if code != cli.OK || !strings.Contains(out, "outgoing calls") {
-		t.Fatalf("check scim exit %d:\n%s", code, out)
+	code, o, _ = runCLI(t, nil, "check", "-offline", "-config", filepath.Join(out, "pqproxy.yaml"))
+	if code != cli.OK || !strings.Contains(o, "outgoing calls") {
+		t.Fatalf("check egress exit %d:\n%s", code, o)
 	}
-	code, out, _ = runCLI(t, nil, "check", "-offline", "-json", "-config", filepath.Join(dir, "both", "pqproxy.yaml"))
-	if code != cli.OK || !strings.Contains(out, `"will_start": true`) || !strings.Contains(out, "CNSA 2.0") {
-		t.Fatalf("check -json exit %d:\n%s", code, out)
+	code, o, _ = runCLI(t, nil, "check", "-offline", "-json", "-config", filepath.Join(dir, "cnsa", "pqproxy.yaml"))
+	if code != cli.OK || !strings.Contains(o, `"will_start": true`) || !strings.Contains(o, "CNSA 2.0") || !strings.Contains(o, "ML-DSA-87") {
+		t.Fatalf("check -json exit %d:\n%s", code, o)
 	}
 	// Two IdPs that share an issuer, one monitored and one enforced.
-	appCfg := filepath.Join(app, "pqproxy.yaml")
-	b, err := os.ReadFile(filepath.Clean(appCfg))
+	guardCfg := filepath.Join(guard, "pqproxy.yaml")
+	b, err := os.ReadFile(filepath.Clean(guardCfg))
 	if err != nil {
 		t.Fatal(err)
 	}
-	overlap := strings.Replace(string(b), "idps:\n  - name: idp\n", "idps:\n  - name: partner\n    issuers: [https://login.example]\n    countersigned_by: {keys_dir: trust}\n  - name: idp\n    issuers: [https://login.example]\n", 1) +
-		"policy:\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: idp}, mode: enforce}\n"
-	overlapCfg := filepath.Clean(filepath.Join(app, "overlap.yaml"))
+	overlap := strings.Replace(string(b), "idps:\n  - name: corp\n", "idps:\n  - name: partner\n    issuers: [https://login.example]\n    countersigned_by: {keys_dir: "+filepath.Join(out, bundleDir, "keys")+"}\n  - name: corp\n    issuers: [https://login.example]\n", 1) +
+		"policy:\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: corp}, mode: enforce}\n"
+	overlapCfg := filepath.Clean(filepath.Join(guard, "overlap.yaml"))
 	if err := os.WriteFile(overlapCfg, []byte(overlap), 0o600); err != nil { //nolint:gosec // test writes inside t.TempDir()
 		t.Fatal(err)
 	}
-	code, out, _ = runCLI(t, nil, "check", "-offline", "-config", overlapCfg)
-	if code != cli.OK || !strings.Contains(out, "both IdPs use the issuer https://login.example") {
-		t.Fatalf("check should warn about overlapping issuers: exit %d\n%s", code, out)
+	code, o, _ = runCLI(t, nil, "check", "-offline", "-config", overlapCfg)
+	if code != cli.OK || !strings.Contains(o, "both IdPs use the issuer https://login.example") {
+		t.Fatalf("check should warn about overlapping issuers: exit %d\n%s", code, o)
 	}
 	// Online check reports an upstream that is not running.
-	_, out, _ = runCLI(t, nil, "check", "-config", filepath.Join(idp, "pqproxy.yaml"))
-	if !strings.Contains(out, "Could not connect to http://127.0.0.1:9000") {
-		t.Errorf("online check should report the missing upstream:\n%s", out)
+	_, o, _ = runCLI(t, nil, "check", "-config", filepath.Join(edge, "pqproxy.yaml"))
+	if !strings.Contains(o, "Could not connect to http://127.0.0.1:9000") {
+		t.Errorf("online check should report the missing upstream:\n%s", o)
 	}
 }
 

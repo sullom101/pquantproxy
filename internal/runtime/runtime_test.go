@@ -18,6 +18,7 @@ import (
 
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/coverage"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -383,6 +384,17 @@ func TestDecisionsCountedAndLogged(t *testing.T) {
 	}
 	if v := f.m.Decisions.Value("app", "unknown", "oidc", "deny", "missing", "none"); v != 1 {
 		t.Fatalf("pqproxy_decisions_total = %v", v)
+	}
+	code, body := f.admin(t, "/coverage")
+	var cov coverage.Report
+	if err := json.Unmarshal([]byte(body), &cov); code != http.StatusOK || err != nil {
+		t.Fatalf("/coverage: %d %v %s", code, err, body)
+	}
+	for _, w := range []string{coverage.WindowStart, coverage.Window1h, coverage.Window24h} {
+		rows := cov.Windows[w]
+		if len(rows) != 1 || rows[0].Route != "app" || rows[0].Total != 1 || rows[0].Denied["missing"] != 1 || rows[0].Coverage != 0 {
+			t.Fatalf("/coverage %s: %+v", w, rows)
+		}
 	}
 	f.cancel()
 	waitFor(t, "decision line", func() bool {

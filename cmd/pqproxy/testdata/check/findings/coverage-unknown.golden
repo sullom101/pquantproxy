@@ -1,0 +1,2 @@
+Could not read coverage from <admin> (connection refused), so it is unknown whether enforcing blocks real traffic.
+Fix: Pass the admin address of a running guard, for example -admin http://10.0.0.5:9090.

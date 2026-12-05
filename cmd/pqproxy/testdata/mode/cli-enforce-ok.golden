@@ -1,0 +1,10 @@
+Route billing: monitor -> enforce in <config>.
+In the last 24 hours the guards checked 150 requests for it, all with a valid post-quantum signature: nothing seen would have been blocked.
+From now on, requests for route billing without a valid post-quantum signature are blocked (401 or 403) instead of passing.
+
+A running pqproxy re-reads <config> within 30s. To apply it now:
+  kill -HUP $(pgrep -x pqproxy)
+On Kubernetes:
+  helm upgrade pqproxy deploy/helm/pqproxy --reuse-values --set-file config=<config>
+To undo:
+  pqproxy monitor -config <config> -route billing

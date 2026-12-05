@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,6 +36,11 @@ func TestCheckBackends(t *testing.T) {
 		t.Fatal(errOut)
 	}
 
+	// Online check (it contacts KMS and Vault); the upstreams are up.
+	upA := httptest.NewServer(http.NotFoundHandler())
+	upB := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(upA.Close)
+	t.Cleanup(upB.Close)
 	td := t.TempDir()
 	if err := selfsigned.Write(filepath.Join(td, "tls"), []string{"login.test"}); err != nil {
 		t.Fatal(err)
@@ -60,16 +67,16 @@ tls: {certificates: [{hosts: [login.test], cert: tls/cert.pem, key: tls/key.pem}
 signer: %s
 idps: [{name: okta, issuers: ["https://okta.test"], native: {jwks_url: "https://okta.test/jwks", audiences: [api]}}]
 routes:
-  - {name: login, role: edge, idp: okta, match: {host: login.test}, upstreams: ["https://idp-a.test", "https://idp-b.test"]}
-`, signer)
+  - {name: login, role: edge, idp: okta, match: {host: login.test}, upstreams: ["%s", "%s"]}
+`, signer, upA.URL, upB.URL)
 			if err := os.WriteFile(p, []byte(cfg), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			code, out, errOut := runCLI(t, nil, "check", "-offline", "-config", p)
+			code, out, errOut := runCLI(t, nil, "check", "-config", p)
 			if code != cli.OK {
 				t.Fatalf("exit %d\n%s%s", code, out, errOut)
 			}
-			out = kidRE.ReplaceAllString(strings.NewReplacer(td, "<dir>", v.URL, "<vault>").Replace(out), "<kid>")
+			out = kidRE.ReplaceAllString(strings.NewReplacer(td, "<dir>", v.URL, "<vault>", upA.URL, "<idp-a>", upB.URL, "<idp-b>").Replace(out), "<kid>")
 			golden(t, filepath.Join("testdata", "check", name+".golden"), out)
 		})
 	}

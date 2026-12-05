@@ -1,0 +1,2 @@
+The gateway accepts request headers up to 8k (from -gateway-limit), but a token countersigned with ML-DSA-87 needs about 9701 bytes. Such requests would fail before pqproxy sees them.
+Fix: Raise the gateway's header limit to 16k (NGINX: large_client_header_buffers 4 16k;), or accept only smaller algorithms in countersigned_by.algorithms.

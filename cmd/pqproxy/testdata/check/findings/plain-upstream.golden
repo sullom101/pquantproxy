@@ -1,0 +1,2 @@
+Traffic between this proxy and http://10.0.0.9:80 is not encrypted and leaves this machine.
+Fix: Run the proxy on the same machine (or pod) as the service, or use an https upstream.

@@ -30,6 +30,21 @@ func TestPolicyChangeLines(t *testing.T) {
 	}
 }
 
+func TestKeysetLoadedLine(t *testing.T) {
+	var b bytes.Buffer
+	l := NewWriter(&b)
+	l.now = func() time.Time { return t0 }
+	l.KeysetLoaded("corp", 7, t0.Add(-time.Hour), t0.Add(30*24*time.Hour), []string{"k1", "k2"}, "SLH-DSA-SHAKE-256s")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"ts":"2026-12-04T08:00:00.123Z","type":"keyset_loaded","idp":"corp","seq":7,"issued_at":"2026-12-04T07:00:00.123Z","expires_at":"2027-01-03T08:00:00.123Z","kids":["k1","k2"],"root_alg":"SLH-DSA-SHAKE-256s"}
+`
+	if b.String() != want {
+		t.Fatalf("got\n%s", b.String())
+	}
+}
+
 func TestDecisionLine(t *testing.T) {
 	var b bytes.Buffer
 	l := NewWriter(&b)

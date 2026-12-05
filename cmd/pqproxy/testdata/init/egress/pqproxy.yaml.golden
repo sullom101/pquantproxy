@@ -1,0 +1,12 @@
+version: 2
+admin: 127.0.0.1:9090
+listen: 127.0.0.1:8480
+signer:
+  local:
+    dir: keys
+routes:
+  - name: outbound
+    role: egress
+    upstreams:
+      - https://api.partner.example
+    idp: billing-sync

@@ -1,0 +1,2 @@
+The certificate <dir>/soon.pem expires on <date>.
+Fix: Renew it; the proxy loads the new file by itself.

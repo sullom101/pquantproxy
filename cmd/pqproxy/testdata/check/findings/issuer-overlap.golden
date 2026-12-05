@@ -1,0 +1,2 @@
+Rule partners (monitor) is for IdP partner and rule staff (enforce) is for IdP corp, but both IdPs use the issuer https://login.example. A login without a post-quantum signature that names this issuer could be handled by the monitor rule and let through.
+Fix: Give each IdP its own issuers.

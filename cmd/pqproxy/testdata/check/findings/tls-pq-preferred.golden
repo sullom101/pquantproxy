@@ -1,0 +1,2 @@
+tls.policy is pq-preferred, so old clients can still connect without post-quantum protection.
+Fix: Watch pqproxy_tls_handshakes_total{pq="false"} and set tls.policy: pq-only when it stays at 0.

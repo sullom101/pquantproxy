@@ -1,0 +1,25 @@
+{
+  "policy": {
+    "rules": [
+      {
+        "match": {},
+        "mode": "monitor",
+        "name": "all"
+      }
+    ]
+  },
+  "routes": [
+    {
+      "mode": "enforce",
+      "name": "billing",
+      "role": "guard"
+    },
+    {
+      "match": {
+        "path_prefix": "/x"
+      },
+      "role": "guard"
+    }
+  ],
+  "version": 2
+}

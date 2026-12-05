@@ -42,36 +42,48 @@ With Docker: `docker compose up --build`, then read the `client` output.
 
 Three commands per machine: `init` creates everything, `check` explains it, then run.
 
-**1. In front of your identity provider** (Keycloak, ADFS, Ping, your own login service):
+**1. In front of your identity provider** (Keycloak, Entra ID, Okta, ADFS, your own login service):
 
 ```sh
-pqproxy init -dir ./pq-idp -idp http://127.0.0.1:8080
-pqproxy check -config ./pq-idp/pqproxy.json
-pqproxy -config ./pq-idp/pqproxy.json
+pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
+pqproxy check -config pq-edge/pqproxy.yaml
+pqproxy run -config pq-edge/pqproxy.yaml
 ```
 
-`init` creates a signing key, a test certificate and a config file. It also creates `./pq-idp/pub`: the public half of the key. Copy that folder to each machine that runs an app proxy.
+`init edge` creates a signing key, a key-set root, a test certificate, the config and `NEXT_STEPS.md`. It also creates `pq-edge/trust-bundle`: public material only. Copy that folder to each guard. For production keys use `-signer aws-kms`, `vault-transit` or `vault-kv` (see [docs/KEYS.md](docs/KEYS.md)).
 
-**2. In front of each app or API:**
+**2. In front of each app or API**, for the gateway you already run (or `none` to put pqproxy itself in front):
 
 ```sh
-pqproxy init -dir ./pq-app -app http://127.0.0.1:3000 -trust ./pub-from-step-1
-pqproxy check -config ./pq-app/pqproxy.json
-pqproxy -config ./pq-app/pqproxy.json
+pqproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
+pqproxy check -config pq-guard/pqproxy.yaml
+pqproxy run -config pq-guard/pqproxy.yaml
 ```
 
-The app proxy starts in **monitor** mode: it logs logins that lack the new signature but lets them through, so nothing breaks on day one. When the counter `pqproxy_decisions_total{decision="monitor_pass"}` stays at zero, change `"mode": "monitor"` to `"mode": "enforce"` in the config. The proxy notices the change by itself; no restart.
+`-gateway` is one of `envoy`, `istio`, `envoy-gateway`, `nginx`, `traefik`, `caddy` or `none`; init writes the matching gateway snippet next to the config. The guard starts in **monitor** mode: it logs logins that lack the new signature but lets them through, so nothing breaks on day one. When monitor passes stay at zero, switch it on with `pqproxy enforce -config pq-guard/pqproxy.yaml -route app`. The proxy notices the change by itself; no restart.
+
+**3. Roll out in five commands.** Each prints what to do next.
+
+```sh
+pqproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com -cbom crypto.cdx.json
+pqproxy init edge ...  &&  pqproxy init guard ...
+pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+pqproxy enforce -config pq-guard/pqproxy.yaml -route app
+pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pq-guard/pqproxy.yaml -out evidence.html
+```
+
+`scan` reads your identity provider and apps (it never sends credentials) and writes a CycloneDX 1.6 cryptography bill of materials. `coverage` shows, per IdP and route, how much traffic carries a post-quantum signature and whether it is ready to enforce. `enforce` refuses while guards still let unsigned requests through or fewer than two guards run; `pqproxy monitor` undoes it. `report` writes evidence for auditors and vendor questionnaires.
 
 **3. Beside a program that calls another service** (SCIM provisioning, backend jobs):
 
 ```sh
-pqproxy init -dir ./pq-out -client https://api.partner.example
-pqproxy -config ./pq-out/pqproxy.json
+pqproxy init egress -dir pq-out -target https://api.partner.example
+pqproxy run -config pq-out/pqproxy.yaml
 ```
 
-Then point the program at `http://127.0.0.1:8480` instead of the remote address.
+Then point the program at `http://127.0.0.1:8480` instead of the remote address, and give the receiving side's guard `pq-out/trust-bundle`.
 
-Run `pqproxy init` with no arguments for all options. Add `-cnsa2` for the CNSA 2.0 parameter sets (ML-KEM-1024, ML-DSA-87).
+To try everything on one laptop: `pqproxy init quickstart -dir pq-demo`. Run `pqproxy init <edge|guard|egress> -h` for all options; on a terminal, init asks for anything you leave out. Add `-cnsa2` for the CNSA 2.0 parameter sets (ML-KEM-1024, ML-DSA-87).
 
 ### What `pqproxy check` looks like
 

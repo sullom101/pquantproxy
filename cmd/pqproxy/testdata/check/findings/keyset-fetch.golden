@@ -1,0 +1,2 @@
+Could not get a valid key set for IdP corp from http://127.0.0.1:1/keyset (Get "http://127.0.0.1:1/keyset": dial tcp 127.0.0.1:1: connect: connection refused). The guard reports not ready until it gets one.
+Fix: Check that the edge is running and reachable from here, and that roots lists the edge's root.jwk.

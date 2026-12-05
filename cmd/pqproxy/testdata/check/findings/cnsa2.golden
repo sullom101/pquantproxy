@@ -1,0 +1,2 @@
+The profile is cnsa2, but IdP corp also accepts ML-DSA-44, ML-DSA-65, which CNSA 2.0 does not allow.
+Fix: Set algorithms: [ML-DSA-87] under countersigned_by (and native) for this IdP.

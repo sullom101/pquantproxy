@@ -45,7 +45,13 @@ func httpGet(t *testing.T, u string) (int, string) {
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	waitUpTo(t, 10*time.Second, what, ok)
+}
+
+// waitUpTo is waitFor with a chosen deadline.
+func waitUpTo(t *testing.T, d time.Duration, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
@@ -60,7 +66,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 func TestServeReloadsOnSIGHUP(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "edge")
 	admin := freeAddr(t)
-	if code, out, errOut := runCLI(t, nil, "init", "-dir", dir, "-idp", "http://127.0.0.1:9", "-listen", freeAddr(t), "-admin", admin); code != cli.OK {
+	if code, out, errOut := runCLI(t, nil, "init", "edge", "-dir", dir, "-idp-url", "http://127.0.0.1:9", "-listen", freeAddr(t), "-admin", admin); code != cli.OK {
 		t.Fatalf("init exit %d\n%s%s", code, out, errOut)
 	}
 	cfgPath := filepath.Join(dir, "pqproxy.yaml")
@@ -80,7 +86,10 @@ func TestServeReloadsOnSIGHUP(t *testing.T) {
 	go func() { done <- serve(ctx, log, func() (*config.Config, error) { return config.Load(cfgPath) }) }()
 
 	base := "http://" + admin
-	waitFor(t, "readyz", func() bool { c, _ := httpGet(t, base+"/readyz"); return c == 200 })
+	// The edge signs its first key set with an SLH-DSA-SHAKE-256s root
+	// before it is ready: well under a second normally, but over 20 s with
+	// the race detector.
+	waitUpTo(t, 3*time.Minute, "readyz", func() bool { c, _ := httpGet(t, base+"/readyz"); return c == 200 })
 	if c, body := httpGet(t, base+"/status"); c != 200 || !strings.Contains(body, `"draining": false`) {
 		t.Fatalf("status %d %q", c, body)
 	}
@@ -104,7 +113,7 @@ func TestServeReloadsOnSIGHUP(t *testing.T) {
 	if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "reload error cleared", func() bool {
+	waitUpTo(t, 3*time.Minute, "reload error cleared", func() bool { // the reload signs a key set again
 		_, body := httpGet(t, base+"/status")
 		return strings.Contains(body, `"last_reload_error": ""`)
 	})

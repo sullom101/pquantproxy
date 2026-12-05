@@ -1,0 +1,3 @@
+Not switching route billing to enforce:
+  - In the last 24 hours, 4 requests for route billing had no valid post-quantum signature and passed only because of monitor mode. Enforce would block them. From: nightly-batch (4).
+Fix these first, or run again with -force if you accept the risk. Nothing was changed.

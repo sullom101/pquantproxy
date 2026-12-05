@@ -1,0 +1,18 @@
+# Next steps
+
+1. Create the key in Vault: vault write transit/keys/pqproxy-edge type=ml-dsa parameter_set=65
+
+2. Put a Vault token that may sign with it in vault-token (Vault Agent can keep it fresh), or switch signer.vault.auth to kubernetes or approle (see docs/KEYS.md).
+
+3. Check the config: pqproxy check -config <dir>/pqproxy.yaml
+
+4. Start it: pqproxy run -config <dir>/pqproxy.yaml
+
+5. Send login traffic to this proxy (it listens on :8443) instead of straight to http://idp:8080: point DNS or your load balancer at it, and make sure the identity provider itself is not reachable from outside.
+
+6. Copy trust-bundle to each guard and run: pqproxy init guard -trust <that folder> ... Guards fetch this edge's public keys from https://localhost:8443/.well-known/pqproxy/keyset.
+
+7. Before real traffic, replace the self-signed certificate: set cert and key under tls.certificates to your real ones. Then remove ca from the guards' countersigned_by.
+
+8. Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pqproxy root sign, and serve the file with keyset.publish.root.file (see docs/OPERATIONS.md).
+

@@ -16,23 +16,23 @@ services:
 
   init-idp:
     <<: *pq
-    command: ["init", "-keep-existing", "-dir", "/data/idp", "-idp", "http://idp:9000", "-idp-host", "edge"]
+    command: ["init", "edge", "-keep-existing", "-dir", "/data/idp", "-idp-url", "http://idp:9000", "-idp-name", "idp", "-idp-host", "edge", "-issuer", "https://edge:8443"]
     volumes: [data:/data]
   init-app:
     <<: *pq
-    command: ["init", "-keep-existing", "-enforce", "-dir", "/data/app", "-app", "http://api:9100", "-app-host", "guard", "-trust", "/data/idp/pub"]
+    command: ["init", "guard", "-keep-existing", "-enforce", "-dir", "/data/app", "-gateway", "none", "-app-url", "http://api:9100", "-app-host", "guard", "-trust", "/data/idp/trust-bundle"]
     volumes: [data:/data]
     depends_on: { init-idp: { condition: service_completed_successfully } }
 
   edge:
     <<: *pq
-    command: ["-config", "/data/idp/pqproxy.json"]
+    command: ["-config", "/data/idp/pqproxy.yaml"]
     volumes: [data:/data:ro]
     ports: ["8443:8443"]
     depends_on: { init-idp: { condition: service_completed_successfully }, idp: { condition: service_started } }
   guard:
     <<: *pq
-    command: ["-config", "/data/app/pqproxy.json"]
+    command: ["-config", "/data/app/pqproxy.yaml"]
     volumes: [data:/data:ro]
     ports: ["9443:8443"]
     depends_on: { init-app: { condition: service_completed_successfully }, api: { condition: service_started } }

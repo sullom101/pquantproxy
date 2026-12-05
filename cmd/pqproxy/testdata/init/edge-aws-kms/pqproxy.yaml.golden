@@ -1,0 +1,23 @@
+version: 2
+admin: 127.0.0.1:9090
+listen: :8443
+tls:
+  certificates:
+    - cert: tls/cert.pem
+      key: tls/key.pem
+signer:
+  type: aws-kms
+  aws_kms:
+    key_id: arn:aws:kms:eu-west-1:111122223333:alias/pqproxy-edge
+keyset:
+  publish:
+    root:
+      dir: root
+idps:
+  - name: idp
+routes:
+  - name: login
+    role: edge
+    upstreams:
+      - http://idp:8080
+    idp: idp

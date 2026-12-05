@@ -1,0 +1,2 @@
+Only 1 copy of this proxy runs. When it stops or restarts, logins through it stop too.
+Fix: Run at least 2 copies behind the load balancer (Helm: replicaCount: 2).

@@ -1,0 +1,2 @@
+The certificate <dir>/old.pem expired on <date>. Clients will refuse to connect.
+Fix: Renew it; the proxy loads the new file by itself.

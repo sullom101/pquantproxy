@@ -1,0 +1,29 @@
+version: 2
+admin: 127.0.0.1:9090
+listen: :443
+tls:
+  certificates:
+    - hosts:
+        - login.example.com
+      cert: tls/cert.pem
+      key: tls/key.pem
+signer:
+  local:
+    dir: keys
+keyset:
+  publish:
+    root:
+      dir: root
+idps:
+  - name: corp
+    issuers:
+      - https://login.example.com/realms/corp
+routes:
+  - name: login
+    role: edge
+    match:
+      host: login.example.com
+    upstreams:
+      - http://127.0.0.1:8080
+      - http://127.0.0.1:8081
+    idp: corp

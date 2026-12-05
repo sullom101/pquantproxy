@@ -18,17 +18,16 @@ step "Legacy systems (unchanged)"
 echo "identity provider on 127.0.0.1:9000, app on 127.0.0.1:9100"
 
 step "Set up the proxy in front of the identity provider"
-"$B/pqproxy" init -dir "$WORK/idp" -idp http://127.0.0.1:9000 -listen 127.0.0.1:8443 -admin 127.0.0.1:9901
+"$B/pqproxy" init edge -dir "$WORK/idp" -idp-url http://127.0.0.1:9000 -idp-name idp \
+  -listen 127.0.0.1:8443 -admin 127.0.0.1:9901
 
-step "Set up the proxy in front of the app, trusting the identity provider's key"
-"$B/pqproxy" init -dir "$WORK/app" -app http://127.0.0.1:9100 -trust "$WORK/idp/pub" \
-  -listen 127.0.0.1:9443 -admin 127.0.0.1:9902
+step "Set up the proxy beside the SCIM client (it will call the app's proxy)"
+"$B/pqproxy" init egress -dir "$WORK/scim" -target https://localhost:9443 -target-ca "$WORK/app/tls/cert.pem" \
+  -name scim -listen 127.0.0.1:8480 -admin 127.0.0.1:9903
 
-step "Set up the proxy beside the SCIM client (it calls the app's proxy)"
-"$B/pqproxy" init -dir "$WORK/scim" -client https://localhost:9443 -client-ca "$WORK/app/tls/cert.pem" \
-  -listen 127.0.0.1:8480 -admin 127.0.0.1:9903
-# The app proxy must also trust the SCIM signer: hand it that public key.
-"$B/pqproxy" keys export-public -dir "$WORK/scim/pub" -out "$WORK/app/trust"
+step "Set up the proxy in front of the app, trusting the edge and the SCIM proxy"
+"$B/pqproxy" init guard -dir "$WORK/app" -gateway none -app-url http://127.0.0.1:9100 \
+  -trust "$WORK/idp/trust-bundle,$WORK/scim/trust-bundle" -listen 127.0.0.1:9443 -admin 127.0.0.1:9902
 
 # The app answers 401 without a token once it has fetched the IdP key.
 for _ in $(seq 100); do
