@@ -1,0 +1,10 @@
+# Next steps
+
+1. Check the config: pqproxy check -config <dir>/pqproxy.yaml
+
+2. Start it: pqproxy run -config <dir>/pqproxy.yaml
+
+3. Point your program at http://127.0.0.1:8480 instead of https://api.partner.example. It listens on this machine only: requests leave it signed and over post-quantum TLS.
+
+4. Give the receiving side's guard the trust-bundle folder: pqproxy init guard -trust <that folder> ... (or add the entry in idp.json to its idps: list).
+

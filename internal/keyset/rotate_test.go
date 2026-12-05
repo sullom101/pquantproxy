@@ -36,6 +36,10 @@ func serve(t *testing.T, doc func() *Set) (*httptest.Server, *atomic.Int32) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		s := doc()
+		if s == nil {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
 		etag := fmt.Sprintf("%q", fmt.Sprint(s.Payload.Seq))
 		if r.Header.Get("If-None-Match") == etag {
 			w.WriteHeader(http.StatusNotModified)
@@ -196,8 +200,10 @@ func TestFetcher(t *testing.T) {
 	srv, hits := serve(t, func() *Set { mu.Lock(); defer mu.Unlock(); return cur })
 	set := func(s *Set) { mu.Lock(); cur = s; mu.Unlock() }
 	var results []string
+	var loaded []uint64
 	f, err := NewFetcher(FetcherOptions{IDP: "okta", URL: srv.URL, Roots: pin, CacheDir: cache,
-		OnFetch: func(_, r string) { results = append(results, r) }})
+		OnFetch: func(_, r string) { results = append(results, r) },
+		OnLoad:  func(s *Set) { loaded = append(loaded, s.Payload.Seq) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,14 +230,24 @@ func TestFetcher(t *testing.T) {
 	if fmt.Sprint(results) != fmt.Sprint(want) {
 		t.Fatalf("results %v, want %v", results, want)
 	}
+	// Only a newly used sequence number counts as a load.
+	newer, _ := Parse(signed(t, payload(12, edgeKey(t, StatusActive)), a), false)
+	set(newer)
+	f.Refresh(ctx)
+	f.Refresh(ctx)
+	if fmt.Sprint(loaded) != "[10 12]" {
+		t.Fatalf("loads %v", loaded)
+	}
 	// A restart with no network loads the cache, including its seq.
-	f2, err := NewFetcher(FetcherOptions{IDP: "okta", URL: "http://127.0.0.1:1/keyset", Roots: pin, CacheDir: cache})
+	var cacheLoads []uint64
+	f2, err := NewFetcher(FetcherOptions{IDP: "okta", URL: "http://127.0.0.1:1/keyset", Roots: pin, CacheDir: cache,
+		OnLoad: func(s *Set) { cacheLoads = append(cacheLoads, s.Payload.Seq) }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f2.Refresh(ctx)
-	if !f2.Loaded() || f2.Status().Seq != 10 || f2.Status().LastError == "" {
-		t.Fatalf("cache: %+v", f2.Status())
+	if !f2.Loaded() || f2.Status().Seq != 12 || f2.Status().LastError == "" || fmt.Sprint(cacheLoads) != "[12]" {
+		t.Fatalf("cache: %+v, loads %v", f2.Status(), cacheLoads)
 	}
 	// A cache signed by another root is ignored.
 	_ = os.WriteFile(filepath.Join(cache, "okta.keyset.json"), other.Raw, 0o600)
@@ -251,6 +267,39 @@ func TestFetcher(t *testing.T) {
 	cancel()
 	if !f3.Loaded() {
 		t.Fatal("Start did not fetch")
+	}
+}
+
+// TestFetcherRetriesFirstFetchSoon: a guard that starts before its edge
+// must not wait a whole poll interval for its first key set.
+func TestFetcherRetriesFirstFetchSoon(t *testing.T) {
+	a, _ := roots(t)
+	s, _ := Parse(signed(t, payload(10, edgeKey(t, StatusActive)), a), false)
+	var up atomic.Bool
+	srv, _ := serve(t, func() *Set {
+		if !up.Load() {
+			return nil
+		}
+		return s
+	})
+	f, err := NewFetcher(FetcherOptions{IDP: "okta", URL: srv.URL, Roots: []keys.PublicKey{a.Public()}, Interval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.Start(ctx)
+	time.Sleep(100 * time.Millisecond)
+	if f.Loaded() {
+		t.Fatal("loaded while the edge was down")
+	}
+	up.Store(true)
+	deadline := time.Now().Add(5 * time.Second)
+	for !f.Loaded() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !f.Loaded() {
+		t.Fatal("first key set not fetched within 5s although the interval is 1h")
 	}
 }
 

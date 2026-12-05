@@ -1,0 +1,56 @@
+# Maps the sections of the pqproxy evidence report to the themes of:
+#   ASD's ACSC, CISA and NSA, "Post-quantum questions to ask your vendors"
+#   (November 2026), and NSA's CNSA 2.0 suite.
+# The document is referred to by title and date only; question numbers are
+# not used. See DECISIONS.md (Phase 7) for how the themes were chosen.
+source: >-
+  "Post-quantum questions to ask your vendors" (ASD's ACSC with CISA and NSA,
+  November 2026) and the Commercial National Security Algorithm Suite 2.0
+  (CNSA 2.0, NSA)
+themes:
+  - theme: Inventory of quantum-vulnerable cryptography
+    sections: [5, 4]
+    evidence: >-
+      Which signing algorithms, key IDs, key-set roots and TLS key exchange
+      groups are in use, and which identity providers, routes and clients
+      still depend on classical signatures only.
+  - theme: Migration plan and timeline
+    sections: [2, 3, 4]
+    evidence: >-
+      Share of logins verified with a post-quantum signature per identity
+      provider and protocol, its daily trend, when each rule moved to
+      enforce, and what is left to move.
+  - theme: Algorithms and parameter sets in use
+    sections: [5]
+    evidence: >-
+      ML-DSA and SLH-DSA parameter sets by key ID and count, the signer
+      algorithm per edge, and TLS groups (ML-KEM hybrids versus classical).
+      With profile cnsa2, only ML-DSA-87 and ML-KEM-1024 groups are allowed.
+  - theme: Key management and storage
+    sections: [5, 6]
+    evidence: >-
+      Signer backend per edge (local files, AWS KMS or Vault), key-set
+      rotation history (sequence numbers and issue dates) and the next
+      expiry.
+  - theme: Crypto agility
+    sections: [5, 6, 3]
+    evidence: >-
+      Several algorithms and keys accepted side by side, staged rotation
+      through signed key sets, and per-rule switching between monitor and
+      enforce without changing the identity provider or the apps.
+  - theme: Evidence of enforcement
+    sections: [2, 3]
+    evidence: >-
+      Denied requests by reason, monitor passes, and the enforcement history
+      from policy change events in the decision log.
+  - theme: Third-party and identity provider dependencies
+    sections: [2, 4, 5]
+    evidence: >-
+      Each identity provider and client by name, whether its logins are
+      countersigned by a pqproxy edge or signed natively with ML-DSA, and
+      which still send classical-only tokens.
+  - theme: CNSA 2.0 alignment
+    sections: [5, 8]
+    evidence: >-
+      Whether the CNSA 2.0 profile is on, and whether every algorithm seen
+      in the period is in the CNSA 2.0 suite (ML-DSA-87, ML-KEM-1024).

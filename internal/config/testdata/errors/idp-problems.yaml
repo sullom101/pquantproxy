@@ -10,3 +10,5 @@ idps:
   - {name: c4, countersigned_by: {keyset_url: "not a url", roots: [r.pub], algorithms: [RSA]}}
   - {name: n1, native: {jwks_url: "::", algorithms: [ES256]}}
 tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: "h:2"}]
+listen: 127.0.0.1:8443
+routes: [{name: app, role: guard, upstreams: ["http://127.0.0.1:1"]}]

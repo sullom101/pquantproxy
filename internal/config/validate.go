@@ -257,7 +257,9 @@ func (c *Config) validateIDPs(v *validator) {
 			v.add(f+".name", fmt.Sprintf("the IdP name %q is used twice", d.Name), "give each IdP its own name")
 		}
 		seen[d.Name] = true
-		if d.CountersignedBy == nil && d.Native == nil {
+		// A process without guard routes (a pure edge) uses the registry
+		// only to name the IdP it fronts; nothing is verified against it.
+		if d.CountersignedBy == nil && d.Native == nil && c.hasGuard() {
 			v.add(f, fmt.Sprintf("IdP %q has no way to be verified", d.Name), "add countersigned_by (a pqproxy edge signs for it) or native (it signs ML-DSA itself), or both")
 		}
 		if cb := d.CountersignedBy; cb != nil {
@@ -267,7 +269,7 @@ func (c *Config) validateIDPs(v *validator) {
 			case cb.KeysetURL != "" && cb.KeysDir != "":
 				v.add(f+".countersigned_by", "set keyset_url or keys_dir, not both", "keep keyset_url (keys update by themselves) or keys_dir (no network), and remove the other")
 			case cb.KeysetURL != "" && len(cb.Roots) == 0:
-				v.add(f+".countersigned_by.roots", "a key set from keyset_url must be checked against a pinned root", "copy the edge's root public key here and list it: roots: [trust/edge-root.pub]")
+				v.add(f+".countersigned_by.roots", "a key set from keyset_url must be checked against a pinned root", "copy the edge's root public key here and list it: roots: [trust/root.jwk]")
 			}
 			if cb.KeysetURL != "" {
 				if u, err := url.Parse(cb.KeysetURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -533,4 +535,13 @@ func (c *Config) validateTunnels(v *validator) {
 			v.add(f+".tls_policy", fmt.Sprintf("profile cnsa2 requires ML-KEM-1024 key exchange, but the tunnel uses %q", t.TLSPolicy), "remove tls_policy or set it to cnsa2")
 		}
 	}
+}
+
+func (c *Config) hasGuard() bool {
+	for i := range c.Routes {
+		if c.Routes[i].Role == RoleGuard {
+			return true
+		}
+	}
+	return false
 }

@@ -1,0 +1,2 @@
+Decisions go to standard output only. The evidence report (pqproxy report) reads decision log files, and lines lost from the console are lost from the evidence.
+Fix: Set decision_log.path to a file such as /var/log/pqproxy/decisions.jsonl, or make sure your log collector keeps these lines for your audit period.

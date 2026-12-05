@@ -93,7 +93,7 @@ func TestStaticKeysetWarnings(t *testing.T) {
 		p := filepath.Join(td, name+".json")
 		_ = os.WriteFile(p, raw, 0o600)
 		var got []string
-		checkStaticKeyset(p, func(f string, _ ...any) { got = append(got, f) })
+		checkStaticKeyset(p, func(_, problem, _ string) { got = append(got, problem) })
 		if (name == "fine") != (len(got) == 0) {
 			t.Errorf("%s: warnings %v", name, got)
 		}
@@ -102,7 +102,7 @@ func TestStaticKeysetWarnings(t *testing.T) {
 			t.Errorf("keyset show %s:\n%s", name, o)
 		}
 	}
-	checkStaticKeyset(filepath.Join(td, "none.json"), func(string, ...any) { t.Error("warned about a missing file") })
+	checkStaticKeyset(filepath.Join(td, "none.json"), func(string, string, string) { t.Error("warned about a missing file") })
 }
 
 func pubB64(pk keys.PublicKey) string { return jose.FromPublicKey(pk).Pub }

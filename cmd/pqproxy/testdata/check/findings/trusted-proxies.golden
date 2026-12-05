@@ -1,0 +1,2 @@
+authz.trusted_proxies includes 0.0.0.0/0, so almost any machine can send X-Forwarded-* headers and choose which host, path and client a request is checked as.
+Fix: List only your gateways' addresses, for example 10.0.12.5/32.

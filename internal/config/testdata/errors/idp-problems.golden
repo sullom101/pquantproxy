@@ -1,4 +1,4 @@
-config has 13 problems:
+config has 14 problems:
   - idps[0].name: an IdP needs a name
     Fix: add name: <short-name>, for example okta-staff
   - idps[1].name: the name unknown is reserved for logins from IdPs not in the registry
@@ -12,7 +12,7 @@ config has 13 problems:
   - idps[5].countersigned_by: set keyset_url or keys_dir, not both
     Fix: keep keyset_url (keys update by themselves) or keys_dir (no network), and remove the other
   - idps[6].countersigned_by.roots: a key set from keyset_url must be checked against a pinned root
-    Fix: copy the edge's root public key here and list it: roots: [trust/edge-root.pub]
+    Fix: copy the edge's root public key here and list it: roots: [trust/root.jwk]
   - idps[7].countersigned_by.keyset_url: "not a url" is not a URL
     Fix: write it like https://edge.internal/.well-known/pqproxy/keyset
   - idps[7].countersigned_by.algorithms[0]: "RSA" is not a countersignature algorithm
@@ -25,3 +25,5 @@ config has 13 problems:
     Fix: write it like https://idp.example.com/keys, or remove it to use OIDC discovery
   - idps[8].native.algorithms[0]: "ES256" is not a native token algorithm
     Fix: use ML-DSA-44, ML-DSA-65 or ML-DSA-87
+  - tls: route "app" accepts client connections, so the listener needs TLS
+    Fix: add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pqproxy init

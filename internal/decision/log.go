@@ -32,7 +32,7 @@ const MinSubjectKeySize = 32
 // Line is one line of the decision log.
 type Line struct {
 	Time       string  `json:"ts"`
-	Type       string  `json:"type"` // decision | policy_change
+	Type       string  `json:"type"` // decision | policy_change | keyset_loaded
 	RequestID  string  `json:"request_id,omitempty"`
 	Route      string  `json:"route,omitempty"`
 	IDP        string  `json:"idp,omitempty"`
@@ -50,6 +50,12 @@ type Line struct {
 	TLSGroup   string  `json:"tls_group,omitempty"`
 	OldMode    string  `json:"old_mode,omitempty"`
 	NewMode    string  `json:"new_mode,omitempty"`
+	// keyset_loaded only.
+	Seq       uint64   `json:"seq,omitempty"`
+	IssuedAt  string   `json:"issued_at,omitempty"`
+	ExpiresAt string   `json:"expires_at,omitempty"`
+	KIDs      []string `json:"kids,omitempty"`
+	RootAlg   string   `json:"root_alg,omitempty"`
 }
 
 const tsFormat = "2006-01-02T15:04:05.000Z07:00"
@@ -190,6 +196,17 @@ func (l *Log) Decision(d Decision) {
 // that did not exist before, new for one that was removed).
 func (l *Log) PolicyChange(rule, oldMode, newMode string) {
 	l.push(item{line: Line{Time: l.now().UTC().Format(tsFormat), Type: "policy_change", Rule: rule, OldMode: oldMode, NewMode: newMode}})
+}
+
+// KeysetLoaded records that a guard started using a key set: the IdP, its
+// sequence number, when it was issued and expires, its key IDs and the
+// algorithm of the root that signed it. The evidence report builds the
+// rotation history from these lines.
+func (l *Log) KeysetLoaded(idp string, seq uint64, issued, expires time.Time, kids []string, rootAlg string) {
+	l.push(item{line: Line{
+		Time: l.now().UTC().Format(tsFormat), Type: "keyset_loaded", IDP: idp, Seq: seq,
+		IssuedAt: issued.UTC().Format(tsFormat), ExpiresAt: expires.UTC().Format(tsFormat), KIDs: kids, RootAlg: rootAlg,
+	}})
 }
 
 // push queues a line. When the queue is full, an allowed decision is

@@ -420,3 +420,167 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Vault HTTP timeout** is 30 s, an outer limit. Token signing has its own
   2 s deadline from the breaker, and SLH-DSA root signatures (key-set
   publishing) can take several seconds.
+
+## Phase 7: Operator experience
+
+- **init v2 replaces the 0.2 flag form.** `pqproxy init -idp/-app/-client`
+  is gone; `init edge|guard|egress|quickstart` replace it (0.3 is a breaking
+  release; the demo script, compose file and README use the new form).
+- **Trust bundles** are a folder with `idp.json` (the IdP registry entry,
+  with paths relative to the bundle), the files it names (`root.jwk`,
+  `edge-ca.pem` for a self-signed edge, or `keys/` for an egress) and a
+  README. `init guard -trust A,B` copies each into `trust/<idp-name>/` and
+  rewrites the paths. A machine-readable file avoids parsing a YAML snippet.
+- **Edge-only processes** no longer need `countersigned_by` or `native` on
+  their IdP: with no guard route nothing is verified against the registry,
+  and a KMS or Vault edge has no public-key folder to name. The rule still
+  applies whenever a guard route exists.
+- **init edge public URL** (for the bundle's `keyset_url`):
+  `https://<idp-host or listen IP or localhost>:<port>`, overridable with
+  `-public-url`. The listen IP is used because `localhost` may resolve to
+  `::1` while the edge listens on `127.0.0.1`.
+- **Interactive init** asks only for missing required values, and only when
+  stdin is a terminal; otherwise it lists the missing flags and exits 2.
+- **Remote signers in init** write `token_file: vault-token` for Vault (the
+  operator adds the token or switches to Kubernetes/AppRole), and put the
+  "create the key" steps before "check" in `NEXT_STEPS.md`.
+- **`check -offline` with KMS or Vault** builds with a throwaway local key of
+  the same algorithm (and a throwaway SLH-DSA root for a Transit root), so it
+  contacts nothing and still checks everything else. The summary says the
+  key was not contacted.
+- **First key-set fetch retries** after 1 s, doubling up to the poll
+  interval, until a set is loaded, so a guard started before its edge is
+  ready within seconds instead of a minute.
+- **Gateway snippet sizes.** Header need per algorithm is estimated as 2 KiB
+  (original token) + base64url signature + 600 bytes. NGINX buffers get a
+  power of two with 25% headroom: 16k for ML-DSA, 32k when SLH-DSA is
+  accepted. Envoy's default 60 KiB header limit needs no change. Istio
+  (`envoyExtAuthzGrpc` with `includeRequestBodyInCheck`) and Envoy Gateway
+  (`SecurityPolicy` v1alpha1 `extAuth.grpc` with `bodyToExtAuth`) snippets
+  follow those projects' documented fields; Phase 9 integration tests run
+  them for real.
+- **check v2 output.** Always three parts: "What this proxy will do",
+  "Problems that stop it from starting", "Things to look at" (numbered, each
+  with `Fix:`). Each finding has a stable `check` ID in `-json` (for CI
+  filters): local-key, tls-pq-preferred, self-signed-cert, cert-expiry,
+  cert-host, plain-listener, trusted-proxies, private-keys-in-trust,
+  monitor-mode, single-upstream, plain-upstream, upstream-unreachable,
+  issuer-overlap, keyset-expiring, keyset-fetch, plain-tunnel, header-limit,
+  cnsa2, decision-log-stdout, replicas, enforce-coverage, coverage-unknown.
+- **Readable private keys** are a startup problem, not advice: the key
+  loader already refuses them with the `chmod 600` fix, so the old advice
+  could never show and was removed.
+- **"Production-looking"** (for the decision-log check) means a guard with a
+  real (not self-signed) certificate, or an authz listener on a non-loopback
+  address.
+- **trusted_proxies too broad** means an IPv4 prefix shorter than /8 or an
+  IPv6 prefix shorter than /16 (0.0.0.0/0 and ::/0 included).
+- **Header limit** comes from `-gateway-limit` or from
+  `large_client_header_buffers` in `nginx-pqproxy.conf` next to the config
+  (written by `init guard -gateway nginx`), and is compared with the
+  largest header an accepted countersignature algorithm needs.
+- **Coverage before enforce** (`check -admin`) uses the 24 h window of
+  `/coverage` and warns for each enforced route, or enforced IdP rule, that
+  still saw monitor passes. The `/coverage` document type
+  (`internal/coverage`) is defined here and served in Task 7.4.
+- **Online key-set check.** Without `-offline`, check fetches and verifies
+  each guard's `keyset_url` against its pinned roots and warns when it
+  cannot, or when the set expires within 14 days.
+- **Header budget counts the encoded token.** `countersign.HeaderBudget`
+  now adds the base64url size of a 2 KiB token (2,731 bytes) plus 800
+  bytes of header name, protected header and payload. The first estimate
+  used the raw token size and was about 700 bytes short; a test now signs a
+  real wrapped header with every algorithm and checks it fits.
+- **scan: CBOM schema and validator.** The CycloneDX 1.6 schema files
+  (`bom-1.6.schema.json`, `spdx.schema.json`, `jsf-0.82.schema.json`) are
+  copied from cyclonedx-go v0.12.0 into `internal/cbom/testdata/`. No JSON
+  Schema library is on the allowlist, so the test carries a small draft-07
+  validator for the keywords the schema uses. It fails on any keyword it
+  does not implement, and a test checks that it rejects broken documents.
+- **scan: security levels.** `nistQuantumSecurityLevel` follows FIPS
+  203/204/205 (ML-DSA-44/65/87 = 2/3/5, SLH-DSA-SHAKE-128s/256s = 1/5,
+  ML-KEM-768/1024 = 3/5). A hybrid TLS group gets its ML-KEM level.
+  Classical algorithms get 0. SHA-256 is level 2 and SHA-384/512 level 4,
+  from NIST's collision-based categories.
+- **scan: header probe sizes.** The largest probe is 11 KB, as PLAN asks,
+  so the scan can confirm ML-DSA-65 and ML-DSA-87 fit but not
+  SLH-DSA-SHAKE-128s (about 13.7 KB). It says so as INFO instead of
+  guessing. A probe counts as refused on 400, 413, 431 or 494 (unless the
+  plain request got the same status) or on a dropped connection. The advice
+  sizes buffers for ML-DSA-87 with a quarter of headroom (16k), with the
+  SLH-DSA size in brackets (32k).
+- **scan: exit codes and credentials.** Exit 0 when every target was read
+  (warnings do not fail the command), 1 when a target could not be read
+  at all, 2 for a bad command line. URLs with a user name or password are
+  refused. Requests carry no cookies, Authorization header or client
+  certificate. `-ca FILE` adds private CAs to the system roots.
+- **coverage: 5-minute buckets.** The rolling 1 h and 24 h windows are
+  sums of 5-minute buckets (288 per day), so a window can include up to 5
+  minutes more than its name says. Counts since start are kept separately.
+  Memory is bounded: at most 200 clients per row and bucket (the rest count
+  as `(other)`) and 10,000 IdP/route/protocol rows. Restarting a guard
+  resets its counts; the decision log is the long-term record (Task 7.6).
+- **coverage: what counts.** CHECKED is every request except `off`.
+  PQ-SIGNED is `allow` (a valid post-quantum signature). Coverage is
+  PQ-SIGNED ÷ CHECKED. "Ready to enforce?" is yes when there were no
+  monitor passes in the window and at least `-min` (default 100) checked
+  requests. Denials do not block readiness: they are already blocked.
+- **coverage: merging.** `pqproxy coverage` sums the rows of every guard.
+  Client lists merge each guard's top 5, so a client that is in no guard's
+  top list is not named. The command exits 1 if any guard could not be
+  read, after printing what the others reported.
+- **enforce/monitor: in-place YAML edits.** The YAML file is parsed with
+  yaml.v3 only to find positions. The command then changes just the bytes
+  of the `mode` value, or inserts one line or one rule block, so comments,
+  key order and layout stay the same. Configs written in flow style
+  (`{...}`) are refused with a request to edit by hand. JSON configs are
+  rewritten with sorted keys and two-space indentation. The edited bytes
+  must load as a config before they are written, and they are written
+  atomically with the file's existing permissions.
+- **enforce/monitor: targets.** `-route NAME` (also the default
+  `route-<n>` names), `-rule NAME`, or `-idp NAME`. For `-idp`, the rule
+  whose match is only that IdP changes; if there is none, a rule
+  `idp-<name>` is appended to `policy.rules`. Route modes and earlier
+  rules win over that rule, so the command prints a note for each one
+  that can.
+- **enforce: when it refuses (without -force).** Any guard's `/coverage`
+  cannot be read, no admin address is known, the guards saw no checked
+  requests for the target in 24 h, any monitor pass for the target in
+  24 h, or fewer than 2 guard copies. The copy count comes from
+  `-replicas`, else `replicaCount` in `-helm-values`, else how many guards
+  answered. "No traffic" also refuses: without data nobody can say who
+  would be blocked.
+- **enforce/monitor: follow-up.** Both print `kill -HUP $(pgrep -x
+  pqproxy)` and `helm upgrade pqproxy deploy/helm/pqproxy --reuse-values
+  --set-file config=FILE`. Phase 10's chart takes the config through a
+  `config` value so this command works as printed.
+- **report: questionnaire source.** The ASD/CISA/NSA document
+  "Post-quantum questions to ask your vendors" (November 2026) is listed on
+  cyber.gov.au, but both the PDF and the page timed out from the build
+  machine on 2026-12-05, so it could not be read. As PLAN asks,
+  `internal/report/mapping.yaml` refers to it by title and date, uses
+  PLAN's themes rather than the document's headings, and invents no
+  question numbers. When the document can be read, re-map by its headings.
+- **report: key rotation history.** Guards now write a `keyset_loaded`
+  line to the decision log each time they start using a key set (the
+  cached one at start, then each new sequence number): IdP, seq, issue
+  and expiry times, key IDs and root algorithm. Section 6 is built from
+  these lines, deduplicated by IdP and seq. Guards that use a key folder
+  log none; section 5's first and last use of each key ID covers them.
+- **report: privacy.** The report reads but never writes request IDs or
+  subjects. The decision log has no IP field. With `-include-subjects
+  -subject-key FILE`, users with unsigned logins are listed as
+  `hmac:` plus the first 24 hex characters of HMAC-SHA256(key, subject).
+  Both flags are required together.
+- **report: HTML check.** No HTML validator is on the allowlist. The test
+  parses the page: doctype, every element closed in order, no scripts and
+  no external `src`/`href`. html/template escapes all data.
+- **report: period.** `-since 30d` (days or a Go duration) ending now.
+  Lines that are not valid JSON are counted and reported in section 8.
+  Files are gzip-decompressed when they start with the gzip magic bytes,
+  whatever their name.
+- **SIGHUP test waits longer for the edge.** Since init v2, edges have an
+  SLH-DSA-SHAKE-256s root, and the edge signs its key set with it at start
+  and on each reload. Under the race detector one SLH-DSA signature takes
+  over 20 seconds, so `TestServeReloadsOnSIGHUP` now allows 3 minutes for
+  readiness and for the reload to finish. Its assertions are unchanged.

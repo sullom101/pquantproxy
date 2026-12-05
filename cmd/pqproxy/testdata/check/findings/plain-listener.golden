@@ -1,0 +1,2 @@
+The listener 0.0.0.0:8480 can be reached from other machines, and anything that connects gets its requests signed.
+Fix: Set listen: 127.0.0.1:<port>.

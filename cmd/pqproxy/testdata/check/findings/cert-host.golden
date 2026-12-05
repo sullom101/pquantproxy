@@ -1,0 +1,2 @@
+The certificate <dir>/real.pem does not cover the host name login.example.com.
+Fix: Use a certificate that lists login.example.com, or remove it from hosts.

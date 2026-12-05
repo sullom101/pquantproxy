@@ -1,0 +1,5 @@
+config has 2 problems:
+  - tls: route "login" accepts client connections, so the listener needs TLS
+    Fix: add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pqproxy init
+  - tunnels[0]: tunnel "tunnel-1" needs listen and upstream
+    Fix: set listen (where clients connect) and upstream (host:port to forward to)

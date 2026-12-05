@@ -6,9 +6,9 @@ Usage:
 
 Commands:
   run       run the proxy
-  init      create keys, a TLS certificate and a config file
+  init      create a ready-to-run folder: config, keys, test certificate and next steps
   check     explain what a config does and list what to fix
-  scan      check identity providers and apps for post-quantum readiness
+  scan      check an identity provider and apps for post-quantum readiness
   coverage  show how much traffic carries post-quantum signatures right now
   report    write an evidence report from decision logs
   enforce   switch a route or IdP from monitor to enforce
@@ -69,124 +69,277 @@ Flags:
       single-route mode, edge only: wrap access tokens (false adds a detached countersignature field instead) (default true)
 
 $ pqproxy init -h
-pqproxy init: create keys, a TLS certificate and a config file
+pqproxy init: create a ready-to-run folder: config, keys, test certificate and next steps
 
 Usage:
-  pqproxy init (-idp URL | -app URL -trust DIR | -client URL) [flags]
+  pqproxy init <command> [flags]
 
-Say what you want to protect:
-
-  Your identity provider (Keycloak, ADFS, your own login service):
-    pqproxy init -idp http://127.0.0.1:8080
-
-  An app or API that accepts tokens or SAML logins:
-    pqproxy init -app http://127.0.0.1:3000 -trust ./pq-idp/pub
-
-  Both, behind one gateway (needs a host name for each):
-    pqproxy init -idp http://idp:8080 -idp-host login.example.com \
-                 -app http://api:3000 -app-host api.example.com
-
-  A program that calls another service (SCIM provisioning, backend jobs):
-    pqproxy init -client https://scim.vendor.example
+Commands:
+  edge        set up the proxy in front of your identity provider (it adds post-quantum countersignatures)
+  guard       set up the check in front of an app or API, for your gateway or standalone
+  egress      set up the proxy beside a program that calls another service (SCIM, backend jobs)
+  quickstart  set up an edge and a guard that run on one laptop with the demo identity provider and API
 
 Example:
-  pqproxy init -dir ./pq-idp -idp http://127.0.0.1:8080
+  pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080
+
+$ pqproxy init edge -h
+pqproxy init edge: set up the proxy in front of your identity provider (it adds post-quantum countersignatures)
+
+Usage:
+  pqproxy init edge -dir DIR -idp-url URL [-idp-name NAME] [-idp-host HOST] [-signer local|aws-kms|vault-kv|vault-transit] [-cnsa2]
+
+Example:
+  pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
 
 Flags:
   -admin string
-      address for health checks and metrics (default 127.0.0.1:9090)
-  -app string
-      address of the app or API to protect; comma-separate several copies
-  -app-host string
-      public host name of the app or API
+      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
   -cert string
       your TLS certificate (default: a self-signed one for testing)
-  -client string
-      address of a remote service your program calls
-  -client-ca string
-      with -client: CA file for the remote service, if it is not publicly trusted
   -cnsa2
-      use the CNSA 2.0 suite (ML-KEM-1024, ML-DSA-87)
+      use the CNSA 2.0 suite (ML-KEM-1024 key exchange, ML-DSA-87 signatures)
   -dir string
-      folder to create (default ./pq)
-  -enforce
-      with -app: block unsigned logins from the start (default: monitor first)
-  -idp string
-      address of your identity provider; comma-separate several copies
+      folder to create (default pq-edge)
   -idp-host string
-      public host name of the identity provider
+      public host name of the identity provider, for example login.example.com
+  -idp-name string
+      short name for the identity provider, used in logs, policy rules and guards (default idp)
+  -idp-url string
+      address of your identity provider; comma-separate several copies
+  -issuer string
+      the iss value in the identity provider's tokens; comma-separate several
+  -keep-existing
+      do nothing if the folder is already set up
+  -key string
+      your TLS private key
+  -kms-key-id string
+      with -signer aws-kms: ARN or alias of the ML-DSA KMS key
+  -listen string
+      listener address (default :8443)
+  -public-url string
+      URL guards use to reach this edge (default: https://<idp-host or localhost>:<port>)
+  -signer string
+      where the signing key lives: local (a file, for trials), aws-kms, vault-kv or vault-transit (default local)
+  -vault-addr string
+      with -signer vault-*: Vault address, for example https://vault:8200
+  -vault-key string
+      with -signer vault-transit: Transit key name; with vault-kv: MOUNT/PATH of the secret, for example secret/pqproxy/edge
+
+$ pqproxy init guard -h
+pqproxy init guard: set up the check in front of an app or API, for your gateway or standalone
+
+Usage:
+  pqproxy init guard -dir DIR -gateway envoy|istio|envoy-gateway|nginx|traefik|caddy|none -trust BUNDLE [-app-url URL] [-app-host HOST] [-enforce]
+
+Example:
+  pqproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
+
+Flags:
+  -admin string
+      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
+  -app-host string
+      host name of the app or API, for example api.example.com
+  -app-url string
+      with -gateway none: address of the app or API; comma-separate several copies
+  -cert string
+      your TLS certificate (default: a self-signed one for testing)
+  -dir string
+      folder to create (default pq-guard)
+  -enforce
+      block unsigned logins from the start (for tests and demos; the default is monitor first)
+  -gateway string
+      what sits in front of the app: envoy, istio, envoy-gateway, nginx, traefik, caddy, none (none: pqproxy is the reverse proxy)
   -keep-existing
       do nothing if the folder is already set up
   -key string
       your TLS private key
   -listen string
-      listener address (default :8443, or 127.0.0.1:8480 for -client)
+      listener address (default :8443)
+  -trust pqproxy init edge
+      trust bundle folder from pqproxy init edge or `init egress`; comma-separate several
+
+$ pqproxy init egress -h
+pqproxy init egress: set up the proxy beside a program that calls another service (SCIM, backend jobs)
+
+Usage:
+  pqproxy init egress -dir DIR -target URL [-name NAME] [-target-ca FILE]
+
+Example:
+  pqproxy init egress -dir pq-out -target https://api.partner.example
+
+Flags:
+  -admin string
+      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
+  -cnsa2
+      use the CNSA 2.0 suite (ML-KEM-1024 key exchange, ML-DSA-87 signatures)
+  -dir string
+      folder to create (default pq-out)
+  -keep-existing
+      do nothing if the folder is already set up
+  -listen string
+      listener address (default 127.0.0.1:8480)
   -name string
-      short name for the identity provider, used in logs and policy rules (default idp)
-  -trust pqproxy init -idp
-      with -app only: the pub folder created by pqproxy init -idp; comma-separate several
+      name the guards on the far side use for this proxy in their IdP list (default egress)
+  -target string
+      address of the remote service your program calls; comma-separate several copies
+  -target-ca string
+      CA file for the remote service, if it is not publicly trusted
+
+$ pqproxy init quickstart -h
+pqproxy init quickstart: set up an edge and a guard that run on one laptop with the demo identity provider and API
+
+Usage:
+  pqproxy init quickstart -dir DIR
+
+Example:
+  pqproxy init quickstart -dir pq-demo
+
+Flags:
+  -dir string
+      folder to create (default pq-demo)
 
 $ pqproxy check -h
 pqproxy check: explain what a config does and list what to fix
 
 Usage:
-  pqproxy check -config FILE [-offline] [-json]
+  pqproxy check -config FILE [-offline] [-json] [-gateway-limit 8k] [-replicas N] [-admin URL[,URL...]]
 
 Example:
   pqproxy check -config pqproxy.yaml
 
 Flags:
+  -admin string
+      admin address of running guards (http://host:9090); before enforce, warns if they still let unsigned requests through
   -config string
       config file to check (default pqproxy.yaml)
+  -gateway-limit string
+      largest request header your gateway accepts, for example 8k (default: read from nginx-pqproxy.conf next to the config, if there)
   -json
-      print the result as JSON
+      print the result as JSON (for CI)
   -offline
-      do not connect to upstream services
+      do not connect to upstreams, key sets, KMS or Vault
+  -replicas int
+      how many copies of this proxy run (the Helm chart passes replicaCount)
 
 $ pqproxy scan -h
-pqproxy scan: check identity providers and apps for post-quantum readiness
+pqproxy scan: check an identity provider and apps for post-quantum readiness
 
 Usage:
-  pqproxy scan -idp URL [-out FILE]
+  pqproxy scan -issuer URL [-saml-metadata URL] [-endpoint URL]... [-probe-headers] [-cbom FILE] [-json]
 
 Example:
-  pqproxy scan -idp https://login.example.com
+  pqproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com -cbom crypto.cdx.json
+
+Flags:
+  -ca string
+      PEM file with extra CA certificates to trust (for private identity providers)
+  -cbom string
+      also write a CycloneDX 1.6 cryptography bill of materials to this file
+  -endpoint value
+      URL of an app or API to check (repeat, or give a comma list)
+  -issuer string
+      OpenID Connect issuer URL of the identity provider
+  -json
+      print the result as JSON (for CI)
+  -probe-headers
+      send a few test requests with large dummy headers to each -endpoint, to find its header size limit (this sends test traffic)
+  -saml-metadata string
+      URL of the identity provider's SAML metadata
+  -timeout duration
+      time limit for each request or TLS handshake (default 10s)
 
 $ pqproxy coverage -h
 pqproxy coverage: show how much traffic carries post-quantum signatures right now
 
 Usage:
-  pqproxy coverage -admin URL[,URL...] [-since 1h] [-json]
+  pqproxy coverage -admin URL[,URL...] [-window 1h|24h|since_start] [-min N] [-json]
 
 Example:
-  pqproxy coverage -admin http://127.0.0.1:9090
+  pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+
+Flags:
+  -admin value
+      admin address of each guard (http://host:9090); repeat or give a comma list
+  -json
+      print the merged report as JSON
+  -min int
+      checked requests a route needs before it can be called ready to enforce (default 100)
+  -window string
+      time window: 1h, 24h or since_start (default 24h)
 
 $ pqproxy report -h
 pqproxy report: write an evidence report from decision logs
 
 Usage:
-  pqproxy report -logs GLOB -config FILE [-since 30d] [-format md|html|json] -out FILE
+  pqproxy report -logs GLOB[,GLOB...] -config FILE [-since 30d] [-format md|html|json] [-out FILE] [-status URL[,URL...]] [-include-subjects -subject-key FILE]
 
 Example:
-  pqproxy report -logs '/var/log/pqproxy/*.jsonl' -config pqproxy.yaml -out report.md
+  pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pqproxy.yaml -out report.html
+
+Flags:
+  -config string
+      the config in force now (default pqproxy.yaml)
+  -format string
+      md, html or json (default: from the -out file name, else md)
+  -include-subjects
+      list users with unsigned logins, as keyed hashes (needs -subject-key)
+  -logs value
+      decision log files (a glob; rotated .gz files are read too); repeat or give a comma list
+  -out string
+      file to write (default: print to the terminal)
+  -since string
+      how far back to report, for example 7d, 30d or 72h (default 30d)
+  -status value
+      admin address of each edge (http://host:9090), to list its signer backend
+  -subject-key string
+      file with the HMAC key for -include-subjects (at least 32 random bytes)
 
 $ pqproxy enforce -h
 pqproxy enforce: switch a route or IdP from monitor to enforce
 
 Usage:
-  pqproxy enforce -config FILE (-route NAME | -idp NAME) [-force]
+  pqproxy enforce -config FILE (-route NAME | -idp NAME | -rule NAME) [-admin URL[,URL...]] [-replicas N | -helm-values FILE] [-force]
 
 Example:
   pqproxy enforce -config pqproxy.yaml -route billing
+
+Flags:
+  -admin value
+      admin address of each guard (http://host:9090); default: the admin address in the config
+  -config string
+      config file to change (default pqproxy.yaml)
+  -force
+      enforce even if the guards still let unsigned requests through, or run fewer than 2 copies
+  -helm-values string
+      Helm values file to read replicaCount from
+  -idp string
+      IdP name: changes the policy rule for that IdP (added if missing)
+  -replicas int
+      how many guard copies run (default: how many guards answered on -admin)
+  -route string
+      route name
+  -rule string
+      policy rule name
 
 $ pqproxy monitor -h
 pqproxy monitor: switch a route or IdP back to monitor (log, do not block)
 
 Usage:
-  pqproxy monitor -config FILE (-route NAME | -idp NAME)
+  pqproxy monitor -config FILE (-route NAME | -idp NAME | -rule NAME)
 
 Example:
   pqproxy monitor -config pqproxy.yaml -route billing
+
+Flags:
+  -config string
+      config file to change (default pqproxy.yaml)
+  -idp string
+      IdP name: changes the policy rule for that IdP (added if missing)
+  -route string
+      route name
+  -rule string
+      policy rule name
 
 $ pqproxy keys -h
 pqproxy keys: create, list, rotate and share signing keys

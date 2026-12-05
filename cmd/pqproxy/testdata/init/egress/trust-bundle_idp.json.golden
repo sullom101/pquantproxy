@@ -1,0 +1,6 @@
+{
+  "name": "billing-sync",
+  "countersigned_by": {
+    "keys_dir": "keys"
+  }
+}

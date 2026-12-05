@@ -27,7 +27,9 @@ import (
 	"time"
 
 	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/coverage"
 	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pqproxy/internal/keyset"
 	"github.com/sullom101/pqproxy/internal/metrics"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/proxy"
@@ -73,6 +75,7 @@ type Server struct {
 	draining atomic.Bool
 	lastErr  atomic.Pointer[string]
 	dlog     *decision.Log
+	cov      *coverage.Counter
 
 	mu        sync.Mutex
 	inlineLn  net.Listener
@@ -96,7 +99,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	s := &Server{opts: opts, log: opts.Log, m: opts.Metrics}
+	s := &Server{opts: opts, log: opts.Log, m: opts.Metrics, cov: coverage.NewCounter(nil)}
 	empty := ""
 	s.lastErr.Store(&empty)
 	dlog, err := openDecisionLog(cfg.DecisionLog, s.m)
@@ -396,10 +399,27 @@ func (s *Server) hooks() proxy.Hooks {
 		OnDecision:    s.record,
 		OnJWKSFetch:   func(idp, result string) { s.m.NativeJWKSFetch.Inc(idp, result) },
 		OnKeysetFetch: func(idp, result string) { s.m.KeysetFetch.Inc(idp, result) },
+		OnKeysetLoad:  s.keysetLoaded,
 		OnCountersign: func(route, kind, result string) {
 			s.m.Countersign.Inc(route, kind, result)
 		},
 	}
+}
+
+// keysetLoaded logs a key set the guard started using.
+func (s *Server) keysetLoaded(ks *keyset.Set) {
+	p := ks.Payload
+	kids := make([]string, len(p.Keys))
+	for i, k := range p.Keys {
+		kids[i] = k.KID
+	}
+	var algs []string
+	for _, sig := range ks.Doc.Signatures {
+		if !slices.Contains(algs, sig.Alg) {
+			algs = append(algs, sig.Alg)
+		}
+	}
+	s.dlog.KeysetLoaded(p.IDP, p.Seq, time.Unix(p.IAT, 0), time.Unix(p.Exp, 0), kids, strings.Join(algs, ","))
 }
 
 // record counts and logs one guard decision.
@@ -409,6 +429,7 @@ func (s *Server) record(d decision.Decision) {
 	if !d.Time.IsZero() {
 		s.m.DecisionSeconds.Observe(time.Since(d.Time).Seconds(), d.Front)
 	}
+	s.cov.Add(d)
 	s.dlog.Decision(d)
 }
 
@@ -509,7 +530,7 @@ func (s *Server) refreshGauges() {
 	}
 }
 
-// AdminHandler serves /healthz, /readyz, /status and /metrics.
+// AdminHandler serves /healthz, /readyz, /status, /coverage and /metrics.
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
 	// Liveness: the process is running. Never depends on upstreams, so an
@@ -532,11 +553,25 @@ func (s *Server) AdminHandler() http.Handler {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(s.Status())
 	})
+	mux.HandleFunc("GET /coverage", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(s.Coverage())
+	})
 	mux.Handle("GET /metrics", s.m.Registry.Handler())
 	mux.HandleFunc("GET /keyset", func(w http.ResponseWriter, r *http.Request) {
 		s.cur.Load().rt.ServeKeyset(w, r)
 	})
 	return mux
+}
+
+// Coverage returns the decision counts served at /coverage.
+func (s *Server) Coverage() *coverage.Report {
+	if s.cov == nil {
+		return coverage.NewCounter(nil).Report()
+	}
+	return s.cov.Report()
 }
 
 // RouteStatus describes one route at /status.

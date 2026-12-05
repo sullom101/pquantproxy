@@ -40,7 +40,10 @@ type FetcherOptions struct {
 	Skew     time.Duration
 	Log      *slog.Logger
 	OnFetch  func(idp, result string)
-	Now      func() time.Time
+	// OnLoad is called with each key set the fetcher starts using: the
+	// cached one at start, then every newly fetched sequence number.
+	OnLoad func(*Set)
+	Now    func() time.Time
 }
 
 // Fetcher keeps one IdP's key set up to date. It is a keys.Verifier for the
@@ -71,6 +74,9 @@ func NewFetcher(o FetcherOptions) (*Fetcher, error) {
 	if o.OnFetch == nil {
 		o.OnFetch = func(string, string) {}
 	}
+	if o.OnLoad == nil {
+		o.OnLoad = func(*Set) {}
+	}
 	if len(o.Roots) == 0 {
 		return nil, errors.New("a key set needs at least one pinned root")
 	}
@@ -92,6 +98,7 @@ func NewFetcher(o FetcherOptions) (*Fetcher, error) {
 				o.Log.Warn("ignoring the cached key set", "idp", o.IDP, "file", f.cachePath(), "err", err)
 			} else {
 				f.set = s
+				o.OnLoad(s)
 				if fi, err := os.Stat(f.cachePath()); err == nil {
 					f.okAt = fi.ModTime()
 				}
@@ -104,12 +111,18 @@ func NewFetcher(o FetcherOptions) (*Fetcher, error) {
 func (f *Fetcher) cachePath() string { return filepath.Join(f.o.CacheDir, f.o.IDP+cacheSuffix) }
 
 // Start fetches now and then every interval (with jitter) until ctx ends.
+// Until the first set is loaded it retries sooner: after 1 s, doubling up
+// to the interval, so a guard that starts before its edge is ready quickly.
 func (f *Fetcher) Start(ctx context.Context) {
 	go func() {
+		retry := time.Second
 		for {
 			f.Refresh(ctx)
 			// Up to 10% jitter so a fleet does not poll in step.
 			d := f.o.Interval + rand.N(f.o.Interval/10+1) //nolint:gosec // jitter, not a secret
+			if !f.Loaded() {
+				d, retry = min(retry, d), min(retry*2, f.o.Interval)
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -177,8 +190,12 @@ func (f *Fetcher) fetch(ctx context.Context) error {
 		return err
 	}
 	f.mu.Lock()
+	changed := f.set == nil || f.set.Payload.Seq != s.Payload.Seq
 	f.set, f.etag = s, resp.Header.Get("ETag")
 	f.mu.Unlock()
+	if changed {
+		f.o.OnLoad(s)
+	}
 	if f.o.CacheDir != "" {
 		if err := writeAtomic(f.o.CacheDir, f.cachePath(), raw); err != nil {
 			f.o.Log.Warn("cannot save the key set cache; a restart without network will not verify until a fetch succeeds", "idp", f.o.IDP, "err", err)

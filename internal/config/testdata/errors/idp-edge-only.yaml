@@ -1,0 +1,6 @@
+version: 2
+listen: 127.0.0.1:8443
+signer: {local: {dir: keys}}
+idps: [{name: corp}]
+routes: [{name: login, role: edge, idp: corp, upstreams: ["http://127.0.0.1:1"]}]
+tunnels: [{mode: out, listen: "127.0.0.1:1", upstream: ""}]

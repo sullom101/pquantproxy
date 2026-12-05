@@ -51,6 +51,7 @@ type Hooks struct {
 	OnJWKSFetch   func(idp, result string)
 	OnCountersign func(route, kind, result string)
 	OnKeysetFetch func(idp, result string)
+	OnKeysetLoad  func(*keyset.Set)
 }
 
 // KeysetStatus describes every key set this guard fetches.
@@ -190,7 +191,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 		in := sset.info()
 		log.Info("signing key loaded", "backend", in.Backend, "kid", in.KID, "algorithm", in.Algorithm, "fallback_kid", in.Fallback)
 	}
-	verifier, owners, algs, fetchers, err := loadVerifier(c, log, hooks.OnKeysetFetch)
+	verifier, owners, algs, fetchers, err := loadVerifier(c, log, hooks.OnKeysetFetch, hooks.OnKeysetLoad)
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +367,7 @@ func issuerURL(r *config.Route) string {
 // key sets. Each IdP contributes only keys of the algorithms it accepts. It
 // also returns who trusts each key, every accepted algorithm, and the key
 // set fetchers (not started).
-func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result string)) (keys.Verifier, func(string) []string, []keys.Algorithm, []*keyset.Fetcher, error) {
+func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result string), onLoad func(*keyset.Set)) (keys.Verifier, func(string) []string, []keys.Algorithm, []*keyset.Fetcher, error) {
 	var vs []keys.Verifier
 	var algs []keys.Algorithm
 	var fetchers []*keyset.Fetcher
@@ -420,7 +421,7 @@ func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result s
 			}
 			f, err := keyset.NewFetcher(keyset.FetcherOptions{
 				IDP: d.Name, URL: cb.KeysetURL, Roots: roots, Algs: allowed, CacheDir: cache, CA: cb.CA,
-				Skew: c.ClockSkew.D(), Log: log, OnFetch: onFetch,
+				Skew: c.ClockSkew.D(), Log: log, OnFetch: onFetch, OnLoad: onLoad,
 			})
 			if err != nil {
 				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by: %w", d.Name, err)
