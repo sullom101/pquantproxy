@@ -40,21 +40,3 @@ func monitorCommand() *cli.Command {
 	return &cli.Command{Name: "monitor", Summary: "switch a route or IdP back to monitor (log, do not block)",
 		Usage: "-config FILE (-route NAME | -idp NAME)", Example: "pqproxy monitor -config pqproxy.yaml -route billing", Flags: notYet("monitor")}
 }
-
-func rootCommand() *cli.Command {
-	return &cli.Command{Name: "root", Summary: "manage the SLH-DSA root key that signs key sets",
-		Example: "pqproxy root init -dir root",
-		Subs: []*cli.Command{
-			{Name: "init", Summary: "create a root key", Usage: "-dir DIR", Example: "pqproxy root init -dir root", Flags: notYet("root init")},
-			{Name: "sign", Summary: "sign a key set with the root key", Usage: "-dir DIR -in FILE -out FILE", Example: "pqproxy root sign -dir root -in keyset.json -out keyset.signed.json", Flags: notYet("root sign")},
-			{Name: "verify", Summary: "check a signed key set against root public keys", Usage: "-roots FILES -in FILE", Example: "pqproxy root verify -roots root.pub -in keyset.signed.json", Flags: notYet("root verify")},
-		}}
-}
-
-func keysetCommand() *cli.Command {
-	return &cli.Command{Name: "keyset", Summary: "inspect signed key sets",
-		Example: "pqproxy keyset show -url https://edge.internal/.well-known/pqproxy/keyset",
-		Subs: []*cli.Command{
-			{Name: "show", Summary: "print a key set and check its signature", Usage: "-url URL | -file FILE [-roots FILES]", Example: "pqproxy keyset show -file keyset.json -roots root.pub", Flags: notYet("keyset show")},
-		}}
-}

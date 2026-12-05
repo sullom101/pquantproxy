@@ -57,6 +57,7 @@ Front doors for gateways that ask pqproxy whether to let a request through. Omit
 | `authz.grpc_tls.key` | text | Server private key (PEM). |
 | `authz.grpc_tls.client_ca` | text | CA that signs gateway client certificates. When set, gateways must present one. |
 | `authz.max_in_flight` | number | Checks handled at once before new ones are refused quickly with UNAVAILABLE. Default: 4096. |
+| `authz.tls_group_header` | true/false | Trust the x-pq-tls-group header from the gateway as the key exchange the client used. Set only if the gateway always sets or removes it. Default: false. |
 
 ## `signer`
 
@@ -101,7 +102,8 @@ Key-set publishing (edge only). (section)
 | `keyset.publish.validity` | duration | How long a published key set stays valid. Default: 168h. |
 | `keyset.publish.root` | section | Where the SLH-DSA root key that signs the key set lives. |
 | `keyset.publish.root.type` | text | local or vault-transit (slh-dsa key). Default: local. |
-| `keyset.publish.root.dir` | text | Root key folder created by: pqproxy root init -dir <folder>. |
+| `keyset.publish.root.dir` | text | Root key folder created by: pqproxy root init -dir <folder>. The edge signs the key set itself (online root). |
+| `keyset.publish.root.file` | text | Instead of dir: a key set signed offline with pqproxy root sign. The edge serves it as is; re-sign it before it expires (pqproxy check warns 14 days ahead). |
 | `keyset.publish.root.transit` | section | Transit key, for type vault-transit (uses signer.vault for the address and login). |
 | `keyset.publish.root.transit.mount` | text | Transit mount. Default: transit. |
 | `keyset.publish.root.transit.key` | text | Key name (type ml-dsa or slh-dsa). |
@@ -120,7 +122,8 @@ The IdP registry: one entry per identity provider you run. (list of sections)
 | `idps[].countersigned_by.roots` | list of text | Pinned SLH-DSA root public keys that must sign the key set. |
 | `idps[].countersigned_by.keys_dir` | text | Folder of public keys copied from the edge, instead of keyset_url (no network needed). |
 | `idps[].countersigned_by.algorithms` | list of text | Countersignature algorithms accepted from this edge. Default: ML-DSA-44, ML-DSA-65, ML-DSA-87. Add SLH-DSA-SHAKE-128s for back-channel break-glass routes. |
-| `idps[].countersigned_by.cache_dir` | text | Folder for the last good key set, so a restart without network still verifies. Default: none. |
+| `idps[].countersigned_by.ca` | text | CA bundle for the edge's certificate, for keyset_url. Default: system roots. |
+| `idps[].countersigned_by.cache_dir` | text | Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pqproxy if it exists and is writable, else ./cache. |
 | `idps[].native` | section | The IdP signs ML-DSA tokens itself (RFC 9964). |
 | `idps[].native.jwks_url` | text | JWKS URL. Empty: found through OIDC discovery of the first issuer. |
 | `idps[].native.audiences` | list of text | Accepted aud values. |
@@ -163,7 +166,7 @@ The host names and paths this process serves, and the role it plays for each. (l
 | `routes[].match.path_prefix` | text | Path prefix. Default: /. |
 | `routes[].mode` | text | Shorthand for a policy rule for this route: monitor, enforce or off. |
 | `routes[].upstreams` | list of text | Inline roles: URLs of the protected service. List several copies for failover. |
-| `routes[].idp` | text | Edge: the IdP from the registry this edge fronts. Its name goes into every countersignature. |
+| `routes[].idp` | text | Edge: the IdP from the registry this edge fronts. Egress (optional): the name the guards on the far side use for this egress in their IdP registry. It goes into every countersignature. |
 | `routes[].token_paths` | list of text | Edge: token endpoint paths whose responses are countersigned. Default: well-known IdP token endpoints. |
 | `routes[].wrap` | true/false | Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true. |
 | `routes[].max_ttl` | duration | Edge: longest countersignature lifetime. Default: 1h. |

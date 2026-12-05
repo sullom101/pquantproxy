@@ -3,12 +3,15 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/sullom101/pqproxy/internal/decision"
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/keyset"
 	"github.com/sullom101/pqproxy/internal/native"
 	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/pqtls"
@@ -33,12 +37,69 @@ type Runtime struct {
 	authz   []AuthzRoute // most specific first
 	native  *native.Verifier
 	cancel  context.CancelFunc
+
+	fetchers  []*keyset.Fetcher
+	publisher *keyset.Publisher
+	static    *keyset.Set
+	publishAt string
 }
 
 // Hooks lets the caller count and log what the runtime does.
 type Hooks struct {
-	OnDecision  func(decision.Decision)
-	OnJWKSFetch func(idp, result string)
+	OnDecision    func(decision.Decision)
+	OnJWKSFetch   func(idp, result string)
+	OnCountersign func(route, kind, result string)
+	OnKeysetFetch func(idp, result string)
+}
+
+// KeysetStatus describes every key set this guard fetches.
+func (rt *Runtime) KeysetStatus() []keyset.Status {
+	out := make([]keyset.Status, 0, len(rt.fetchers))
+	for _, f := range rt.fetchers {
+		out = append(out, f.Status())
+	}
+	return out
+}
+
+// KeysReady reports whether every fetched key set is loaded (from the
+// network or the disk cache). An expired set still counts: an expired key
+// set must not cause an outage.
+func (rt *Runtime) KeysReady() bool {
+	for _, f := range rt.fetchers {
+		if !f.Loaded() {
+			return false
+		}
+	}
+	return true
+}
+
+// PublishedKeyset returns the key set this edge publishes, or nil.
+func (rt *Runtime) PublishedKeyset() *keyset.Set {
+	if rt.publisher != nil {
+		return rt.publisher.Current()
+	}
+	return rt.static
+}
+
+// KeysetPath is the URL path the key set is served at ("" if none).
+func (rt *Runtime) KeysetPath() string { return rt.publishAt }
+
+// ServeKeyset writes the published key set.
+func (rt *Runtime) ServeKeyset(w http.ResponseWriter, r *http.Request) {
+	s := rt.PublishedKeyset()
+	if s == nil {
+		http.Error(w, "no key set is published yet", http.StatusServiceUnavailable)
+		return
+	}
+	etag := fmt.Sprintf("%q", strconv.FormatUint(s.Payload.Seq, 10))
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(s.Raw)
 }
 
 // nativeAdapter lets a *native.Verifier serve as the guard's NativeVerifier.
@@ -87,8 +148,8 @@ func (rt *Runtime) MatchAuthz(host, path string) (AuthzRoute, bool) {
 // Hooks (all may be nil) receive guard decisions and key fetch results.
 // Only inline routes get a handler here; authz routes are served by the
 // gateway front doors.
-func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
-	onDecision := h.OnDecision
+func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
+	onDecision := hooks.OnDecision
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := &Runtime{certs: map[string]*tls.Certificate{}, pools: map[string]*upstream.Pool{}, cancel: cancel}
 	ok := false
@@ -113,20 +174,37 @@ func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
 	}
 	var signer keys.Signer
 	var ownKeys keys.Verifier
+	var store *local.Store
 	if c.Signer != nil && c.Signs() {
 		var err error
-		if signer, ownKeys, err = loadSigner(c.Signer); err != nil {
+		if signer, store, err = loadSigner(c.Signer); err != nil {
 			return nil, err
 		}
+		ownKeys = store
 	}
-	verifier, owners, algs, err := loadVerifier(c, log)
+	verifier, owners, algs, fetchers, err := loadVerifier(c, log, hooks.OnKeysetFetch)
 	if err != nil {
+		return nil, err
+	}
+	rt.fetchers = fetchers
+	for _, f := range fetchers {
+		f.Start(ctx)
+	}
+	unavailable := func(idp string) bool {
+		for _, f := range fetchers {
+			if f.IDP() == idp {
+				return !f.Loaded()
+			}
+		}
+		return false
+	}
+	if err := rt.loadPublisher(ctx, c, store, log); err != nil {
 		return nil, err
 	}
 	skew := c.ClockSkew.D()
 	engine, registry := policy.New(c), policy.NewRegistry(c.IDPs)
 	var nat NativeVerifier
-	if nv, err := loadNative(c, log, skew, h.OnJWKSFetch); err != nil {
+	if nv, err := loadNative(c, log, skew, hooks.OnJWKSFetch); err != nil {
 		return nil, err
 	} else if nv != nil {
 		rt.native = nv
@@ -140,7 +218,7 @@ func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
 	var routes []route
 	guardOpts := func(r *config.Route) GuardOptions {
 		return GuardOptions{
-			Verifier: verifier, KeyOwners: owners, Native: nat, Policy: engine, Registry: registry, OnDecision: onDecision,
+			Verifier: verifier, KeyOwners: owners, Unavailable: unavailable, Native: nat, Policy: engine, Registry: registry, OnDecision: onDecision,
 			FormFields: r.FormFields, Algs: algs, Skew: skew, MaxLifetime: MaxCountersigLifetime,
 			Log: log.With("route", r.Name),
 		}
@@ -180,6 +258,7 @@ func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
 				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
 				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
+				Route: r.Name, OnCountersign: hooks.OnCountersign,
 			})
 		case config.RoleGuard:
 			h = NewInlineGuard(NewGuardCore(guardOpts(r)), r.Name, pool, *r.PreserveHost, rlog)
@@ -187,7 +266,16 @@ func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
 			if !hasHTTPS(r.Upstreams) {
 				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
 			}
-			h = NewEgress(EgressConfig{Backend: pool, Signer: signer, Iss: issuerURL(r), TTL: r.EgressTTL.D(), Log: rlog})
+			es := signer
+			if r.CountersignAlgorithm != "" {
+				if es, err = store.SignerFor(keys.Algorithm(r.CountersignAlgorithm)); err != nil {
+					return nil, fmt.Errorf("route %q countersign_algorithm: %w. Create one with: pqproxy keys generate -dir %s -alg %s", r.Name, err, c.Signer.Local.Dir, r.CountersignAlgorithm)
+				}
+			}
+			h = NewEgress(EgressConfig{
+				Backend: pool, Signer: es, Iss: issuerURL(r), IDP: r.IDP, TTL: r.EgressTTL.D(), Log: rlog,
+				Route: r.Name, OnCountersign: hooks.OnCountersign,
+			})
 		}
 		routes = append(routes, route{r.Match.Host, r.Match.PathPrefix, h})
 	}
@@ -205,6 +293,10 @@ func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
 		return len(rt.authz[i].Path) > len(rt.authz[j].Path)
 	})
 	rt.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rt.publishAt != "" && r.URL.Path == rt.publishAt && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			rt.ServeKeyset(w, r)
+			return
+		}
 		host := hostOnly(r.Host)
 		for _, rr := range routes {
 			if rr.host != "" && rr.host != host {
@@ -258,7 +350,7 @@ func issuerURL(r *config.Route) string {
 	return "https://" + r.Match.Host
 }
 
-func loadSigner(s *config.Signer) (keys.Signer, keys.Verifier, error) {
+func loadSigner(s *config.Signer) (keys.Signer, *local.Store, error) {
 	if s.Type != config.SignerLocal {
 		return nil, nil, fmt.Errorf("signer.type %q is not supported by this build yet; use signer.type: local", s.Type)
 	}
@@ -273,24 +365,19 @@ func loadSigner(s *config.Signer) (keys.Signer, keys.Verifier, error) {
 	return sg, st, nil
 }
 
-// loadVerifier merges the trusted keys of every IdP. Each IDP contributes
-// only keys of the algorithms it accepts. It also returns, for every key,
-// the IdPs that trust it, and every accepted algorithm.
-func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, map[string][]string, []keys.Algorithm, error) {
+// loadVerifier joins the trusted keys of every IdP: key folders and fetched
+// key sets. Each IdP contributes only keys of the algorithms it accepts. It
+// also returns who trusts each key, every accepted algorithm, and the key
+// set fetchers (not started).
+func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result string)) (keys.Verifier, func(string) []string, []keys.Algorithm, []*keyset.Fetcher, error) {
 	var vs []keys.Verifier
 	var algs []keys.Algorithm
+	var fetchers []*keyset.Fetcher
 	owners := map[string][]string{}
 	for _, d := range c.IDPs {
 		cb := d.CountersignedBy
-		if cb == nil || cb.KeysDir == "" {
+		if cb == nil {
 			continue
-		}
-		st, err := local.Load(cb.KeysDir)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
-		}
-		if st.HasPrivate() {
-			log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
 		}
 		accept := cb.Algorithms
 		if len(accept) == 0 {
@@ -304,20 +391,131 @@ func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, map[string
 				algs = append(algs, alg)
 			}
 		}
-		var pks []keys.PublicKey
-		for _, pk := range st.Keys() {
-			if slices.Contains(allowed, pk.Alg) {
-				pks = append(pks, pk)
-				owners[pk.KID] = append(owners[pk.KID], d.Name)
+		switch {
+		case cb.KeysDir != "":
+			st, err := local.Load(cb.KeysDir)
+			if err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
+			}
+			if st.HasPrivate() {
+				log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
+			}
+			var pks []keys.PublicKey
+			for _, pk := range st.Keys() {
+				if slices.Contains(allowed, pk.Alg) {
+					pks = append(pks, pk)
+					owners[pk.KID] = append(owners[pk.KID], d.Name)
+				}
+			}
+			set, err := keys.NewSet(pks...)
+			if err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
+			}
+			vs = append(vs, set)
+		case cb.KeysetURL != "":
+			roots, err := keyset.ReadRoots(cb.Roots)
+			if err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.roots: %w", d.Name, err)
+			}
+			cache := cb.CacheDir
+			if cache == "" {
+				cache = DefaultCacheDir()
+			}
+			f, err := keyset.NewFetcher(keyset.FetcherOptions{
+				IDP: d.Name, URL: cb.KeysetURL, Roots: roots, Algs: allowed, CacheDir: cache, CA: cb.CA,
+				Skew: c.ClockSkew.D(), Log: log, OnFetch: onFetch,
+			})
+			if err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by: %w", d.Name, err)
+			}
+			fetchers = append(fetchers, f)
+			vs = append(vs, f)
+		}
+	}
+	ownersOf := func(kid string) []string {
+		out := slices.Clone(owners[kid])
+		for _, f := range fetchers {
+			if _, ok := f.Lookup(kid); ok && !slices.Contains(out, f.IDP()) {
+				out = append(out, f.IDP())
 			}
 		}
-		set, err := keys.NewSet(pks...)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
-		}
-		vs = append(vs, set)
+		return out
 	}
-	return keys.Merge(vs...), owners, algs, nil
+	return keys.Join(vs...), ownersOf, algs, fetchers, nil
+}
+
+// DefaultCacheDir is where fetched key sets are cached when cache_dir is not
+// set: /var/lib/pqproxy if it exists and is writable, else ./cache.
+func DefaultCacheDir() string {
+	const sys = "/var/lib/pqproxy"
+	if fi, err := os.Stat(sys); err == nil && fi.IsDir() {
+		if f, err := os.CreateTemp(sys, ".probe-*"); err == nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+			return sys
+		}
+	}
+	return "cache"
+}
+
+// loadPublisher sets up key-set publishing on an edge.
+func (rt *Runtime) loadPublisher(ctx context.Context, c *config.Config, store *local.Store, log *slog.Logger) error {
+	if c.Keyset == nil || c.Keyset.Publish == nil {
+		return nil
+	}
+	p := c.Keyset.Publish
+	rt.publishAt = p.Path
+	var edge *config.Route
+	maxTTL := time.Duration(0)
+	for i := range c.Routes {
+		r := &c.Routes[i]
+		if r.Role == config.RoleEdge {
+			if edge == nil {
+				edge = r
+			}
+			maxTTL = max(maxTTL, r.MaxTTL.D(), r.FormTTL.D())
+		}
+	}
+	if edge == nil {
+		return errors.New("keyset.publish: there is no edge route")
+	}
+	switch {
+	case p.Root.Type != config.SignerLocal:
+		return fmt.Errorf("keyset.publish.root.type %q is not supported by this build yet; use type: local", p.Root.Type)
+	case p.Root.File != "":
+		st, err := keyset.LoadStatic(p.Root.File, nil)
+		if err != nil {
+			return fmt.Errorf("keyset.publish.root.file: %w", err)
+		}
+		rt.static = st.Set
+		if store != nil {
+			if active := store.ActiveID; !slices.ContainsFunc(st.Set.Payload.Keys, func(k keyset.Key) bool { return k.KID == active }) {
+				log.Warn("the pre-signed key set does not list the active signing key, so guards that use it will refuse new logins; sign a new one with pqproxy root sign", "file", p.Root.File, "active", active)
+			}
+		}
+		return nil
+	}
+	if store == nil {
+		return errors.New("keyset.publish: the signer's keys are needed to build the key set")
+	}
+	rs, err := local.Load(p.Root.Dir)
+	if err != nil {
+		return fmt.Errorf("keyset.publish.root.dir: %w. Create a root with: pqproxy root init -dir %s", err, p.Root.Dir)
+	}
+	root, err := rs.Signer()
+	if err != nil {
+		return fmt.Errorf("keyset.publish.root.dir: %w", err)
+	}
+	pub := &keyset.Publisher{
+		Source: store, Root: root, Issuer: issuerURL(edge), IDP: edge.IDP,
+		Validity: p.Validity.D(), MaxTTL: maxTTL, SeqDir: store.Dir, Log: log,
+	}
+	if _, err := pub.Publish(ctx); err != nil {
+		return fmt.Errorf("keyset.publish: %w", err)
+	}
+	rt.publisher = pub
+	go pub.Run(ctx, time.Minute)
+	return nil
 }
 
 // loadNative builds the verifier for IdPs that sign tokens with ML-DSA

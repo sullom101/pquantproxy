@@ -216,8 +216,25 @@ func (c *Config) validateKeyset(v *validator) {
 	if !slices.Contains(rootTypes, p.Root.Type) {
 		v.add("keyset.publish.root.type", fmt.Sprintf("%q is not a root type", p.Root.Type), "set it to local or vault-transit")
 	}
-	if p.Root.Type == SignerLocal && p.Root.Dir == "" {
-		v.add("keyset.publish.root.dir", "a local root needs a folder", "set keyset.publish.root.dir: root, and create the root with: pqproxy root init -dir root")
+	switch {
+	case p.Root.Type == SignerLocal && p.Root.Dir == "" && p.Root.File == "":
+		v.add("keyset.publish.root.dir", "a local root needs a folder (online signing) or a pre-signed file", "set keyset.publish.root.dir: root, and create the root with: pqproxy root init -dir root")
+	case p.Root.Dir != "" && p.Root.File != "":
+		v.add("keyset.publish.root", "set dir or file, not both", "keep dir (the edge signs) or file (signed offline with pqproxy root sign)")
+	case p.Root.Type != SignerLocal && p.Root.File != "":
+		v.add("keyset.publish.root.file", "a pre-signed file is only used with type local", "remove file, or set type: local")
+	}
+	idps := map[string]bool{}
+	for _, r := range c.Routes {
+		if r.Role == RoleEdge {
+			idps[r.IDP] = true
+		}
+	}
+	switch {
+	case len(idps) == 0:
+		v.add("keyset.publish", "only an edge publishes a key set, and this config has no edge route", "add an edge route, or remove keyset.publish")
+	case len(idps) > 1:
+		v.add("keyset.publish", fmt.Sprintf("a key set names one IdP, but the edge routes here front %d IdPs", len(idps)), "run one edge process per IdP, or remove keyset.publish")
 	}
 	if p.Root.Type == SignerVaultTransit && (p.Root.Transit == nil || p.Root.Transit.Key == "" || c.Signer == nil || c.Signer.Vault == nil) {
 		v.add("keyset.publish.root.transit", "a vault-transit root needs a Transit key and signer.vault settings", "set keyset.publish.root.transit.key and signer.vault")

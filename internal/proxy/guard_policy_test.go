@@ -63,7 +63,7 @@ func newPolicyGuard(t *testing.T, engine *policy.Engine, owners map[string][]str
 		{Name: "partner", Issuers: []string{"https://partner.example"}},
 	})
 	h := NewGuard(GuardConfig{
-		Backend: pool, Verifier: set, Route: "api", Policy: engine, Registry: reg, KeyOwners: owners,
+		Backend: pool, Verifier: set, Route: "api", Policy: engine, Registry: reg, KeyOwners: OwnerMap(owners),
 		OnDecision: func(d decision.Decision) {
 			g.mu.Lock()
 			g.got = append(g.got, d)

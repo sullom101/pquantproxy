@@ -307,7 +307,12 @@ func (s *Server) Addrs() map[string]string {
 
 // Ready reports whether the process should receive traffic: a config is
 // loaded, its keys were loaded, and it is not shutting down.
-func (s *Server) Ready() bool { return !s.draining.Load() && s.cur.Load() != nil }
+// For guards that fetch key sets, a set must be loaded (fetched or from the
+// disk cache); an expired set still counts.
+func (s *Server) Ready() bool {
+	st := s.cur.Load()
+	return !s.draining.Load() && st != nil && st.rt.KeysReady()
+}
 
 // Config returns the running config.
 func (s *Server) Config() *config.Config { return s.cur.Load().cfg }
@@ -388,8 +393,12 @@ func openDecisionLog(c config.DecisionLog, m *metrics.Set) (*decision.Log, error
 
 func (s *Server) hooks() proxy.Hooks {
 	return proxy.Hooks{
-		OnDecision:  s.record,
-		OnJWKSFetch: func(idp, result string) { s.m.NativeJWKSFetch.Inc(idp, result) },
+		OnDecision:    s.record,
+		OnJWKSFetch:   func(idp, result string) { s.m.NativeJWKSFetch.Inc(idp, result) },
+		OnKeysetFetch: func(idp, result string) { s.m.KeysetFetch.Inc(idp, result) },
+		OnCountersign: func(route, kind, result string) {
+			s.m.Countersign.Inc(route, kind, result)
+		},
 	}
 }
 
@@ -493,6 +502,11 @@ func (s *Server) refreshGauges() {
 			s.m.KeysetAge.Set(time.Since(n.FetchedAt).Seconds(), n.IDP)
 		}
 	}
+	for _, k := range st.rt.KeysetStatus() {
+		if !k.CurrentAt.IsZero() {
+			s.m.KeysetAge.Set(time.Since(k.CurrentAt).Seconds(), k.IDP)
+		}
+	}
 }
 
 // AdminHandler serves /healthz, /readyz, /status and /metrics.
@@ -503,7 +517,11 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
 		if !s.Ready() {
-			http.Error(w, "not ready: shutting down", http.StatusServiceUnavailable)
+			why := "shutting down"
+			if !s.draining.Load() {
+				why = "waiting for the first key set (see /status)"
+			}
+			http.Error(w, "not ready: "+why, http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = w.Write([]byte("ready\n"))
@@ -515,6 +533,9 @@ func (s *Server) AdminHandler() http.Handler {
 		_ = enc.Encode(s.Status())
 	})
 	mux.Handle("GET /metrics", s.m.Registry.Handler())
+	mux.HandleFunc("GET /keyset", func(w http.ResponseWriter, r *http.Request) {
+		s.cur.Load().rt.ServeKeyset(w, r)
+	})
 	return mux
 }
 
@@ -562,6 +583,14 @@ func (s *Server) Status() Status {
 	keysets := map[string]any{}
 	for _, n := range st.rt.NativeStatus() {
 		keysets[n.IDP] = map[string]any{"kind": "native_jwks", "keys": n.Keys, "fetched_at": n.FetchedAt, "last_error": n.LastError}
+	}
+	for _, k := range st.rt.KeysetStatus() {
+		keysets[k.IDP] = map[string]any{"kind": "keyset", "url": k.URL, "seq": k.Seq, "keys": k.Keys, "issued_at": k.IssuedAt,
+			"expires_at": k.ExpiresAt, "expired": k.Expired, "current_at": k.CurrentAt, "checked_at": k.CheckedAt, "last_error": k.LastError}
+	}
+	if p := st.rt.PublishedKeyset(); p != nil {
+		keysets["published"] = map[string]any{"kind": "published", "idp": p.Payload.IDP, "seq": p.Payload.Seq,
+			"issued_at": p.IssuedAt().UTC(), "expires_at": p.ExpiresAt().UTC(), "expired": p.Expired(time.Now())}
 	}
 	return Status{
 		Version: s.opts.Version, Commit: s.opts.Commit, ConfigFile: st.cfg.File,

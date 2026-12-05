@@ -262,3 +262,40 @@ func Merge(vs ...Verifier) Verifier {
 	}
 	return s
 }
+
+// Join returns a verifier that asks each v in order at lookup time, so
+// verifiers whose keys change (fetched key sets) stay current.
+func Join(vs ...Verifier) Verifier {
+	out := make(joined, 0, len(vs))
+	for _, v := range vs {
+		if v != nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+type joined []Verifier
+
+func (j joined) Lookup(kid string) (PublicKey, bool) {
+	for _, v := range j {
+		if pk, ok := v.Lookup(kid); ok {
+			return pk, true
+		}
+	}
+	return PublicKey{}, false
+}
+
+func (j joined) Keys() []PublicKey {
+	seen := map[string]bool{}
+	var out []PublicKey
+	for _, v := range j {
+		for _, k := range v.Keys() {
+			if !seen[k.KID] {
+				seen[k.KID] = true
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}

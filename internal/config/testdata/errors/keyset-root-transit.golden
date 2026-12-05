@@ -1,3 +1,5 @@
-config has 1 problem:
+config has 2 problems:
+  - keyset.publish: only an edge publishes a key set, and this config has no edge route
+    Fix: add an edge route, or remove keyset.publish
   - keyset.publish.root.transit: a vault-transit root needs a Transit key and signer.vault settings
     Fix: set keyset.publish.root.transit.key and signer.vault

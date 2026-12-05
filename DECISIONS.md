@@ -309,3 +309,63 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Assertion XML limits** are those of the plan (1 MiB decoded, depth 64,
   no DTDs, only the five predefined entities) and are now also used when
   policy reads an assertion's issuer, replacing Phase 3's own reader.
+
+## Phase 5
+
+- **Fallback signer as a breaker in `keys`.** `keys.Breaker` picks the key
+  per call (primary, or the fallback for 60 s after 2 failures in a row) and
+  wraps each call in the 2 s timeout. Edge and egress take an optional
+  `Fallback` signer; Phase 6 fills it from `signer.kms.fallback_key_id`. The
+  KID and algorithm in the JWS header always come from the signer that
+  actually signs.
+- **Old expvar counters removed from edge and egress.**
+  `pq_tokens_countersigned`, `pq_assertions_countersigned` and
+  `pq_sign_errors` are replaced by `pqproxy_countersign_total{route, kind,
+  result}`, where `kind` is the countersignature use.
+- **Egress `idp`.** Egress countersignatures carried no `idp`, so Phase 4
+  guards (which check that the key is trusted for the named IdP) refused
+  them as `unknown_kid`. Fix: an egress route may set `idp` (the name the far
+  guard uses for it); when a countersignature has no `idp`, the guard uses
+  the key's owner if exactly one IdP entry trusts that key, and refuses
+  otherwise. This keeps the rule that a key trusted for IdP A can never speak
+  for IdP B.
+- **SLH-DSA egress key.** `countersign_algorithm: SLH-DSA-SHAKE-128s` uses
+  the signer folder's active key if it is SLH-DSA, else the SLH-DSA key with
+  the lowest KID in the same folder. No second folder setting is needed.
+- **0.2 values.** `pqv1.` values (wrapped bearer, detached header or form
+  field) map to `countersign.ErrV1`, which is `malformed`; the guard log line
+  carries `hint="this is a pqproxy 0.2 countersignature; upgrade the edge"`.
+- **Key set roots.** `pqproxy root init` makes an ordinary key folder
+  holding one SLH-DSA key, plus `root.jwk` (an AKP JWK) for guards. It is
+  not `root.pub` because key folders read `*.pub` files as keys named by KID.
+  Pinned roots must be SLH-DSA. Tests use ML-DSA-44 roots (by widening
+  `RootAlgorithms` in `TestMain`) because SLH-DSA signing takes seconds under
+  the race detector; `TestSLHDSARoot` checks the production rule with a real
+  SLH-DSA root.
+- **Offline root file.** `keyset.publish.root.file` (new field) serves a set
+  signed by `pqproxy root sign`. `root sign -keys DIR -idp NAME` builds the
+  set from a key folder, so no separate "unsigned" step is needed; `-keyset-in`
+  adds a signature to an existing file (root rotation).
+- **Seq.** `seq = max(last + 1, now in seconds)`, with the last value kept in
+  `<signer dir>/keyset-seq`. It keeps growing even if that file is lost or
+  read-only. Several edge replicas may publish different seqs; guards keep
+  the highest and count the others as `rollback`.
+- **Retired keys.** `keys rotate --promote` records the old key in the
+  key folder's `retired` file with the time. The publisher lists a retired
+  key until `retired + max_ttl` (the largest max_ttl/form_ttl of the edge
+  routes); a retired key with no recorded time stays until deleted.
+- **Key set age** counts from the last time the set was confirmed current
+  (a 200 or 304), not from its `iat`, so the "stale for 1 h" alert works
+  even though sets are re-signed only every half validity.
+- **keyset_unavailable.** When a countersignature's key is unknown and the
+  (unverified) `idp` claim names an IdP whose fetched set has not loaded,
+  the reason is `keyset_unavailable` (503) instead of `unknown_kid`. The
+  claim only chooses between two refusals. `/readyz` fails until every
+  fetched set is loaded (network or cache); an expired set counts as loaded.
+- **One IdP per published set.** `keyset.publish` requires the edge routes
+  in that process to front exactly one IdP.
+- **countersigned_by.ca** (new field) for edges with an internal CA. Default
+  `cache_dir` is `/var/lib/pqproxy` when it exists and is writable, else
+  `./cache`.
+- **`pqproxy check` builds the runtime**, so with an online root it signs a
+  key set and advances `keyset-seq`. Harmless (seq only grows).
