@@ -105,7 +105,10 @@ func (p *IDP) Handler() http.Handler {
 // at /saml/acs, and exposes a SCIM user endpoint protected by a static
 // bearer token. It knows nothing about post-quantum cryptography.
 type API struct {
-	IDPKey    *rsa.PublicKey
+	IDPKey *rsa.PublicKey
+	// NativeKey, if set, is the ML-DSA key of an IdP that signs tokens
+	// itself; tokens it signed are accepted too.
+	NativeKey *keys.PublicKey
 	SCIMToken string
 	Now       func() time.Time
 
@@ -180,7 +183,13 @@ func (a *API) Handler() http.Handler {
 			http.Error(w, "missing bearer token", http.StatusUnauthorized)
 			return
 		}
-		claims, err := VerifyRS256(a.IDPKey, tok, a.Now())
+		var claims map[string]any
+		var err error
+		if a.NativeKey != nil && IsNative(tok) {
+			claims, err = VerifyNative(*a.NativeKey, tok, a.Now())
+		} else {
+			claims, err = VerifyRS256(a.IDPKey, tok, a.Now())
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
@@ -191,6 +200,8 @@ func (a *API) Handler() http.Handler {
 			"subject":        claims["sub"],
 			"pq_verified":    r.Header.Get("PQ-Verified-KID") != "",
 			"pq_kid":         r.Header.Get("PQ-Verified-KID"),
+			"verified_by":    r.Header.Get("PQ-Verified-By"),
+			"idp":            r.Header.Get("PQ-IdP"),
 			"client_tls_kex": r.Header.Get("PQ-TLS-Group"),
 		})
 	})

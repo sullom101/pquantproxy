@@ -75,3 +75,40 @@ func SignNative(ctx context.Context, s keys.Signer, claims map[string]any) (stri
 		return s.Sign(ctx, in)
 	})
 }
+
+// VerifyNative checks an ML-DSA JWT from SignNative against pub, and its
+// expiry, and returns the claims. It is how the demo API stands in for an
+// app that already understands post-quantum tokens.
+func VerifyNative(pub keys.PublicKey, token string, now time.Time) (map[string]any, error) {
+	j, err := jose.ParseCompact(token, []string{string(pub.Alg)})
+	if err != nil {
+		return nil, err
+	}
+	if err := keys.Verify(pub, j.SigningInput(), j.Signature); err != nil {
+		return nil, errors.New("jwt: bad signature")
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(j.Payload, &claims); err != nil {
+		return nil, err
+	}
+	if exp, ok := claims["exp"].(float64); !ok || now.Unix() >= int64(exp) {
+		return nil, errors.New("jwt: expired")
+	}
+	return claims, nil
+}
+
+// IsNative reports whether token's header names an ML-DSA algorithm.
+func IsNative(token string) bool {
+	h, _, ok := strings.Cut(token, ".")
+	if !ok {
+		return false
+	}
+	raw, err := b64.DecodeString(h)
+	if err != nil {
+		return false
+	}
+	var hdr struct {
+		Alg string `json:"alg"`
+	}
+	return json.Unmarshal(raw, &hdr) == nil && strings.HasPrefix(hdr.Alg, "ML-DSA-")
+}

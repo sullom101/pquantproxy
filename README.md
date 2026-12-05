@@ -1,179 +1,175 @@
-# pq-auth-proxy
+# pqproxy
 
-Put post-quantum protection in front of your login systems without changing them.
+**One post-quantum login policy across every identity provider you run, and the evidence to prove it is enforced.**
 
-`pqproxy` is one small program. You run it in front of your identity provider and in front of your apps. It does two things:
+<!-- The badges go live once the repository is public. -->
+[![CI](https://github.com/sullom101/pqproxy/actions/workflows/ci.yml/badge.svg)](https://github.com/sullom101/pqproxy/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/sullom101/pqproxy.svg)](https://pkg.go.dev/github.com/sullom101/pqproxy)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sullom101/pqproxy/badge)](https://scorecard.dev/viewer/?uri=github.com/sullom101/pqproxy)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/sullom101/pqproxy?include_prereleases)](https://github.com/sullom101/pqproxy/releases)
 
-1. **Encrypts connections so recordings can't be decrypted later.** Clients connect with TLS 1.3 using hybrid ML-KEM key exchange. Clients that can't do that are refused.
-2. **Adds a second, post-quantum signature to every login.** Tokens (OAuth, OpenID Connect), SAML and WS-Federation logins, and SCIM calls get an ML-DSA signature on top of the one your identity provider already makes. Apps behind the proxy accept a login only if that second signature is valid, so a login forged with a stolen or cracked RSA key is rejected.
+Most companies don't run one identity provider. There is a staff IdP, a customer IdP, a partner's SAML IdP, a Keycloak that a team set up years ago, and a provisioning tool calling SCIM with a static token. Every login they issue is signed with RSA or elliptic curves, which a large quantum computer would break.
 
-Your identity provider and your apps are not modified. You don't need to know cryptography to set it up: there are no algorithms to choose, and `pqproxy check` tells you in plain words what your setup does and what to fix.
+Each of those IdPs will add post-quantum signatures on its own schedule, and some never will. You can't switch them all on one day, and you can't change every app that checks their tokens.
 
-> **Status:** reference implementation. Not audited. Read [Limits](#limits) before relying on it.
+Meanwhile buyers already ask. Customers, auditors and the CNSA 2.0 vendor questionnaire want to know which logins are post-quantum protected today, and how you know.
 
-## Try it in one minute
+## Enforce · Policy · Evidence
 
-Needs Go 1.27 or newer. No other dependencies.
+**Enforce.** A pqproxy *edge* sits in front of each IdP and adds an ML-DSA countersignature to every token, SAML response and WS-Federation login it issues. A *guard* in front of each app checks it, either inline as a reverse proxy or behind your gateway through Envoy `ext_authz` or HTTP forward-auth. An IdP that already signs ML-DSA tokens needs no edge: the guard verifies those natively. Neither your IdPs nor your apps change.
+
+**Policy.** One config lists every IdP and how it is trusted. Rules decide `monitor`, `enforce` or `off` per IdP, protocol, route and path, so you can enforce your staff IdP while a partner's stays in monitor. `pqproxy enforce` switches one rule at a time, without a restart, and refuses while it would still block someone.
+
+**Evidence.** Every decision is written to a decision log with a reason code. `pqproxy report` turns the logs into a dated report: coverage per IdP, what was blocked, what still passes only because of monitor mode, which algorithms and keys are in use, and how that maps to the CNSA 2.0 questionnaire.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  C[Client] -- "ML-KEM TLS" --> E[pqproxy edge]
+  E --> I1[Legacy IdP<br/>RSA]
+  N[IdP with native<br/>ML-DSA tokens] -.-> C
+  C -- "token + ML-DSA countersignature" --> G[Gateway or<br/>pqproxy guard]
+  G -- "ext_authz / forward-auth" --> Q[pqproxy guards]
+  G --> A[Your app]
+  Q -- "decision log" --> R[pqproxy report]
+```
+
+The edge countersigns what the IdP issues and publishes its public keys as a key set signed by an SLH-DSA root. Guards fetch that key set, cache it, and check every login against the policy. A login forged with a stolen or cracked RSA key has no valid countersignature, so an enforced rule blocks it. The [concepts page](site/content/docs/concepts.md) explains each piece.
+
+## Quickstart in 5 minutes
+
+Needs Docker. This starts Keycloak, an edge, Envoy, guards and an echo API, then a client that walks through four requests and prints the evidence report:
 
 ```sh
-./scripts/demo.sh
+docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
 ```
 
-This starts a pretend identity provider and a pretend app that only know RSA, sets a proxy up in front of each with `pqproxy init`, and walks through a token login, a SAML login and a SCIM call, each followed by a forged version that gets blocked:
-
-```
-2. API call through the guard with the wrapped token
-   HTTP 200 {... "pq_verified":true,"subject":"billing-service"}
-3. API call with a classically valid token but no PQ countersignature
-   HTTP 401 post-quantum countersignature missing or invalid
-5. SAML login: the IdP's login form through the edge, posted to the app's guard
-   HTTP 200 {... "pq_verified":true,"saml_subject":"alice@example.com"}
-6. The same SAML response with the countersignature removed
-   HTTP 401 post-quantum countersignature missing or invalid
-7. SCIM: a legacy provisioning tool posts a user to the local egress proxy over plain HTTP
-   HTTP 201 {... "pq_verified":true,"userName":"bob@example.com"}
-8. The same SCIM token sent straight to the guard, as someone who stole it would
-   HTTP 401 post-quantum countersignature missing or invalid
+```text
+== 2. Call the enforced /orders route with it
+   ALLOWED  200  the guard checked the countersignature (key ml-dsa-65-...) and passed the original token to the app.
+== 3. Get a token straight from Keycloak, skipping the edge, and call /orders
+   BLOCKED  401  reason "missing": no post-quantum signature. A token forged with a broken IdP key gets the same answer.
+== 4. Call the /reports route (monitor mode) with the same unsigned token
+   PASSED (monitor)  200  the app got the request; the guard logged reason "missing" so you can see it before you enforce.
+== 5. Evidence: pqproxy report
+# Post-quantum login evidence report
+...
+quickstart: done. Allowed, blocked and monitor-mode requests all behaved as expected.
 ```
 
-With Docker: `docker compose up --build`, then read the `client` output.
+Clean up with `docker compose -f deploy/compose/quickstart/compose.yaml down -v`. The [quickstart page](site/content/docs/quickstart/_index.md) explains each step, and a test runs its commands exactly as written. No Docker? `make demo` runs a similar walk-through with Go only, including an IdP that signs ML-DSA tokens itself.
 
-## Set it up for real
+## Install
 
-Three commands per machine: `init` creates everything, `check` explains it, then run.
-
-**1. In front of your identity provider** (Keycloak, Entra ID, Okta, ADFS, your own login service):
+**Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pqproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
 
 ```sh
-pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
-pqproxy check -config pq-edge/pqproxy.yaml
-pqproxy run -config pq-edge/pqproxy.yaml
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity "https://github.com/sullom101/pqproxy/.github/workflows/release.yml@refs/tags/v${VERSION}" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --ignore-missing -c checksums.txt
 ```
 
-`init edge` creates a signing key, a key-set root, a test certificate, the config and `NEXT_STEPS.md`. It also creates `pq-edge/trust-bundle`: public material only. Copy that folder to each guard. For production keys use `-signer aws-kms`, `vault-transit` or `vault-kv` (see [docs/KEYS.md](docs/KEYS.md)).
+**Container.** `ghcr.io/sullom101/pqproxy:${VERSION}`, signed with cosign, with an SBOM attached. Pin it by digest in production.
 
-**2. In front of each app or API**, for the gateway you already run (or `none` to put pqproxy itself in front):
+**Helm.** `helm install pqproxy ./charts/pqproxy -n pqproxy --create-namespace -f my-values.yaml` ([guide](site/content/docs/kubernetes/_index.md)).
+
+**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`.
+
+## Works with
+
+| | Tested in CI | Documented |
+| --- | --- | --- |
+| **Gateways** | Envoy (`ext_authz`), NGINX and Traefik (forward-auth), Istio (nightly Kubernetes test), standalone inline guard | Envoy Gateway, Caddy |
+| **Identity providers** | Keycloak, the demo IdP with native ML-DSA tokens | Entra ID, Okta, Auth0, ADFS, authentik, Authelia, Ping, Cognito |
+| **Key stores** | Vault KV, local files | AWS KMS, Vault Transit (Enterprise), OpenBao |
+
+Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_index.md), IdP guides in [site/content/docs/idps](site/content/docs/idps/_index.md), and ready-to-copy configs in [deploy/](deploy/README.md). AWS KMS and Vault Transit are tested against fakes of their APIs, not the real services.
+
+## Roll out in five commands
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy run -config pq-guard/pqproxy.yaml
-```
-
-`-gateway` is one of `envoy`, `istio`, `envoy-gateway`, `nginx`, `traefik`, `caddy` or `none`; init writes the matching gateway snippet next to the config. The guard starts in **monitor** mode: it logs logins that lack the new signature but lets them through, so nothing breaks on day one. When monitor passes stay at zero, switch it on with `pqproxy enforce -config pq-guard/pqproxy.yaml -route app`. The proxy notices the change by itself; no restart.
-
-**3. Roll out in five commands.** Each prints what to do next.
-
-```sh
-pqproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com -cbom crypto.cdx.json
-pqproxy init edge ...  &&  pqproxy init guard ...
+pqproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com
+pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp   # then: init guard
 pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
-pqproxy enforce -config pq-guard/pqproxy.yaml -route app
+pqproxy enforce -config pq-guard/pqproxy.yaml -idp corp
 pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pq-guard/pqproxy.yaml -out evidence.html
 ```
 
-`scan` reads your identity provider and apps (it never sends credentials) and writes a CycloneDX 1.6 cryptography bill of materials. `coverage` shows, per IdP and route, how much traffic carries a post-quantum signature and whether it is ready to enforce. `enforce` refuses while guards still let unsigned requests through or fewer than two guards run; `pqproxy monitor` undoes it. `report` writes evidence for auditors and vendor questionnaires.
+`scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`. Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `coverage` shows, per IdP and route, whether it is safe to enforce. The [rollout guide](site/content/docs/rollout.md) walks through each step.
 
-**3. Beside a program that calls another service** (SCIM provisioning, backend jobs):
+## Example policy
 
-```sh
-pqproxy init egress -dir pq-out -target https://api.partner.example
-pqproxy run -config pq-out/pqproxy.yaml
+```yaml
+version: 2
+idps:
+  - name: okta-staff
+    issuers: ["https://corp.okta.com/oauth2/default"]
+    countersigned_by:
+      keyset_url: https://edge-okta.internal/.well-known/pqproxy/keyset
+      roots: [trust/okta-root.jwk]
+  - name: pq-idp
+    issuers: ["https://login.example.com"]
+    native: {audiences: [orders-api]}
+policy:
+  default: {mode: monitor}
+  rules:
+    - {name: enforce-staff, match: {idp: okta-staff}, mode: enforce}
+    - {name: scim-everywhere, match: {protocol: scim}, mode: enforce, accept: [countersig]}
+    - {name: health, match: {path_prefix: /healthz}, mode: off}
 ```
 
-Then point the program at `http://127.0.0.1:8480` instead of the remote address, and give the receiving side's guard `pq-out/trust-bundle`.
+Every setting is in the [config reference](site/content/docs/reference/config.md).
 
-To try everything on one laptop: `pqproxy init quickstart -dir pq-demo`. Run `pqproxy init <edge|guard|egress> -h` for all options; on a terminal, init asks for anything you leave out. Add `-cnsa2` for the CNSA 2.0 parameter sets (ML-KEM-1024, ML-DSA-87).
+## What the evidence looks like
 
-### What `pqproxy check` looks like
+From `pqproxy report -format md`, after `make demo`:
 
-```
-What this proxy will do
+| IdP | Protocol | Checked | PQ-verified | Share | By countersignature | By native ML-DSA | Monitor passes | Denied |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| idp | oidc | 3 | 1 | 33.3% | 1 | 0 | 1 | 1 |
+| idp | saml | 2 | 1 | 50.0% | 1 | 0 | 0 | 1 |
+| pq-idp | oidc | 1 | 1 | 100.0% | 0 | 1 | 0 | 0 |
+| scim | scim | 1 | 1 | 100.0% | 1 | 0 | 0 | 0 |
 
-  Listens on :8443. Clients must use post-quantum key exchange (ML-KEM); others are refused.
-  - All requests: app or API at http://127.0.0.1:3000.
-      Only logs tokens and SAML logins that lack a post-quantum signature (monitor mode). Nothing is blocked yet.
-
-OK  It will start. 3 thing(s) to look at:
-
-  1. ./pq-app/tls/cert.pem is the self-signed test certificate. Browsers and clients will not trust it. ...
-  2. This route is in "monitor" mode, so it does not protect yet. ...
-  3. This route has one upstream (http://127.0.0.1:3000). If that stops, logins through it stop too. ...
-```
-
-## What it protects
-
-| You use | What the proxy does | Details |
-| --- | --- | --- |
-| OAuth 2.0 / OpenID Connect | Signs access and ID tokens at the identity provider; apps require the signature | [docs/PROTOCOLS.md](docs/PROTOCOLS.md#oauth-20-and-openid-connect) |
-| SAML 2.0, WS-Federation | Signs the login response in the browser form; apps require the signature | [docs/PROTOCOLS.md](docs/PROTOCOLS.md#saml-20-and-ws-federation) |
-| SCIM, other REST calls with a bearer token | Sends the call over post-quantum TLS and signs the token | [docs/PROTOCOLS.md](docs/PROTOCOLS.md#scim-and-other-outbound-calls) |
-| LDAP, RADIUS over TCP, Kerberos over TCP, database logins | Carries the connection through a post-quantum TLS tunnel | [docs/PROTOCOLS.md](docs/PROTOCOLS.md#ldap-radius-kerberos-tcp-tunnels) |
-| Anything else over HTTPS | Post-quantum TLS in front of it | |
-
-## Where to run it
-
-The same binary runs in four ways. Pick by how short you can make the unprotected hop between the proxy and your service.
-
-| Mode | The proxy runs | Start here if | Example |
-| --- | --- | --- | --- |
-| **Sidecar** | In the same pod as the service | You use Kubernetes. Strongest: the unprotected hop never leaves the pod. | [examples/sidecar](examples/sidecar) |
-| **Reverse proxy** | On the same machine as the service | You have a VM or a single server. Simplest. | [examples/reverse-proxy](examples/reverse-proxy) |
-| **Gateway** | As one shared entry point for many services | You have many services and want one place to manage. | [examples/gateway](examples/gateway) |
-| **Managed** | Operated by someone else for several customers | You run this as a service, each customer with their own keys and certificate. | [examples/managed](examples/managed) |
+The full report adds the enforcement history, the remaining classical paths with a fix for each, the cryptography inventory, key-set rotations and the questionnaire mapping ([sample and fields](site/content/docs/evidence/report.md)).
 
 ## Staying up
 
-A login proxy that goes down takes logins with it, so the proxy is built to keep running:
+A login check that goes down takes logins with it, so:
 
-- **No state.** Run two or more copies behind any load balancer. Any copy can serve any request.
-- **Failover.** List several copies of a service in `"upstreams"`. The proxy checks their health, skips the ones that are down and retries on another copy when that is safe.
-- **Changes without restarts.** New keys, renewed certificates and config edits are picked up automatically. A broken config or half-written file is ignored and the running setup stays in place.
-- **Clean shutdown.** On stop, the proxy first tells the load balancer to stop sending traffic, then finishes requests in flight.
-- **Signing problems don't block logins.** If signing fails, the identity provider's response is passed through and an alarm metric counts it.
-- **Monitor mode** lets you roll out and roll back enforcement with a one-word config change.
+- **Guards are stateless.** Run three or more; any copy answers any request. The chart sets a PodDisruptionBudget and spreads guards across zones.
+- **Key sets are cached on disk.** An unreachable edge or an expired key set never causes an outage; it raises an alert instead.
+- **Config changes don't need restarts.** A broken config is refused and the old one keeps running.
+- **Shutdown drains.** A stopping guard reports not ready first, then finishes requests in flight.
+- **Fail-open is tied to policy.** Gateways let requests through while nothing enforces, and refuse them once something does.
 
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for the failure table, the metrics to alert on and key rotation.
+Each failure and what pqproxy does about it: [high availability](site/content/docs/operations/high-availability.md).
+
+## Security
+
+- [Threat model](site/content/docs/security/threat-model.md): what pqproxy protects, what it doesn't, and the test behind each claim.
+- Releases are reproducible, with SBOMs, cosign signatures and SLSA provenance ([verify a release](site/content/docs/security/verify-release.md)).
+- Report a vulnerability privately: [SECURITY.md](SECURITY.md).
+- **Status: not audited yet.** An external audit is planned before 1.0.
 
 ## Limits
 
-- **It can't protect what was already recorded.** Traffic captured before you deploy stays as weak as it was. Rotate long-lived secrets that were sent before.
-- **The hop between the proxy and your service is not post-quantum.** Keep it on the same machine or pod. In managed mode that hop crosses the internet unless your service supports post-quantum TLS itself.
-- **Certificates are still classical** (ECDSA or RSA), because browsers don't accept post-quantum certificates yet. This matters only against someone with a quantum computer at the moment of connection, not for recordings.
-- **Anything that bypasses the app proxy is unprotected.** Make the proxy the only way in.
-- **Hosted identity providers** (Okta, Entra ID, Auth0): you can't put a proxy inside their network. The proxy can sit on your custom login domain in front of them, and the hop from the proxy to the provider then uses whatever the provider supports.
-- **SAML:** only the browser POST binding is signed. Artifact and redirect bindings get the TLS protection only. Multipart form posts are not inspected.
-- **Tunnels** protect the connection but don't add signatures.
-- **ML-KEM and ML-DSA are both lattice-based.** TLS keeps classical X25519 alongside ML-KEM as a hedge. A hash-based signature option (SLH-DSA) is planned.
-- **Not audited.** Signing keys are files on disk; an HSM or cloud KMS signer is on the roadmap.
+- **Traffic recorded before you deploy stays as weak as it was.** Nothing can fix that.
+- **Hops behind pqproxy are classical.** Edge to IdP and guard to app use whatever those systems support. Keep them on one host or pod.
+- **Stolen tokens still work until they expire.** Countersignatures don't change bearer tokens. Keep lifetimes short.
+- **Requests the guard never sees pass unchecked.** Make the guard the only way in, and send SAML form bodies to it.
+- **TLS certificates are still classical.** That matters only against an attacker with a quantum computer at the moment of connection.
+- **A compromised edge can sign anything.** Protect it and its keys like the IdP itself.
 
-## Why now
+## Can signatures wait?
 
-On 2 December 2026 the NSA [advised an immediate acceleration of the move to post-quantum cryptography](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/), warning that adversaries already collect encrypted traffic to decrypt later. NIST's standards are [FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA)](https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization). Changing every identity provider, SDK and app takes years. This proxy protects logins while that work happens.
+Partly. A forged signature needs a quantum computer at the moment of forging, so it is less urgent than encryption. But each IdP moves on its own schedule and a safe rollout takes months, so start in monitor mode now. [The full answer](site/content/docs/why.md#can-signatures-wait).
 
-## Words used here
+## Contributing and license
 
-| Word | Meaning |
-| --- | --- |
-| Edge | The proxy in front of your identity provider. It signs. |
-| Guard | The proxy in front of an app. It checks signatures. |
-| Egress | The proxy beside a program that calls out. It signs outgoing calls. |
-| Countersignature | The extra post-quantum signature added on top of the original one. |
-| Upstream | The service behind the proxy. |
-| Monitor / enforce | Log only / block. |
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). `make ci` runs what CI runs on a pull request; `make integration` and `make e2e` need Docker. Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
-## Reference
-
-- [docs/CONFIG.md](docs/CONFIG.md): every config field and command-line flag
-- [docs/PROTOCOLS.md](docs/PROTOCOLS.md): how each protocol is handled, with wire formats
-- [docs/OPERATIONS.md](docs/OPERATIONS.md): high availability, metrics, rotation, troubleshooting
-
-```sh
-go test ./...     # includes end-to-end tests over real post-quantum TLS
-```
-
-Built on the Go 1.27 standard library only (`crypto/mlkem`, `crypto/mldsa`, `crypto/tls`).
-
-## License
-
-Apache-2.0
+Licensed under [Apache-2.0](LICENSE).

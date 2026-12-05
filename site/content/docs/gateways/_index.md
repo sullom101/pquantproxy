@@ -8,6 +8,12 @@ API call, and decides allow, monitor pass or deny. It can sit next to the
 gateway you already run, or carry the traffic itself. This section shows
 how to plug it into each gateway.
 
+`pqproxy init guard -gateway <name>` writes the guard's config and the
+gateway snippet for you. The repository's `deploy/` folder has the same
+files for each gateway (and a systemd unit), kept identical to the
+command's output by a test, so you can read them before you install
+anything.
+
 ## Three ways to put a guard in the path
 
 | Front door | Who carries the traffic | How the gateway asks | Config |
