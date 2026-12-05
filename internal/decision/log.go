@@ -68,8 +68,15 @@ type Options struct {
 	SampleAllowed float64 // share of allowed decisions written, 0 to 1
 	SubjectKey    []byte  // HMAC key for subjects; nil: subjects left out
 	// OnDrop is called with the outcome of every line dropped because the
-	// queue was full ("policy_change" for policy events).
+	// queue was full or the write failed ("policy_change" for policy
+	// events, "keyset_loaded" for key set events).
 	OnDrop func(outcome string)
+	// OnWriteError is called for every failed write (for example, the disk
+	// is full). Deciding continues; only the log line is lost.
+	OnWriteError func(error)
+	// QueueSize is how many lines may wait for the writer. Default:
+	// QueueSize.
+	QueueSize int
 }
 
 type item struct {
@@ -149,8 +156,15 @@ func openFile(path string) (*os.File, int64, error) {
 // NewWriter logs every line to w (tests, embedding).
 func NewWriter(w io.Writer) *Log { return start(w, nil, Options{SampleAllowed: 1}) }
 
+// NewWriterWith writes lines to w with the given options (Path, MaxSize and
+// MaxFiles are ignored).
+func NewWriterWith(w io.Writer, o Options) *Log { return start(w, nil, o) }
+
 func start(w io.Writer, f *os.File, o Options) *Log {
-	l := &Log{opts: o, now: time.Now, rnd: rand.Float64, cap: QueueSize, stopped: make(chan struct{}), w: w, f: f}
+	if o.QueueSize <= 0 {
+		o.QueueSize = QueueSize
+	}
+	l := &Log{opts: o, now: time.Now, rnd: rand.Float64, cap: o.QueueSize, stopped: make(chan struct{}), w: w, f: f}
 	if f != nil {
 		if fi, err := f.Stat(); err == nil {
 			l.size = fi.Size()
@@ -158,6 +172,9 @@ func start(w io.Writer, f *os.File, o Options) *Log {
 	}
 	if l.opts.OnDrop == nil {
 		l.opts.OnDrop = func(string) {}
+	}
+	if l.opts.OnWriteError == nil {
+		l.opts.OnWriteError = func(error) {}
 	}
 	l.cond = sync.NewCond(&l.mu)
 	go l.run()
@@ -254,7 +271,11 @@ func (l *Log) run() {
 		closed := l.closed
 		l.mu.Unlock()
 		for _, it := range batch {
-			l.write(it.line)
+			if err := l.write(it.line); err != nil {
+				l.setErr(err)
+				l.opts.OnWriteError(err)
+				l.opts.OnDrop(it.dropLabel())
+			}
 		}
 		if closed && len(batch) == 0 {
 			return
@@ -262,10 +283,11 @@ func (l *Log) run() {
 	}
 }
 
-func (l *Log) write(line Line) {
+// write writes one line and returns the error that lost it, if any.
+func (l *Log) write(line Line) error {
 	b, err := json.Marshal(line)
 	if err != nil {
-		return
+		return err
 	}
 	b = append(b, '\n')
 	if l.f != nil && l.opts.MaxSize > 0 && l.size > 0 && l.size+int64(len(b)) > l.opts.MaxSize {
@@ -275,9 +297,15 @@ func (l *Log) write(line Line) {
 	}
 	n, err := l.w.Write(b)
 	l.size += int64(n)
-	if err != nil {
-		l.setErr(err)
+	return err
+}
+
+// dropLabel is the OnDrop label for a line: its outcome, or its type.
+func (it item) dropLabel() string {
+	if it.outcome != "" {
+		return it.outcome
 	}
+	return it.line.Type
 }
 
 func (l *Log) setErr(err error) {

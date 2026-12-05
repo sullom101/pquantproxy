@@ -610,3 +610,30 @@ Flags:
   -json
       print as JSON
 
+$ pqproxy bench-authz -h
+pqproxy bench-authz: send ext_authz checks to a guard at a fixed rate and report latency (load testing)
+
+Usage:
+  pqproxy bench-authz -target HOST:PORT [-rps N] [-duration D] [-host H] [-path P] [-header 'Name: value']... [-json]
+
+Example:
+  pqproxy bench-authz -target :9191 -rps 2000 -duration 30s -host api.example.com -header 'Authorization: Bearer ...'
+
+Flags:
+  -duration duration
+      how long to send checks (default 30s)
+  -header value
+      request header "Name: value" (repeat for more) (default map[])
+  -host string
+      request host, so the guard picks the right route
+  -json
+      print the result as JSON
+  -path string
+      request path (default /)
+  -rps int
+      checks to start per second (default 1000)
+  -target string
+      the guard's ext_authz gRPC address (authz.grpc_listen); :9191 means this machine
+  -timeout duration
+      time limit for each check (default 1s)
+

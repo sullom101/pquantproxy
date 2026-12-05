@@ -61,6 +61,10 @@ func runCommand() *cli.Command {
 				if code := envDefaults(env, fs); code != cli.OK {
 					return code
 				}
+				if err := applyMemoryLimit(env.LookupEnv); err != nil {
+					env.Errorf("pqproxy run: %v\n", err)
+					return cli.Usage
+				}
 				log := slog.New(slog.NewJSONHandler(env.Stderr, nil))
 				load := func() (*config.Config, error) {
 					if *cfgPath != "" {

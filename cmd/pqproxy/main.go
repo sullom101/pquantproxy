@@ -43,6 +43,7 @@ func app() *cli.App {
 			keysetCommand(),
 			configCommand(),
 			versionCommand(),
+			benchAuthzCommand(),
 		},
 	}
 }
