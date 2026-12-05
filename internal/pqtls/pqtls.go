@@ -4,6 +4,7 @@
 package pqtls
 
 import (
+	"crypto/fips140"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -36,9 +37,19 @@ func (p Policy) Groups() ([]tls.CurveID, error) {
 	case CNSA2:
 		return []tls.CurveID{tls.SecP384r1MLKEM1024, tls.MLKEM1024}, nil
 	case PQPreferred:
-		return []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519}, nil
+		return []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, ClassicalFallback()}, nil
 	}
 	return nil, fmt.Errorf("pqtls: unknown policy %q (want pq-only, cnsa2 or pq-preferred)", p)
+}
+
+// ClassicalFallback is the classical group pq-preferred falls back to:
+// X25519, or P-256 when FIPS 140-3 mode is on (FIPS mode does not allow
+// X25519 on its own).
+func ClassicalFallback() tls.CurveID {
+	if fips140.Enabled() {
+		return tls.CurveP256
+	}
+	return tls.X25519
 }
 
 // IsPostQuantum reports whether a negotiated group includes ML-KEM.

@@ -49,6 +49,15 @@ lint: ## gofmt check, go vet, golangci-lint
 vuln: ## Check dependencies and code for known vulnerabilities
 	$(BIN)/govulncheck ./...
 
+.PHONY: deps
+deps: ## go mod verify, and fail on stale THIRD_PARTY_LICENSES.md or GPL/AGPL licenses
+	$(GO) mod verify
+	./scripts/licenses.sh --check
+
+.PHONY: licenses
+licenses: ## Rewrite THIRD_PARTY_LICENSES.md
+	./scripts/licenses.sh
+
 .PHONY: fuzz-smoke
 fuzz-smoke: ## Run every fuzz target for 20s
 	./scripts/fuzz.sh $(SMOKETIME)
@@ -86,7 +95,7 @@ docs-serve: ## Serve the docs site locally
 	./scripts/docs.sh serve
 
 .PHONY: check
-check: lint vuln test vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
+check: lint deps vuln test vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
 
 .PHONY: image
 image: ## Build the local image pqproxy:dev
@@ -117,7 +126,7 @@ demo: ## Run the no-Docker demo
 	./scripts/demo.sh
 
 .PHONY: ci
-ci: lint actionlint vuln test vectors fuzz-smoke cover build demo helm-lint docs-build ## What CI runs on a pull request
+ci: lint actionlint deps vuln test vectors fuzz-smoke cover build demo helm-lint docs-build ## What CI runs on a pull request
 
 .PHONY: release-check
 release-check: ci integration e2e release-snapshot repro-check ## The definition-of-done gate

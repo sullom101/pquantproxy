@@ -813,3 +813,18 @@ written. Newest at the bottom. Each entry says what was decided and why.
   those SecurityPolicies may send checks to the guard Service.
 - **Not proven tonight:** `helm test` and the e2e install need a cluster,
   and Docker is unavailable (see Phase 9).
+
+## Phase 11
+
+- **Code of Conduct by reference.** `CODE_OF_CONDUCT.md` adopts the Contributor Covenant 2.1 by link and summary instead of copying its full text, so the file stays short and always points at the canonical wording. Contact addresses are `TODO(owner)` placeholders, like the security address.
+- **Threat model test names.** Every STRIDE row names tests that exist today (unit tests, or integration tests marked "(integration)", which need Docker). Phase 15 re-checks each name.
+- **Workflows that should stay off.** actionlint rejects `if: false`, so jobs the owner must turn on are gated on repository variables instead (`vars.PUSH_CHART_OCI == 'true'`). Unset variables keep them off.
+- **License check scope.** `scripts/licenses.sh` reports on `./cmd/pqproxy` built for linux/amd64 (the shipped binary), so the file doesn't change with the machine it runs on. It fails on go-licenses' `forbidden` and `restricted` types, which include GPL, AGPL and LGPL: stricter than "GPL/AGPL", and the simplest safe rule.
+- **Local signing never touches a transparency log.** cosign v3 uploads to Rekor by default. `make release-snapshot` passes `scripts/release/offline-signing-config.json` (no CA, no log, no timestamp service) and verifies with `--insecure-ignore-tlog`, so nothing is published. CI uses normal keyless signing.
+- **Local image signing needs Docker.** cosign signs images in a registry. When Docker is running, `scripts/release-local.sh` builds the linux image, pushes it to a throwaway `registry:3.0.0` on 127.0.0.1 and signs and verifies it there. When Docker is down (as on this machine now), it says so and skips only that step; archives, SBOMs and the signed checksum file are still made and verified. GoReleaser's own image build (`dockers_v2`) runs only in CI.
+- **Image SBOM attestations.** `dockers_v2 sbom: true` attaches BuildKit SBOMs; `release.yml` also attests an SPDX SBOM made by syft with `cosign attest`, so `cosign verify-attestation --type spdxjson` works.
+- **Release notes.** GoReleaser's changelog is off; release notes come from `CHANGELOG.md` (Phase 14). Releases are created as drafts so the owner reviews them before they go public.
+- **OSS-Fuzz base image** is pinned by digest (looked up from gcr.io on 2026-12-05); Dependabot watches it.
+- **FIPS builds fall back to P-256.** FIPS 140-3 mode doesn't allow X25519 on its own, so in the `pqproxy-fips` build the `pq-preferred` classical fallback is P-256 instead of X25519 (`pqtls.ClassicalFallback`). Hybrid ML-KEM groups are unchanged. Found by running the test suite with `GOFIPS140=v1.26.0`.
+- **`make deps`** (`go mod verify` plus the license check) is part of `make check` and `make ci`.
+- **`pqproxy scan` in FIPS builds.** FIPS mode refuses X25519, so the FIPS build can't probe it. The scan skips that probe and says so in an INFO row (tested with `TestTLSGroupsFIPSMode`). The full test suite run with `GOFIPS140=v1.26.0` passes except the tests that probe X25519-only servers (`TestTLSGroups`, `TestScanCLI`), which can't pass in FIPS mode by design. CI runs the suite in the standard build; scans should use the standard build.

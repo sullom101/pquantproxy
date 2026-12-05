@@ -1,0 +1,109 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  goreleaser:
+    name: Build, sign and publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # create the GitHub release
+      packages: write   # push images to ghcr.io
+      id-token: write   # cosign keyless signing
+    outputs:
+      hashes: ${{ steps.hashes.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install pinned syft
+        run: ./scripts/install-tools.sh SYFT && echo "$PWD/bin" >> "$GITHUB_PATH"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to ghcr.io
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Attest image SBOMs
+        run: |
+          set -euo pipefail
+          for image in pqproxy pqproxy-fips; do
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}:${GITHUB_REF_NAME#v}"
+            digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            syft "ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}@${digest}" -o spdx-json="sbom-${image}.spdx.json" --quiet
+            cosign attest --yes --type spdxjson --predicate "sbom-${image}.spdx.json" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}@${digest}"
+          done
+      - name: Hash the archives for provenance
+        id: hashes
+        run: |
+          set -euo pipefail
+          cd dist
+          echo "hashes=$(grep -E '\.(tar\.gz|zip)$' checksums.txt | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+  provenance:
+    name: SLSA provenance
+    needs: goreleaser
+    permissions:
+      actions: read     # read the workflow run
+      id-token: write   # sign the provenance
+      contents: write   # attach it to the release
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
+    with:
+      base64-subjects: ${{ needs.goreleaser.outputs.hashes }}
+      upload-assets: true
+      draft-release: true
+
+  helm:
+    name: Package and sign the Helm chart
+    needs: goreleaser
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Package
+        run: helm package charts/pqproxy --destination dist-chart
+      - name: Sign
+        run: |
+          set -euo pipefail
+          for c in dist-chart/*.tgz; do
+            cosign sign-blob --yes --bundle "$c.sigstore.json" "$c"
+          done
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist-chart/* --repo "$GITHUB_REPOSITORY" --clobber
+      # Pushing the chart to an OCI registry stays off until the owner sets
+      # the repository variable PUSH_CHART_OCI to "true" (LAUNCH_CHECKLIST.md).
+      - name: Push chart to ghcr.io (off unless PUSH_CHART_OCI is "true")
+        if: vars.PUSH_CHART_OCI == 'true'
+        run: helm push dist-chart/*.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts"

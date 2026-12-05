@@ -332,3 +332,19 @@ func TestPlainHTTP(t *testing.T) {
 		t.Fatalf("got:\n%s", dump(r))
 	}
 }
+
+func TestTLSGroupsFIPSMode(t *testing.T) {
+	saved := fipsMode
+	t.Cleanup(func() { fipsMode = saved })
+	fipsMode = func() bool { return true }
+	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	srv, pool := tlsServer(t, ok, tls.X25519MLKEM768, tls.CurveP256)
+	r := Run(context.Background(), Options{Endpoints: []string{srv.URL}, RootCAs: pool, Client: srv.Client()})
+	rows := rowsFor(r, "tls")
+	if len(rows) < 3 || rows[0].Status != Info || !strings.Contains(rows[0].Text, "FIPS 140-3 mode") {
+		t.Fatalf("want the FIPS note first:\n%s", dump(r))
+	}
+	if rows[1].Status != OK || rows[2].Text != "Also accepts classical key exchange: P-256 (needed for older clients)." {
+		t.Fatalf("got:\n%s", dump(r))
+	}
+}

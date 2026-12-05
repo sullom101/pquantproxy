@@ -1,6 +1,7 @@
 package pqtls
 
 import (
+	"crypto/fips140"
 	"crypto/tls"
 	"errors"
 	"net"
@@ -44,8 +45,12 @@ func TestGroups(t *testing.T) {
 		}
 	}
 	g, _ := PQPreferred.Groups()
-	if g[len(g)-1] != tls.X25519 {
-		t.Errorf("pq-preferred should fall back to X25519, got %v", g)
+	want := tls.X25519
+	if fips140.Enabled() {
+		want = tls.CurveP256 // FIPS mode does not allow X25519 on its own
+	}
+	if ClassicalFallback() != want || g[len(g)-1] != want {
+		t.Errorf("pq-preferred should fall back to %v, got %v", want, g)
 	}
 	if IsPostQuantum(tls.X25519) || IsPostQuantum(tls.CurveP256) {
 		t.Error("classical groups reported as post-quantum")
@@ -114,7 +119,7 @@ func TestHandshakePolicies(t *testing.T) {
 
 	// A classical-only client must fail against a pq-only server.
 	classic := cli.Clone()
-	classic.CurvePreferences = []tls.CurveID{tls.X25519}
+	classic.CurvePreferences = []tls.CurveID{ClassicalFallback()}
 	if _, err := handshake(t, srv, classic); err == nil {
 		t.Fatal("classical-only client completed a handshake with a pq-only server")
 	}
@@ -125,7 +130,7 @@ func TestHandshakePolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, err = handshake(t, pref, classic)
-	if err != nil || id != tls.X25519 {
+	if err != nil || id != ClassicalFallback() {
 		t.Fatalf("pq-preferred fallback: group %v err %v", id, err)
 	}
 }

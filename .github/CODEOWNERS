@@ -1,0 +1,15 @@
+# Default owner for everything.
+* @sullom101
+
+# Crypto, wire formats and the guard's checks need a maintainer review
+# (two approvals under the crypto change policy in CONTRIBUTING.md).
+/internal/countersign/ @sullom101
+/internal/keyset/ @sullom101
+/internal/keys/ @sullom101
+/internal/jose/ @sullom101
+/internal/slhdsa/ @sullom101
+/internal/pqtls/ @sullom101
+/internal/policy/ @sullom101
+/pkg/verify/ @sullom101
+/docs/security/ @sullom101
+/.github/workflows/ @sullom101

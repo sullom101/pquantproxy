@@ -1,0 +1,46 @@
+name: IdP compatibility report
+description: Tell us how pqproxy works (or doesn't) with an identity provider.
+labels: [idp-compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports keep the IdP pages in the docs honest. Remove tenant names,
+        client secrets and tokens before posting.
+  - type: input
+    id: idp
+    attributes:
+      label: Identity provider and version
+      description: For example "Entra ID", "Okta", "Keycloak 26.8", "authentik 2026.10".
+    validations:
+      required: true
+  - type: dropdown
+    id: protocols
+    attributes:
+      label: Protocols tried
+      multiple: true
+      options: [OIDC authorization code, OIDC client credentials, SAML POST binding, WS-Federation, SCIM, native ML-DSA tokens]
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works, Works with config changes, Partly works, Does not work]
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: pqproxy config used
+      description: The `idps:` entry and any `token_paths` or `form_fields` you changed.
+      render: yaml
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Token endpoint paths, response quirks, header sizes, anything a new user should know.
+  - type: input
+    id: version
+    attributes:
+      label: pqproxy version
