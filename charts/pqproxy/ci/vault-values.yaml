@@ -1,0 +1,24 @@
+# Edge signing with a seed in Vault KV, plus guards; enforce by default.
+edge:
+  enabled: true
+  idpURL: http://keycloak.idp.svc.cluster.local:8080
+  idpName: keycloak
+  host: login.example.com
+  tls: {secretName: edge-tls}
+signer:
+  type: vault-kv
+  vault:
+    address: https://vault.vault.svc:8200
+    authRole: pqproxy-edge
+    kvPath: secret/pqproxy/edge
+    caSecretName: vault-ca
+keyset: {signedSecretName: pqproxy-keyset}
+idps:
+  - name: keycloak
+    issuers: ["https://login.example.com/realms/corp"]
+    countersigned_by:
+      keyset_url: https://pqproxy-edge.pqproxy.svc.cluster.local:8443/.well-known/pqproxy/keyset
+      roots: [/etc/pqproxy/trust/root.jwk]
+      ca: /etc/pqproxy/trust/ca.pem
+trust: {secretName: pqproxy-trust}
+policy: {default: {mode: enforce}}

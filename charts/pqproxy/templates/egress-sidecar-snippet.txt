@@ -1,0 +1,9 @@
+# pqproxy egress runs as a sidecar in your own pods, beside a client that
+# calls out (for example a SCIM provisioner). It is not installed by this
+# chart. Add a container like this to the client's pod and point the client
+# at http://127.0.0.1:8480:
+#
+#   - name: pqproxy-egress
+#     image: ghcr.io/sullom101/pqproxy:<version>
+#     args: [run, -role, egress, -listen, "127.0.0.1:8480", -upstream, "https://scim.partner.example", -keys, /etc/pqproxy/keys]
+#     securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: {drop: [ALL]}}

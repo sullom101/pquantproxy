@@ -1,0 +1,26 @@
+# Edge and guards together with local keys from a Secret (a trial set-up),
+# the same shape as the end-to-end test.
+edge:
+  enabled: true
+  idpURL: http://demo-idp.e2e.svc.cluster.local:9000
+  idpName: demo
+  tls: {secretName: pqproxy-e2e-tls}
+signer:
+  type: local
+  local: {secretName: pqproxy-e2e-keys}
+keyset: {rootSecretName: pqproxy-e2e-root}
+idps:
+  - name: demo
+    issuers: ["http://demo-idp.e2e.svc.cluster.local:9000"]
+    countersigned_by:
+      keyset_url: https://pqproxy-edge.pqproxy.svc.cluster.local:8443/.well-known/pqproxy/keyset
+      roots: [/etc/pqproxy/trust/root.jwk]
+      ca: /etc/pqproxy/trust/ca.pem
+trust: {secretName: pqproxy-e2e-trust}
+policy:
+  default: {mode: monitor}
+  rules:
+    - {name: enforce-demo, match: {idp: demo}, mode: enforce}
+policies:
+  - {name: echo-api, namespace: e2e, selector: {app: echo-api}}
+istio: {enabled: true}

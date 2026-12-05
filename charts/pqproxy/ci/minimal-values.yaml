@@ -1,0 +1,9 @@
+# Smallest useful install: guards only, monitor mode, one IdP whose edge
+# runs elsewhere.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com"]
+    countersigned_by:
+      keyset_url: https://edge.example.com/.well-known/pqproxy/keyset
+      roots: [/etc/pqproxy/trust/root.jwk]
+trust: {secretName: pqproxy-trust}

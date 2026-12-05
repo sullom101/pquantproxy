@@ -194,6 +194,27 @@ func keysCommand() *cli.Command {
 				},
 			},
 			{
+				Name: "copy", Summary: "copy a key folder (for example a mounted Kubernetes Secret) and make its files private",
+				Usage: "-from DIR -dir DIR", Example: "pqproxy keys copy -from /etc/pqproxy/secret-keys -dir /var/run/pqproxy/keys",
+				Flags: func(fs *flag.FlagSet) func(*cli.Env, []string) int {
+					from := fs.String("from", "", "key folder to copy")
+					dir := dirFlag(fs)
+					return func(env *cli.Env, _ []string) int {
+						if *from == "" {
+							env.Errorf("pqproxy keys copy: -from is required: the folder to copy, for example a mounted Secret\n")
+							return cli.Usage
+						}
+						n, err := local.Copy(*from, *dir)
+						if err != nil {
+							env.Errorf("pqproxy keys copy: %v\n", err)
+							return cli.Problem
+						}
+						env.Printf("Copied %d file(s) from %s to %s, readable only by this user.\n", n, *from, *dir)
+						return cli.OK
+					}
+				},
+			},
+			{
 				Name: "verify", Summary: "load every key and check that the active key can sign",
 				Usage: "-dir DIR", Example: "pqproxy keys verify -dir keys",
 				Flags: func(fs *flag.FlagSet) func(*cli.Env, []string) int {

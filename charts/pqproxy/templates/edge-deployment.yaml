@@ -1,0 +1,133 @@
+{{- if .Values.edge.enabled }}
+{{- $sel := dict "root" . "component" "edge" -}}
+{{- $local := eq .Values.signer.type "local" -}}
+{{- $onlineRoot := not .Values.keyset.signedSecretName -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pqproxy.fullname" . }}-edge
+  labels:
+    {{- include "pqproxy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: edge
+spec:
+  replicas: {{ .Values.edge.replicas }}
+  selector:
+    matchLabels:
+      {{- include "pqproxy.selectorLabels" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pqproxy.selectorLabels" $sel | nindent 8 }}
+      annotations:
+        checksum/config-shape: {{ omit .Values "policy" "policies" "failureModeAllow" "monitoring" | toJson | sha256sum }}
+        {{- with .Values.edge.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "pqproxy.fullname" . }}
+      automountServiceAccountToken: {{ hasPrefix "vault" .Values.signer.type }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 45
+      {{- include "pqproxy.spread" $sel | nindent 6 }}
+      {{- if or $local $onlineRoot }}
+      # Kubernetes mounts Secrets readable by a group, which pqproxy refuses
+      # for private keys. Copy them to a private folder first.
+      initContainers:
+        {{- if $local }}
+        - name: copy-keys
+          image: {{ include "pqproxy.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [keys, copy, -from, /etc/pqproxy/secret-keys, -dir, /var/run/pqproxy/keys]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - {name: secret-keys, mountPath: /etc/pqproxy/secret-keys, readOnly: true}
+            - {name: run, mountPath: /var/run/pqproxy}
+        {{- end }}
+        {{- if $onlineRoot }}
+        - name: copy-root
+          image: {{ include "pqproxy.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [keys, copy, -from, /etc/pqproxy/root, -dir, /var/run/pqproxy/root]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - {name: root, mountPath: /etc/pqproxy/root, readOnly: true}
+            - {name: run, mountPath: /var/run/pqproxy}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: edge
+          image: {{ include "pqproxy.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [run, -config, /etc/pqproxy/config/edge.yaml]
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: admin, containerPort: 9090}
+          env:
+            {{- include "pqproxy.memoryEnv" .Values.edge | nindent 12 }}
+            {{- with .Values.signer.awsKms.region }}
+            - {name: AWS_REGION, value: {{ . | quote }}}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- include "pqproxy.lifecycle" . | nindent 10 }}
+          resources:
+            {{- toYaml .Values.edge.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/pqproxy/config, readOnly: true}
+            - {name: tls, mountPath: /etc/pqproxy/tls, readOnly: true}
+            - {name: run, mountPath: /var/run/pqproxy}
+            {{- if not $onlineRoot }}
+            - {name: root, mountPath: /etc/pqproxy/root, readOnly: true}
+            {{- end }}
+            {{- if .Values.signer.vault.caSecretName }}
+            - {name: vault-ca, mountPath: /etc/pqproxy/vault-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "pqproxy.fullname" . }}-config}
+        - name: tls
+          secret: {secretName: {{ required "edge.tls.secretName is required with edge.enabled" .Values.edge.tls.secretName }}}
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: root
+          {{- if .Values.keyset.signedSecretName }}
+          secret: {secretName: {{ .Values.keyset.signedSecretName }}}
+          {{- else }}
+          secret: {secretName: {{ required "keyset.rootSecretName or keyset.signedSecretName is required with edge.enabled" .Values.keyset.rootSecretName }}}
+          {{- end }}
+        {{- if $local }}
+        - name: secret-keys
+          secret: {secretName: {{ include "pqproxy.keysSecret" . }}}
+        {{- end }}
+        {{- if .Values.signer.vault.caSecretName }}
+        - name: vault-ca
+          secret: {secretName: {{ .Values.signer.vault.caSecretName }}}
+        {{- end }}
+      {{- with .Values.edge.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.edge.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.edge.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

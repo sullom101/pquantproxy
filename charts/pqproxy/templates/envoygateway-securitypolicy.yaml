@@ -1,0 +1,45 @@
+{{- if .Values.envoyGateway.enabled }}
+{{- $guard := printf "%s-guard" (include "pqproxy.fullname" .) -}}
+{{- $namespaces := list -}}
+{{- range .Values.policies }}
+{{- $ns := .namespace | default $.Release.Namespace -}}
+{{- $namespaces = append $namespaces $ns | uniq -}}
+---
+# Ask the pqproxy guards about requests for {{ .name }} (Envoy Gateway extAuth).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: pqproxy-{{ .name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "pqproxy.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    {{- required (printf "policies[%s].targetRefs is required with envoyGateway.enabled" .name) .targetRefs | toYaml | nindent 4 }}
+  extAuth:
+    failOpen: {{ include "pqproxy.failOpen" $ }}
+    grpc:
+      backendRefs:
+        - name: {{ $guard }}
+          namespace: {{ $.Release.Namespace }}
+          port: 9191
+{{- end }}
+{{- range $namespaces }}
+{{- if ne . $.Release.Namespace }}
+---
+# Lets SecurityPolicies in {{ . }} send checks to the guard Service.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pqproxy-from-{{ . }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "pqproxy.labels" $ | nindent 4 }}
+spec:
+  from:
+    - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: {{ . }}}
+  to:
+    - {group: "", kind: Service, name: {{ $guard }}}
+{{- end }}
+{{- end }}
+{{- end }}
