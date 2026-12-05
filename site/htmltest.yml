@@ -1,0 +1,14 @@
+# Link check for the built site (make docs-build).
+DirectoryPath: site/public
+CheckExternal: false
+CheckInternal: true
+CheckInternalHash: true
+CheckImages: true
+CheckScripts: true
+CheckLinks: true
+CheckMeta: false
+CheckDoctype: true
+IgnoreDirectoryMissingTrailingSlash: true
+IgnoreAltMissing: false
+EnforceHTTPS: false
+OutputDir: site/.htmltest

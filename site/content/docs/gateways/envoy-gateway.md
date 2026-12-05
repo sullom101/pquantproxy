@@ -1,0 +1,106 @@
+---
+title: "Envoy Gateway"
+weight: 30
+---
+
+Envoy Gateway configures Envoy from Gateway API resources. A
+`SecurityPolicy` with `extAuth` attached to an `HTTPRoute` makes Envoy ask
+the guard about each request on that route, over gRPC.
+
+This setup is documented, not tested with traffic in CI. The snippet
+follows Envoy Gateway's `SecurityPolicy` v1alpha1 fields, and the Helm
+chart's SecurityPolicy is checked against the CRD schema. The optional
+Envoy Gateway step of the end-to-end test only checks that the chart
+rendered the SecurityPolicy.
+
+If you install the guards with the Helm chart, read
+[Envoy Gateway with the Helm chart](/docs/kubernetes/envoy-gateway/): the
+chart renders the SecurityPolicy and the ReferenceGrant for you.
+
+## 1. Generate the files
+
+```sh
+pqproxy init guard -dir pq-guard -gateway envoy-gateway -trust pq-edge/trust-bundle -app-host api.example.com
+```
+
+The guard listens on `:9191` so Envoy pods can reach it:
+
+```yaml
+authz:
+  grpc_listen: :9191
+```
+
+## 2. Run the guard
+
+Run it in the namespace of your HTTPRoute: the Helm chart, or your own
+Deployment and a Service named `pqproxy` on port 9191. Run at least two
+copies.
+
+## 3. Attach the SecurityPolicy
+
+Edit `targetRefs` to name your HTTPRoute, then apply:
+
+```yaml
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: pqproxy
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: my-route        # the HTTPRoute for api.example.com
+  extAuth:
+    failOpen: false
+    bodyToExtAuth:          # needed to check SAML and WS-Federation forms
+      maxRequestBytes: 65536
+    grpc:
+      backendRefs:
+        - name: pqproxy
+          port: 9191
+```
+
+```sh
+kubectl apply -f pq-guard/envoy-gateway-securitypolicy.yaml
+```
+
+If the guard Service is in another namespace, add `namespace:` to the
+backend ref and a `ReferenceGrant` in the guard's namespace that lets
+SecurityPolicies from the route's namespace reach the Service:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pqproxy-from-shop
+  namespace: pqproxy            # where the guard Service is
+spec:
+  from:
+    - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: shop}
+  to:
+    - {group: "", kind: Service, name: pqproxy}
+```
+
+## Failure mode
+
+`extAuth.failOpen` is Envoy's `failure_mode_allow`. Keep it `false` once any
+route or policy rule enforces. It may be `true` only while everything is in
+monitor mode. `pqproxy check` says which one your config needs; the Helm
+chart sets it from your rules.
+
+## Forms
+
+`bodyToExtAuth` sends the body, so the guard can check SAML and
+WS-Federation forms. ext_authz cannot change the body, so the
+`PQCountersig` field stays in the form your app receives. Without
+`bodyToExtAuth`, forms pass with no decision.
+
+## What can go wrong
+
+- **Every request on the route is refused.** Envoy cannot reach the guard
+  (wrong Service name or port, or a missing ReferenceGrant across
+  namespaces) and `failOpen` is false. Fix: check `backendRefs` and the
+  ReferenceGrant, then `kubectl get securitypolicy -A` for its status.
+- **Requests pass but nothing shows in coverage.** The SecurityPolicy is
+  attached to a different route. Fix: check `targetRefs` names the HTTPRoute
+  that serves your app.

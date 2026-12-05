@@ -94,7 +94,7 @@ values, pass it with `--set-file config=pqproxy.yaml`.
 | networkPolicy.gatewayNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"istio-system"}]` | Labels of namespaces whose pods (gateways, sidecars) call the guards. |
 | networkPolicy.monitoringNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"monitoring"}]` | Labels of namespaces allowed to scrape the admin port. |
 | podSecurityContext | object | `{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. pqproxy runs as a non-root user. |
-| policies | list | `[]` | Gateway bindings: {name, namespace, selector (pod labels, Istio), targetRefs (Envoy Gateway), paths, notPaths}. |
+| policies | list | `[]` | Gateway bindings: {name, namespace, selector (pod labels, Istio), targetRefs (Envoy Gateway), paths, notPaths, forms}. forms: true sends request bodies up to 64 KiB to the guard, so SAML and WS-Federation form logins are checked; without it the guard never sees forms and lets them through. Use it on the login (ACS) paths only: larger bodies get 413. |
 | policy.default.mode | string | `"monitor"` | monitor, enforce or off for logins no rule matches. |
 | policy.rules | list | `[]` | Policy rules, in the config v2 shape. The first match wins. |
 | profile | string | `"default"` | default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87, ML-KEM-1024 only). |

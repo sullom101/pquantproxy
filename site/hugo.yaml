@@ -1,0 +1,62 @@
+# pqproxy documentation site. Build with `make docs-build` (Hugo and
+# htmltest from ./bin; the Hextra theme is a Hugo module pinned in go.mod).
+# "/" plus relativeURLs: every link is relative, so the same build works
+# on GitHub Pages under /pqproxy/, on a custom domain or from a folder.
+baseURL: /
+title: pqproxy
+locale: en-US
+enableGitInfo: false
+enableRobotsTXT: true
+# Root-relative links in pages ("/docs/keys/") are written as relative
+# links, so the site works under any base path and from a local folder.
+relativeURLs: true
+
+module:
+  imports:
+    - path: github.com/imfing/hextra
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+  highlight:
+    noClasses: false
+
+enableInlineShortcodes: false
+
+menu:
+  main:
+    - name: Docs
+      pageRef: /docs
+      weight: 1
+    - name: Quickstart
+      pageRef: /docs/quickstart
+      weight: 2
+    - name: Search
+      weight: 3
+      params:
+        type: search
+    - name: GitHub
+      weight: 4
+      url: https://github.com/sullom101/pqproxy
+      params:
+        icon: github
+
+params:
+  description: One post-quantum login policy across every identity provider you run, and the evidence to prove it is enforced.
+  navbar:
+    displayTitle: true
+    displayLogo: false
+  theme:
+    default: system
+    displayToggle: true
+  search:
+    enable: true
+    type: flexsearch
+    flexsearch:
+      index: content
+  footer:
+    displayCopyright: false
+    displayPoweredBy: false
+  editURL:
+    enable: false

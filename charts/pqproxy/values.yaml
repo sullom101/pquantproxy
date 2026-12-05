@@ -141,7 +141,10 @@ policy:
   rules: []
 
 # -- Gateway bindings: {name, namespace, selector (pod labels, Istio),
-# targetRefs (Envoy Gateway), paths, notPaths}.
+# targetRefs (Envoy Gateway), paths, notPaths, forms}. forms: true sends
+# request bodies up to 64 KiB to the guard, so SAML and WS-Federation form
+# logins are checked; without it the guard never sees forms and lets them
+# through. Use it on the login (ACS) paths only: larger bodies get 413.
 policies: []
 
 istio:

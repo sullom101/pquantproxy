@@ -1,0 +1,17 @@
+# Edge in front of Keycloak: every token Keycloak issues through the edge
+# gets a post-quantum countersignature (ML-DSA-65). Clients reach Keycloak
+# only through the edge, with post-quantum TLS.
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:8443
+tls: {certificates: [{cert: /qs/tls/cert.pem, key: /qs/tls/key.pem}]}
+signer: {type: local, local: {dir: /qs/edge/keys}}
+keyset:
+  publish:
+    root: {type: local, dir: /qs/edge/root}
+idps:
+  - name: keycloak
+    issuers: ["https://edge:8443/realms/demo"]
+decision_log: {path: /qs/logs/edge.jsonl}
+routes:
+  - {name: login, role: edge, idp: keycloak, upstreams: ["http://keycloak:8080"]}

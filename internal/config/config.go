@@ -266,7 +266,7 @@ type Route struct {
 
 	// Edge.
 	IDP        string   `json:"idp,omitempty" doc:"Edge: the IdP from the registry this edge fronts. Egress (optional): the name the guards on the far side use for this egress in their IdP registry. It goes into every countersignature."`
-	TokenPaths []string `json:"token_paths,omitzero" doc:"Edge: token endpoint paths whose responses are countersigned. Default: well-known IdP token endpoints."`
+	TokenPaths []string `json:"token_paths,omitzero" doc:"Edge: token endpoint paths whose responses are countersigned. A request path matches if it equals an entry or ends with it at a / boundary, so /protocol/openid-connect/token also covers Keycloak realms. Default: well-known IdP token endpoints."`
 	Wrap       *bool    `json:"wrap,omitempty" doc:"Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true."`
 	MaxTTL     Duration `json:"max_ttl,omitempty" doc:"Edge: longest countersignature lifetime. Default: 1h."`
 	FormFields []string `json:"form_fields,omitzero" doc:"Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult."`

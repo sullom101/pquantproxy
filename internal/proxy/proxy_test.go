@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/countersign"
 	"github.com/sullom101/pqproxy/internal/demo"
 	"github.com/sullom101/pqproxy/internal/keys"
@@ -393,4 +394,27 @@ func getURL(t *testing.T, c *http.Client, u string) (*http.Response, error) {
 		return nil, err
 	}
 	return c.Do(req)
+}
+
+func TestTokenPathMatcher(t *testing.T) {
+	m := tokenPathMatcher(config.DefaultTokenPaths)
+	for path, want := range map[string]bool{
+		"/protocol/openid-connect/token":                   true,
+		"/realms/pqproxy/protocol/openid-connect/token":    true, // Keycloak
+		"/contoso.onmicrosoft.com/oauth2/v2.0/token":       true, // Entra ID
+		"/oauth2/default/v1/token":                         true, // Okta
+		"/oauth/token":                                     true, // Auth0
+		"/realms/pqproxy/protocol/openid-connect/userinfo": false,
+		"/realms/pqproxy/protocol/openid-connect/tokens":   false,
+		"/mytoken": false,
+		"/":        false,
+	} {
+		if got := m(path); got != want {
+			t.Errorf("%s: got %v, want %v", path, got, want)
+		}
+	}
+	custom := tokenPathMatcher([]string{"as/token.oauth2", ""})
+	if !custom("/as/token.oauth2") || !custom("/ping/as/token.oauth2") || custom("/xas/token.oauth2") {
+		t.Error("a path without a leading slash must match at a / boundary")
+	}
 }

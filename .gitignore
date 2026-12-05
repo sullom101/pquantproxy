@@ -9,3 +9,7 @@ coverage.out
 /pqproxy
 /deploy/compose/integration/.run/
 /test/e2e/.run/
+/site/public/
+/site/resources/
+/site/.htmltest/
+/site/.hugo_build.lock

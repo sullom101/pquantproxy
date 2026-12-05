@@ -503,11 +503,13 @@ spec:
     - name: pqproxy
       rules:
         - alert: PqproxyGuardsDown
-          expr: sum(up{job=~".*pqproxy.*"}) < 2
+          # The ServiceMonitor's job label is the Service name, so edges
+          # don't count as guards.
+          expr: sum(up{job="pqproxy-guard", namespace="pqproxy"}) < 2
           for: 2m
           labels: {severity: critical}
           annotations:
-            summary: Fewer than 2 pqproxy copies are up.
+            summary: Fewer than 2 pqproxy guards are up.
             description: With enforce, logins fail when no guard answers. Check the pods and their logs.
         - alert: PqproxyKeysetStale
           expr: max by (idp) (pqproxy_keyset_age_seconds) > 3600
@@ -583,6 +585,36 @@ spec:
       name: storefront
   extAuth:
     failOpen: true
+    grpc:
+      backendRefs:
+        - name: pqproxy-guard
+          namespace: pqproxy
+          port: 9191
+---
+# Source: pqproxy/templates/envoygateway-securitypolicy.yaml
+# Ask the pqproxy guards about requests for storefront-sso (Envoy Gateway extAuth).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: pqproxy-storefront-sso
+  namespace: shop
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: storefront-sso
+  extAuth:
+    failOpen: true
+    # Send form bodies (SAML and WS-Federation logins) so the guard can
+    # check their countersignature. Bodies over 64 KiB get 413.
+    bodyToExtAuth:
+      maxRequestBytes: 65536
     grpc:
       backendRefs:
         - name: pqproxy-guard

@@ -32,7 +32,7 @@ run scans with the standard build.
 
 ## TLS key exchange
 
-TLS 1.3 only. The allowed groups depend on `tls_policy`:
+TLS 1.3 only. The allowed groups depend on `tls.policy`:
 
 | Policy | Groups, in order of preference | When to use |
 | --- | --- | --- |

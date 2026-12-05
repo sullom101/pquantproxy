@@ -605,6 +605,31 @@ spec:
         - operation:
             paths: ["/api/*"]
 ---
+# Source: pqproxy/templates/istio-authorizationpolicy.yaml
+# Send requests for orders-sso to the pqproxy guards (Istio ext_authz).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pqproxy-orders-sso
+  namespace: shop
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app: orders
+  action: CUSTOM
+  provider:
+    name: pqproxy-forms
+  rules:
+    - to:
+        - operation:
+            paths: ["/saml/acs"]
+---
 # Source: pqproxy/templates/prometheusrule.yaml
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -621,11 +646,13 @@ spec:
     - name: pqproxy
       rules:
         - alert: PqproxyGuardsDown
-          expr: sum(up{job=~".*pqproxy.*"}) < 2
+          # The ServiceMonitor's job label is the Service name, so edges
+          # don't count as guards.
+          expr: sum(up{job="pqproxy-guard", namespace="pqproxy"}) < 2
           for: 2m
           labels: {severity: critical}
           annotations:
-            summary: Fewer than 2 pqproxy copies are up.
+            summary: Fewer than 2 pqproxy guards are up.
             description: With enforce, logins fail when no guard answers. Check the pods and their logs.
         - alert: PqproxyKeysetStale
           expr: max by (idp) (pqproxy_keyset_age_seconds) > 3600

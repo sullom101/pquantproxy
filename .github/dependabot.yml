@@ -15,6 +15,10 @@ updates:
     directory: /tools
     schedule:
       interval: monthly
+  - package-ecosystem: gomod
+    directory: /site
+    schedule:
+      interval: monthly
   - package-ecosystem: github-actions
     directory: /
     schedule:

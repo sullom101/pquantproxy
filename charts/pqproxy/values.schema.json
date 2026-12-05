@@ -388,6 +388,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "forms": {
+            "type": "boolean"
           }
         },
         "required": [

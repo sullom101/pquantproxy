@@ -1,0 +1,176 @@
+---
+title: "Rollout"
+weight: 5
+---
+
+A safe rollout never blocks a login you didn't expect to block. pqproxy is
+built for that order: look first, then watch, then enforce one IdP or
+route at a time, and keep the evidence.
+
+```mermaid
+flowchart LR
+  scan["Day 0<br/>pqproxy scan"] --> mon["Deploy in monitor<br/>pqproxy init"]
+  mon --> cov["Watch coverage<br/>pqproxy coverage"]
+  cov --> fix["Fix the clients<br/>that pass unsigned"]
+  fix --> cov
+  cov --> enf["Enforce per IdP or route<br/>pqproxy enforce"]
+  enf --> rep["Evidence<br/>pqproxy report"]
+  enf -. "rollback" .-> back["pqproxy monitor"]
+```
+
+## Day 0: scan
+
+See what is classical today. `pqproxy scan` is read-only and never sends
+credentials.
+
+```bash
+pqproxy scan -issuer https://login.example.com/realms/corp \
+  -endpoint https://api.example.com -cbom crypto.cdx.json
+```
+
+It reports how your IdP signs tokens, which TLS key exchange each endpoint
+accepts, and a "What a pqproxy rollout here needs" list. Add
+`-probe-headers` to find each endpoint's request header limit (this sends
+a few test requests). Countersignatures need headers of about 8 KB; the
+scan tells you which proxies to raise. See [Scan](/docs/scan/).
+
+## Step 1: deploy in monitor
+
+Set up an edge next to each IdP, and guards in front of your APIs. Guards
+start in **monitor** by default: nothing is blocked, every decision is
+logged.
+
+```bash
+pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
+pqproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle
+pqproxy check -config pq-guard/pqproxy.yaml
+```
+
+`init edge` writes a `trust-bundle/` folder to copy to the guards. `init
+guard` writes the gateway snippet next to the config. Fix every item
+`pqproxy check` lists before you go on. Run at least two guards (the Helm
+chart runs three). Gateway-specific steps: [Gateways](/docs/gateways/);
+IdP-specific steps: [IdPs](/docs/idps/).
+
+## Step 2: watch coverage
+
+Send real traffic through for a while (a full business cycle, including
+nightly and monthly jobs, is a good minimum). Then:
+
+```bash
+pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+```
+
+```text
+IDP   ROUTE    PROTOCOL  CHECKED  PQ-SIGNED  MONITOR PASSES  DENIED  COVERAGE  READY TO ENFORCE?
+corp  billing  oidc      143      140        3               0       97.9%     no: 3 requests had no valid post-quantum signature
+corp  portal   saml      110      110        0               0       100.0%    yes
+
+Clients still sending requests without a valid post-quantum signature:
+  corp / billing: nightly-batch (3)
+```
+
+A route is **ready to enforce** when it had no monitor passes in the window
+(default 24h, `-window 1h|24h|since_start`) and at least 100 checked
+requests (`-min`).
+
+## Step 3: fix what passes unsigned
+
+Each monitor pass is a client that would be blocked. Common causes:
+
+| What you see | Usual cause | Fix |
+| --- | --- | --- |
+| A client logs in without going through the edge | It calls the IdP directly | Point it at the edge's address instead of the IdP's |
+| A batch or SCIM job | Long-lived token, no edge in the path | Put an egress beside it: `pqproxy init egress -dir pq-out -target https://api.example.com` |
+| A whole IdP is unsigned | Its edge is missing or its token paths differ | Check the edge's `token_paths` on the [IdP page](/docs/idps/) |
+| Reason `unknown_kid` | The guard doesn't have the edge's current key | Check the key set URL and pinned roots; see [rotation](/docs/keys/rotation/) |
+
+If you need to enforce an IdP while one known client catches up, add a
+narrow monitor rule above it:
+
+```yaml
+policy:
+  rules:
+    - name: batch-exception
+      match: { idp: corp, client_id: nightly-batch }
+      mode: monitor
+```
+
+## Step 4: enforce, one IdP or route at a time
+
+```bash
+pqproxy enforce -config pqproxy.yaml -idp corp \
+  -admin http://guard-1:9090,http://guard-2:9090
+```
+
+`pqproxy enforce` edits the config in place (comments and layout are kept)
+and refuses, without changing anything, when:
+
+- a guard's `/coverage` can't be read, or no admin address is known;
+- the guards checked no requests for the target in the last 24 hours;
+- any request for the target passed only because of monitor mode in the
+  last 24 hours;
+- fewer than 2 guard copies run (from `-replicas`, `replicaCount` in
+  `-helm-values`, or how many guards answered).
+
+Use `-force` only if you accept that risk. You can target `-route NAME`,
+`-idp NAME` (changes or adds a rule `idp-<name>`) or `-rule NAME`. If a
+route mode or an earlier rule still wins for some requests, the command
+prints a note.
+
+The command prints how to apply the change. A running pqproxy re-reads the
+file within `reload_interval` (default 30s); to apply it at once:
+
+```bash
+kill -HUP $(pgrep -x pqproxy)
+# On Kubernetes:
+helm upgrade pqproxy charts/pqproxy --reuse-values --set-file config=pqproxy.yaml
+```
+
+When any rule enforces, the gateway must fail closed when no guard answers.
+`pqproxy check` tells you, and the Helm chart sets it with
+`failureModeAllow: auto`.
+
+## Step 5: report
+
+```bash
+pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pqproxy.yaml -out report.html
+```
+
+The report covers the last 30 days by default (`-since`): coverage per IdP,
+when each rule started enforcing, remaining classical paths with the fix,
+the cryptography inventory and the questionnaire mapping. See
+[report](/docs/evidence/report/).
+
+## Rollback
+
+`pqproxy monitor` always works. It needs no coverage data and no replicas:
+
+```bash
+pqproxy monitor -config pqproxy.yaml -idp corp
+kill -HUP $(pgrep -x pqproxy)
+```
+
+From then on, requests without a valid post-quantum signature pass and are
+logged as `monitor_pass`. Every mode change is written to the decision log
+as a `policy_change` line, so the report shows the rollback too.
+
+**If every guard is down** in enforce mode, the gateway blocks requests.
+Break-glass: switch the affected rules to monitor with the command above
+and redeploy. See [failures and restarts](/docs/operations/failures-and-restarts/).
+
+## Checklist
+
+- [ ] `pqproxy scan` run against each IdP and API; header limits raised to at least 8 KB (16k for NGINX)
+- [ ] One edge next to each IdP, on the same host or pod
+- [ ] Signing keys in KMS or Vault for production, not local files ([keys](/docs/keys/))
+- [ ] Every IdP in each guard's registry, each with its own issuers
+- [ ] At least 2 guards running; `pqproxy check` shows no problems
+- [ ] Decision log written to a file on a persistent volume, not stdout
+- [ ] Apps reachable only through the gateway and guard (network policy)
+- [ ] Coverage watched for a full business cycle; every monitor pass explained
+- [ ] Gateway set to fail closed once any rule enforces
+- [ ] Alerts on denies, key set age and dropped log lines ([metrics and alerts](/docs/operations/metrics-and-alerts/))
+- [ ] Enforced one IdP or route at a time with `pqproxy enforce`
+- [ ] Rollback command written down for the on-call team
+- [ ] First `pqproxy report` generated and stored

@@ -167,7 +167,7 @@ The host names and paths this process serves, and the role it plays for each. (l
 | `routes[].mode` | text | Shorthand for a policy rule for this route: monitor, enforce or off. |
 | `routes[].upstreams` | list of text | Inline roles: URLs of the protected service. List several copies for failover. |
 | `routes[].idp` | text | Edge: the IdP from the registry this edge fronts. Egress (optional): the name the guards on the far side use for this egress in their IdP registry. It goes into every countersignature. |
-| `routes[].token_paths` | list of text | Edge: token endpoint paths whose responses are countersigned. Default: well-known IdP token endpoints. |
+| `routes[].token_paths` | list of text | Edge: token endpoint paths whose responses are countersigned. A request path matches if it equals an entry or ends with it at a / boundary, so /protocol/openid-connect/token also covers Keycloak realms. Default: well-known IdP token endpoints. |
 | `routes[].wrap` | true/false | Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true. |
 | `routes[].max_ttl` | duration | Edge: longest countersignature lifetime. Default: 1h. |
 | `routes[].form_fields` | list of text | Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. |

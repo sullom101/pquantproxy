@@ -23,6 +23,19 @@ For Istio, set it in meshConfig.extensionProviders:
       port: 9191
       timeout: 200ms
       failOpen: {{ include "pqproxy.failOpen" . }}
+{{- $forms := false }}{{ range .Values.policies }}{{ if .forms }}{{ $forms = true }}{{ end }}{{ end }}
+{{- if $forms }}
+  - name: {{ .Values.istio.provider }}-forms
+    envoyExtAuthzGrpc:
+      service: {{ include "pqproxy.fullname" . }}-guard.{{ .Release.Namespace }}.svc.cluster.local
+      port: 9191
+      timeout: 200ms
+      failOpen: {{ include "pqproxy.failOpen" . }}
+      includeRequestBodyInCheck:
+        maxRequestBytes: 65536
+        packAsBytes: true
+(The -forms provider sends form bodies, so SAML and WS-Federation logins are checked; policies with forms: true use it.)
+{{- end }}
 {{- end }}
 
 See how much traffic already carries post-quantum signatures:

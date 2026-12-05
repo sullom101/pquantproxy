@@ -168,10 +168,7 @@ func NewEdge(c EdgeConfig) http.Handler {
 	if c.FormTTL == 0 {
 		c.FormTTL = 5 * time.Minute
 	}
-	isTokenPath := map[string]bool{}
-	for _, p := range c.TokenPaths {
-		isTokenPath[p] = true
-	}
+	isTokenPath := tokenPathMatcher(c.TokenPaths)
 	rp := newReverseProxy(c.Backend, c.PreserveHost, true, c.Log)
 	rp.ModifyResponse = func(resp *http.Response) error {
 		if resp.StatusCode != http.StatusOK {
@@ -180,7 +177,7 @@ func NewEdge(c EdgeConfig) http.Handler {
 		ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		var rewrite func([]byte) ([]byte, error)
 		switch {
-		case isTokenPath[resp.Request.URL.Path] && ct == "application/json":
+		case isTokenPath(resp.Request.URL.Path) && ct == "application/json":
 			rewrite = c.countersignTokenResponse
 		case len(c.FormFields) > 0 && ct == "text/html":
 			rewrite = c.countersignForms
@@ -551,4 +548,23 @@ func reasonOf(err error) string {
 		return r
 	}
 	return "other"
+}
+
+// tokenPathMatcher reports whether a request path is a token endpoint: the
+// path equals one of paths or ends with it at a "/" boundary, so
+// "/protocol/openid-connect/token" matches Keycloak's
+// "/realms/<realm>/protocol/openid-connect/token" and "/oauth2/v2.0/token"
+// matches Entra's "/<tenant>/oauth2/v2.0/token".
+func tokenPathMatcher(paths []string) func(string) bool {
+	return func(path string) bool {
+		for _, p := range paths {
+			if p == "" {
+				continue
+			}
+			if path == p || (strings.HasSuffix(path, p) && (p[0] == '/' || path[len(path)-len(p)-1] == '/')) {
+				return true
+			}
+		}
+		return false
+	}
 }

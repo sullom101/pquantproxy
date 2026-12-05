@@ -2,8 +2,8 @@
 {{- $guard := printf "%s-guard" (include "pqproxy.fullname" .) -}}
 {{- $namespaces := list -}}
 {{- range .Values.policies }}
-{{- $ns := .namespace | default $.Release.Namespace -}}
-{{- $namespaces = append $namespaces $ns | uniq -}}
+{{- $ns := .namespace | default $.Release.Namespace }}
+{{- $namespaces = append $namespaces $ns | uniq }}
 ---
 # Ask the pqproxy guards about requests for {{ .name }} (Envoy Gateway extAuth).
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -18,6 +18,12 @@ spec:
     {{- required (printf "policies[%s].targetRefs is required with envoyGateway.enabled" .name) .targetRefs | toYaml | nindent 4 }}
   extAuth:
     failOpen: {{ include "pqproxy.failOpen" $ }}
+    {{- if .forms }}
+    # Send form bodies (SAML and WS-Federation logins) so the guard can
+    # check their countersignature. Bodies over 64 KiB get 413.
+    bodyToExtAuth:
+      maxRequestBytes: 65536
+    {{- end }}
     grpc:
       backendRefs:
         - name: {{ $guard }}

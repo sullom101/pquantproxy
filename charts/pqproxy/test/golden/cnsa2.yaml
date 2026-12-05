@@ -703,11 +703,13 @@ spec:
     - name: pqproxy
       rules:
         - alert: PqproxyGuardsDown
-          expr: sum(up{job=~".*pqproxy.*"}) < 2
+          # The ServiceMonitor's job label is the Service name, so edges
+          # don't count as guards.
+          expr: sum(up{job="pqproxy-guard", namespace="pqproxy"}) < 2
           for: 2m
           labels: {severity: critical}
           annotations:
-            summary: Fewer than 2 pqproxy copies are up.
+            summary: Fewer than 2 pqproxy guards are up.
             description: With enforce, logins fail when no guard answers. Check the pods and their logs.
         - alert: PqproxyKeysetStale
           expr: max by (idp) (pqproxy_keyset_age_seconds) > 3600
