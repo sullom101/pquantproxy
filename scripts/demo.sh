@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Runs the whole demo on this machine:
-#   a legacy identity provider and a legacy app (they only know RSA),
-#   a proxy in front of each, and a proxy beside a SCIM provisioning client.
+# Runs the whole demo on this machine, no Docker needed:
+#   a legacy identity provider (RSA only), an identity provider that already
+#   signs ML-DSA tokens itself, and a legacy app;
+#   a pqproxy edge in front of the legacy IdP, a guard in front of the app,
+#   and an egress proxy beside a SCIM provisioning client.
+# One policy covers both IdPs, and the demo ends with the evidence report.
 # Everything is set up with `pqproxy init`, exactly as you would for real.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d)
-trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT
+trap 'exec 2>/dev/null; kill $(jobs -p) || true; rm -rf "$WORK"' EXIT
 step() { printf '\n== %s\n' "$*"; }
+logs() { for f in "$WORK"/*.log; do echo "--- $(basename "$f")"; cat "$f"; done; }
 
 go build -o "$WORK/bin/" ./cmd/...
 B="$WORK/bin"
 
-step "Legacy systems (unchanged)"
+step "Systems that stay unchanged"
 "$B/demo-idp" -listen 127.0.0.1:9000 -issuer https://localhost:8443 2>"$WORK/idp.log" &
-"$B/demo-api" -listen 127.0.0.1:9100 -idp http://127.0.0.1:9000 2>"$WORK/api.log" &
-echo "identity provider on 127.0.0.1:9000, app on 127.0.0.1:9100"
+"$B/demo-idp" -listen 127.0.0.1:9050 -issuer http://127.0.0.1:9050 -native-alg ML-DSA-65 2>"$WORK/native-idp.log" &
+"$B/demo-api" -listen 127.0.0.1:9100 -idp http://127.0.0.1:9000 -native-idp http://127.0.0.1:9050 2>"$WORK/api.log" &
+echo "legacy identity provider (RSA) on 127.0.0.1:9000"
+echo "identity provider with native ML-DSA-65 tokens on 127.0.0.1:9050"
+echo "app on 127.0.0.1:9100"
 
-step "Set up the proxy in front of the identity provider"
+step "Set up the proxy in front of the legacy identity provider"
 "$B/pqproxy" init edge -dir "$WORK/idp" -idp-url http://127.0.0.1:9000 -idp-name idp \
   -listen 127.0.0.1:8443 -admin 127.0.0.1:9901
 
@@ -29,36 +36,77 @@ step "Set up the proxy in front of the app, trusting the edge and the SCIM proxy
 "$B/pqproxy" init guard -dir "$WORK/app" -gateway none -app-url http://127.0.0.1:9100 \
   -trust "$WORK/idp/trust-bundle,$WORK/scim/trust-bundle" -listen 127.0.0.1:9443 -admin 127.0.0.1:9902
 
-# The app answers 401 without a token once it has fetched the IdP key.
+step "One policy for both identity providers"
+# Register the native IdP next to the two from the trust bundles, tell the
+# guard which issuer is the legacy IdP (so its unsigned logins are counted
+# against it), move the route's mode into policy rules, and write decisions
+# to a file for the report.
+CFG="$WORK/app/pqproxy.yaml"
+awk '
+  /^idps:/ { print; print "  - name: pq-idp"; print "    issuers: [\"http://127.0.0.1:9050\"]";
+             print "    native: {audiences: [orders-api], cache_dir: native-cache}"; next }
+  /^  - name: idp$/ { print; print "    issuers: [\"https://localhost:8443\"]";
+                    print "    saml_entity_ids: [\"https://localhost:8443\"]"; next }
+  /^    mode: monitor$/ { next }
+  { print }' "$CFG" >"$CFG.new" && mv "$CFG.new" "$CFG"
+cat >>"$CFG" <<'EOF'
+decision_log: {path: decisions.jsonl}
+policy:
+  default: {mode: monitor}
+  rules:
+    - {name: native-idp, match: {idp: pq-idp}, mode: enforce}
+    - {name: scim, match: {protocol: scim}, mode: enforce}
+EOF
+sed -n '/^policy:/,$p' "$CFG"
+echo "The IdP that signs ML-DSA itself is enforced from day one; the legacy IdP starts in monitor."
+
+# The app answers 401 without a token once it has fetched the IdP keys.
 for _ in $(seq 100); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/)" = 401 ] && break; sleep 0.1
 done
 
 step "pqproxy check (app proxy)"
-"$B/pqproxy" check -config "$WORK/app/pqproxy.yaml"
+"$B/pqproxy" check -config "$CFG"
 
-"$B/pqproxy" run -config "$WORK/idp/pqproxy.yaml"  2>"$WORK/edge.log" &
-"$B/pqproxy" run -config "$WORK/scim/pqproxy.yaml" 2>"$WORK/egress.log" &
-"$B/pqproxy" run -config "$WORK/app/pqproxy.yaml"  2>"$WORK/guard.log" &
+"$B/pqproxy" run -config "$WORK/idp/pqproxy.yaml"  >"$WORK/edge.log" 2>&1 &
+"$B/pqproxy" run -config "$WORK/scim/pqproxy.yaml" >"$WORK/egress.log" 2>&1 &
+"$B/pqproxy" run -config "$CFG"                    2>"$WORK/guard.log" &
 GUARD=$!
-
 for port in 9901 9902 9903; do
   for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/readyz" >/dev/null && break; sleep 0.1; done
 done
-step "Switch the app proxy from monitor to enforce, without a restart"
-sed -i.bak 's/mode: monitor/mode: enforce/' "$WORK/app/pqproxy.yaml"
+
+CA="$WORK/app/tls/cert.pem"
+# pqclient, not curl: the guard only accepts post-quantum TLS (ML-KEM).
+orders() { "$B/pqclient" -guard https://localhost:9443 -ca "$CA" -token-from "$1" || { logs; exit 1; }; }
+
+step "Native ML-DSA token from the second IdP, straight to the app's proxy (no edge needed)"
+orders http://127.0.0.1:9050
+
+step "Classical token straight from the legacy IdP: let through, because that IdP is in monitor"
+orders http://127.0.0.1:9000
+echo "   The guard logged it as a monitor pass with reason \"missing\"."
+
+step "Switch the legacy IdP to enforce"
+if "$B/pqproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902; then
+  echo "enforce should have refused: one guard copy and a monitor pass were seen" >&2; exit 1
+fi
+echo "-> pqproxy refused, for the reasons above. This demo goes ahead anyway with -force."
+"$B/pqproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902 -force
 kill -HUP "$GUARD"
 reloaded='pqproxy_config_reloads_total{result="ok"} 1'
 for _ in $(seq 50); do
   curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && break; sleep 0.1
 done
-curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && echo "reloaded: now enforcing"
+curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && echo "reloaded without a restart: the legacy IdP is now enforced"
 
-step "Client walk-through"
+step "Client walk-through: tokens, SAML and SCIM, each followed by a forged copy"
 "$B/pqclient" -edge https://localhost:8443 -guard https://localhost:9443 -egress http://127.0.0.1:8480 \
-  -ca "$WORK/idp/tls/cert.pem,$WORK/app/tls/cert.pem" \
-  || { echo "--- guard log"; cat "$WORK/guard.log"; echo "--- edge log"; cat "$WORK/edge.log"; echo "--- egress log"; cat "$WORK/egress.log"; exit 1; }
+  -ca "$WORK/idp/tls/cert.pem,$CA" || { logs; exit 1; }
 
 step "App proxy status and metrics"
 curl -s http://127.0.0.1:9902/status; echo
 curl -s http://127.0.0.1:9902/metrics | grep -E '^pqproxy_(policy_mode|tls_handshakes_total|config_reloads_total|upstream_up)'
+
+step "Evidence: pqproxy report -format md"
+"$B/pqproxy" report -logs "$WORK/app/decisions.jsonl" -config "$CFG" -format md

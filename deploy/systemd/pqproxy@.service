@@ -1,0 +1,44 @@
+# pqproxy as a systemd service, one instance per config folder:
+#   /etc/pqproxy/guard/pqproxy.yaml  ->  systemctl enable --now pqproxy@guard
+#   /etc/pqproxy/edge/pqproxy.yaml   ->  systemctl enable --now pqproxy@edge
+# Install to /etc/systemd/system/pqproxy@.service. See README.md next to it.
+[Unit]
+Description=pqproxy (%i)
+Documentation=https://github.com/sullom101/pqproxy/blob/main/site/content/docs/gateways/standalone-vm.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pqproxy run -config /etc/pqproxy/%i/pqproxy.yaml
+# Re-read the config, keys and certificates without dropping connections.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=1
+# On stop: drain_delay (5s) plus up to 30s for requests in flight.
+TimeoutStopSec=45
+User=pqproxy
+Group=pqproxy
+# /var/lib/pqproxy holds the last good key set, so a restart without network still verifies.
+StateDirectory=pqproxy
+# For decision_log.path: /var/log/pqproxy/decisions.jsonl
+LogsDirectory=pqproxy
+# Lets a non-root user listen on ports below 1024 (443).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

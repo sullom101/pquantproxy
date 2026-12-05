@@ -60,54 +60,40 @@ is not reachable from outside (bind it to 127.0.0.1 or firewall it).
 
 ## 2. Install and run with systemd
 
-Put the folder in `/etc/pqproxy`, owned by a `pqproxy` user, and keep the
-TLS key readable only by that user:
+The repository ships a unit file, `deploy/systemd/pqproxy@.service`. It
+runs one pqproxy per folder under `/etc/pqproxy`: the instance name is the
+folder, so `/etc/pqproxy/guard` runs as `pqproxy@guard` (and an edge in
+`/etc/pqproxy/edge` as `pqproxy@edge`). Put the folder there, owned by a
+`pqproxy` user, and keep the TLS key readable only by that user:
 
 ```sh
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin pqproxy
-sudo cp -r pq-guard /etc/pqproxy
+sudo mkdir -p /etc/pqproxy
+sudo cp -r pq-guard /etc/pqproxy/guard
 sudo chown -R pqproxy:pqproxy /etc/pqproxy
-sudo chmod 600 /etc/pqproxy/tls/key.pem
-sudo -u pqproxy pqproxy check -config /etc/pqproxy/pqproxy.yaml
-```
-
-`/etc/systemd/system/pqproxy.service`:
-
-```ini
-[Unit]
-Description=pqproxy guard
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-ExecStart=/usr/local/bin/pqproxy run -config /etc/pqproxy/pqproxy.yaml
-ExecReload=/bin/kill -HUP $MAINPID
-Restart=always
-RestartSec=1
-User=pqproxy
-# /var/lib/pqproxy holds the last good key set, so a restart without network still verifies.
-StateDirectory=pqproxy
-# For decision_log.path: /var/log/pqproxy/decisions.jsonl
-LogsDirectory=pqproxy
-# drain_delay (5s) plus up to 30s for requests in flight.
-TimeoutStopSec=45
-# Only needed to listen on a port below 1024, such as :443.
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```sh
+sudo chmod 600 /etc/pqproxy/guard/tls/key.pem
+sudo -u pqproxy pqproxy check -config /etc/pqproxy/guard/pqproxy.yaml
+sudo cp deploy/systemd/pqproxy@.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now pqproxy
+sudo systemctl enable --now pqproxy@guard
 curl -s http://127.0.0.1:9090/readyz
 ```
+
+What the unit sets, and why:
+
+| Setting | Why |
+| --- | --- |
+| `ExecStart=/usr/local/bin/pqproxy run -config /etc/pqproxy/%i/pqproxy.yaml` | One instance per folder |
+| `ExecReload=/bin/kill -HUP $MAINPID` | `systemctl reload` re-reads config, keys and certificates without a restart |
+| `User=pqproxy` | Never runs as root |
+| `StateDirectory=pqproxy` | `/var/lib/pqproxy` holds the last good key set, so a restart without network still verifies |
+| `LogsDirectory=pqproxy` | For `decision_log.path: /var/log/pqproxy/decisions.jsonl` |
+| `TimeoutStopSec=45` | `drain_delay` (5s) plus up to 30s for requests in flight |
+| `AmbientCapabilities=CAP_NET_BIND_SERVICE` | Only needed to listen on a port below 1024, such as :443 |
+| `ProtectSystem=strict`, `NoNewPrivileges=yes` and the other `Protect*` lines | The process can't change the system, even if compromised |
+
+`deploy/systemd/guard/` holds the files `pqproxy init guard -gateway none`
+writes (a test keeps them identical), with paths shown as installed.
 
 Get the binary from a release and check it first: see
 [verify a release](/docs/security/verify-release/).
@@ -115,12 +101,12 @@ Get the binary from a release and check it first: see
 ## Reloads and restarts
 
 - pqproxy looks for changes to its config and the files it names every
-  `reload_interval` (default 30s). `systemctl reload pqproxy` sends SIGHUP
+  `reload_interval` (default 30s). `systemctl reload pqproxy@guard` sends SIGHUP
   and reloads at once. A config that does not load is refused and the old
   one keeps running; `/status` shows the reason.
 - `pqproxy enforce` and `pqproxy monitor` edit the file; the running guard
   picks up the change without a restart.
-- Changing `listen` needs a restart: `systemctl restart pqproxy`.
+- Changing `listen` needs a restart: `systemctl restart pqproxy@guard`.
 - On stop, the guard reports not ready, keeps answering for `drain_delay`
   (default 5s), lets requests in flight finish (up to 30s), and writes the
   queued decision log lines.

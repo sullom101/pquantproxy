@@ -30,6 +30,7 @@ func main() {
 	ca := flag.String("ca", "tls/cert.pem", "CA bundle for the proxies; comma-separate several")
 	egress := flag.String("egress", "", "egress proxy for the SCIM step, e.g. http://127.0.0.1:8480 (empty skips it)")
 	scimToken := flag.String("scim-token", "demo-scim-token", "static SCIM bearer token")
+	tokenFrom := flag.String("token-from", "", "instead of the walk-through: get a token straight from this IdP URL (no edge) and call the guard's /orders with it once")
 	flag.Parse()
 
 	cfg, err := pqtls.ClientConfig("", pqtls.PQOnly)
@@ -46,6 +47,20 @@ func main() {
 		cfg.RootCAs.AppendCertsFromPEM(pem)
 	}
 	c := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}
+
+	if *tokenFrom != "" {
+		resp := do(http.DefaultClient, http.MethodPost, *tokenFrom+"/oauth/token", url.Values{"grant_type": {"client_credentials"}}.Encode(), formType, "")
+		var tok struct {
+			AccessToken string `json:"access_token"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil || tok.AccessToken == "" {
+			log.Fatalf("no access token from %s: %v", *tokenFrom, err)
+		}
+		closeBody(resp)
+		fmt.Printf("   token from %s: %d bytes, signed with %s\n", *tokenFrom, len(tok.AccessToken), alg(tok.AccessToken))
+		show(c, *guard+"/orders", tok.AccessToken)
+		return
+	}
 
 	fmt.Println("1. Token request through the edge (hybrid ML-KEM TLS)")
 	resp := do(c, http.MethodPost, *edge+"/oauth/token", url.Values{"grant_type": {"client_credentials"}, "client_id": {"billing-service"}}.Encode(), formType, "")
@@ -157,6 +172,19 @@ func unwrapUnverified(w string) string {
 	}
 	b, _ := base64.RawURLEncoding.DecodeString(p[1])
 	return string(b)
+}
+
+// alg returns the alg in a JWT's header, for display only.
+func alg(token string) string {
+	h, _, _ := strings.Cut(token, ".")
+	b, _ := base64.RawURLEncoding.DecodeString(h)
+	var hdr struct {
+		Alg string `json:"alg"`
+	}
+	if json.Unmarshal(b, &hdr) != nil || hdr.Alg == "" {
+		return "an unknown algorithm"
+	}
+	return hdr.Alg
 }
 
 func postForm(c *http.Client, u string, form url.Values) {

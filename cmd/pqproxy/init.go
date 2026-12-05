@@ -292,7 +292,7 @@ func (o *edgeOptions) run() ([]string, error) {
 		}
 		c.Signer = &config.Signer{Local: &config.LocalSigner{Dir: "keys"}}
 		written = append(written, "keys/   the signing key (private: never copy it anywhere)")
-		steps = append(steps, "The signing key is a file in keys/. That is fine for a trial. Before production, move it to AWS KMS or Vault (see docs/KEYS.md): anyone who copies the file can sign logins.")
+		steps = append(steps, "The signing key is a file in keys/. That is fine for a trial. Before production, move it to AWS KMS or Vault (see https://github.com/sullom101/pqproxy/blob/main/site/content/docs/keys/_index.md): anyone who copies the file can sign logins.")
 	case config.SignerAWSKMS:
 		c.Signer = &config.Signer{Type: config.SignerAWSKMS, AWSKMS: &config.AWSKMS{KeyID: o.kmsKeyID}}
 		steps = append(steps, fmt.Sprintf("Make sure the key %s exists in AWS KMS with key spec %s and usage SIGN_VERIFY, and that this proxy's role may call kms:Sign and kms:GetPublicKey on it.", o.kmsKeyID, kmsSpec(alg)))
@@ -300,7 +300,7 @@ func (o *edgeOptions) run() ([]string, error) {
 		c.Signer = &config.Signer{Type: config.SignerVaultTransit, Vault: &config.Vault{Address: o.vaultAddr, TokenFile: "vault-token", Transit: &config.VaultTransit{Key: o.vaultKey}}}
 		steps = append(steps,
 			fmt.Sprintf("Create the key in Vault: vault write transit/keys/%s type=ml-dsa parameter_set=%s", o.vaultKey, strings.TrimPrefix(string(alg), "ML-DSA-")),
-			"Put a Vault token that may sign with it in vault-token (Vault Agent can keep it fresh), or switch signer.vault.auth to kubernetes or approle (see docs/KEYS.md).")
+			"Put a Vault token that may sign with it in vault-token (Vault Agent can keep it fresh), or switch signer.vault.auth to kubernetes or approle (see https://github.com/sullom101/pqproxy/blob/main/site/content/docs/keys/_index.md).")
 	case config.SignerVaultKV:
 		mount, path, ok := strings.Cut(strings.Trim(o.vaultKey, "/"), "/")
 		if !ok {
@@ -309,7 +309,7 @@ func (o *edgeOptions) run() ([]string, error) {
 		c.Signer = &config.Signer{Type: config.SignerVaultKV, Vault: &config.Vault{Address: o.vaultAddr, TokenFile: "vault-token", KV: &config.VaultKV{Mount: mount, Path: path}}}
 		steps = append(steps,
 			fmt.Sprintf("Write the signing key to Vault: VAULT_ADDR=%s VAULT_TOKEN=... pqproxy keys generate -vault-kv %s -alg %s", o.vaultAddr, o.vaultKey, alg),
-			"Put a Vault token that may read the secret in vault-token (Vault Agent can keep it fresh), or switch signer.vault.auth to kubernetes or approle (see docs/KEYS.md).")
+			"Put a Vault token that may read the secret in vault-token (Vault Agent can keep it fresh), or switch signer.vault.auth to kubernetes or approle (see https://github.com/sullom101/pqproxy/blob/main/site/content/docs/keys/_index.md).")
 	}
 
 	// Key-set root.
@@ -395,7 +395,7 @@ func (o *edgeOptions) run() ([]string, error) {
 	if self {
 		steps = append(steps, "Before real traffic, replace the self-signed certificate: set cert and key under tls.certificates to your real ones. Then remove ca from the guards' countersigned_by.")
 	}
-	steps = append(steps, "Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pqproxy root sign, and serve the file with keyset.publish.root.file (see docs/OPERATIONS.md).")
+	steps = append(steps, "Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pqproxy root sign, and serve the file with keyset.publish.root.file (see https://github.com/sullom101/pqproxy/blob/main/site/content/docs/keys/root-ceremony.md).")
 	return written, o.finish(c, steps)
 }
 
