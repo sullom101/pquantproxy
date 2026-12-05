@@ -1,0 +1,37 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "pqproxy.fullname" . }}-guard
+  labels:
+    {{- include "pqproxy.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "pqproxy.selectorLabels" (dict "root" . "component" "guard") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    # Checks only from gateway namespaces.
+    - from:
+        {{- range .Values.networkPolicy.gatewayNamespaceLabels }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+        {{- end }}
+      ports:
+        {{- if eq .Values.guard.front "inline" }}
+        - {port: 8443, protocol: TCP}
+        {{- else }}
+        - {port: 9191, protocol: TCP}
+        - {port: 8080, protocol: TCP}
+        {{- end }}
+    # The admin port (metrics, coverage) only from monitoring.
+    - from:
+        {{- range .Values.networkPolicy.monitoringNamespaceLabels }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+        {{- end }}
+      ports:
+        - {port: 9090, protocol: TCP}
+{{- end }}

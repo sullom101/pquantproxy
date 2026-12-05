@@ -755,3 +755,61 @@ written. Newest at the bottom. Each entry says what was decided and why.
   256 MiB, the way the chart sets limits. `TestContainerLimits` checks
   that `/status` reports `gomaxprocs: 2` and a memory limit of 90% of
   256 MiB. This is the check promised in Phase 8.
+
+## Phase 10
+
+- **Chart path is `charts/pqproxy`** (PLAN's path). `pqproxy enforce` now
+  prints `helm upgrade pqproxy charts/pqproxy ...`; the old
+  `deploy/helm/pqproxy` text is gone.
+- **Local keys from a Secret are copied first.** Kubernetes mounts Secrets
+  readable by a group (with `fsGroup`) and through symlinks, and pqproxy
+  rightly refuses private key files that others can read. So the edge pod
+  runs an init container with the new `pqproxy keys copy -from DIR -dir DIR`
+  command. It copies the folder into a memory-backed `emptyDir` with files
+  readable only by the pqproxy user, and checks that the copy loads. The
+  same is done for an online root folder.
+- **Hidden `pqproxy probe -url URL`.** The image has no shell or curl, so
+  the Helm test pod uses it to call the guard's `/readyz`. It can also serve
+  a Docker `HEALTHCHECK`.
+- **Restart only on shape changes.** The pod annotation
+  `checksum/config-shape` hashes the values without `policy`, `policies`,
+  `failureModeAllow` and `monitoring`. A mode change rewrites the
+  ConfigMap. Kubernetes updates the mounted file (within about a minute),
+  and the guard's reload picks it up (`reload_interval: 10s`), with no
+  restart. A mode set on a guard route (`guard.routes[].mode`) is part of
+  the shape, so it does restart; use policy rules for modes that change
+  often. A `helm-lint` check covers both cases.
+- **`failureModeAllow: auto`.**
+  - It is computed from `policy.default.mode`, `policy.rules[].mode` and
+    `guard.routes[].mode`, or by a regular-expression search for
+    `mode: enforce` when `--set-file config=` is used.
+  - It is written into Envoy Gateway SecurityPolicies (`extAuth.failOpen`).
+  - Istio's setting lives in the mesh config, not in a namespaced
+    resource, so NOTES prints the `extensionProviders` entry with the
+    right `failOpen` value.
+- **Decision log persistence makes the guards a StatefulSet** with one
+  volume per copy. A Deployment cannot give each copy its own
+  ReadWriteOnce volume. Without persistence, logs go to stdout.
+- **preStop sleep only on Kubernetes 1.30 and later.** The `sleep` action
+  is not on by default before 1.30 and the image has no `sleep` binary. On
+  1.29 the chart relies on pqproxy's own `drain_delay` (5s).
+- **NetworkPolicy is off by default.** Turned on with no gateway namespaces
+  listed, it would block every check. The istio CI value set turns it on
+  with `istio-system`.
+- **Local-key warning in two places.** NOTES and a comment at the top of the
+  rendered edge config both carry it. `helm install --dry-run` still
+  contacts a cluster in this Helm version, so the comment is what
+  `helm-lint` can test offline.
+- **kubeconform runs offline.** It uses vendored schemas
+  (`charts/pqproxy/test/schemas`, with sources and commits in
+  `SOURCES.md`): Kubernetes 1.29 strict schemas for the kinds the chart
+  renders, plus the Istio, Envoy Gateway, Gateway API and Prometheus
+  Operator CRDs. Goldens are rendered with `--kube-version 1.31.0`.
+- **Rendered configs are loaded.** `charts/pqproxy/test/configcheck` reads
+  `helm template` output and runs `config.Parse` on every pqproxy config in
+  the ConfigMap, so a chart change cannot produce a config pqproxy refuses.
+- **Envoy Gateway cross-namespace access.** A ReferenceGrant in the release
+  namespace is rendered for each namespace that holds a SecurityPolicy, so
+  those SecurityPolicies may send checks to the guard Service.
+- **Not proven tonight:** `helm test` and the e2e install need a cluster,
+  and Docker is unavailable (see Phase 9).

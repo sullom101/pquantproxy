@@ -1,0 +1,38 @@
+pqproxy {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+
+{{- $enforces := eq (include "pqproxy.enforces" .) "true" }}
+{{- with include "pqproxy.localKeyWarning" . }}
+
+{{ . }}
+{{- end }}
+
+Guards: {{ include "pqproxy.fullname" . }}-guard ({{ .Values.guard.replicas }} copies, front {{ .Values.guard.front }}).
+{{- if .Values.edge.enabled }}
+Edge:   {{ include "pqproxy.fullname" . }}-edge, in front of {{ .Values.edge.idpURL }}.
+{{- end }}
+
+Mode: {{ if $enforces }}at least one rule enforces: logins without a valid post-quantum signature are blocked there.{{ else }}monitor. Nothing is blocked; logins without a post-quantum signature are logged as monitor_pass.{{ end }}
+
+Gateway failure mode: failure_mode_allow should be {{ include "pqproxy.failOpen" . }}
+({{ if eq (include "pqproxy.failOpen" .) "true" }}nothing enforces, so a gateway may let requests through when no guard answers{{ else }}a rule enforces, so a gateway must block requests when no guard answers{{ end }}).
+{{- if .Values.istio.enabled }}
+For Istio, set it in meshConfig.extensionProviders:
+  - name: {{ .Values.istio.provider }}
+    envoyExtAuthzGrpc:
+      service: {{ include "pqproxy.fullname" . }}-guard.{{ .Release.Namespace }}.svc.cluster.local
+      port: 9191
+      timeout: 200ms
+      failOpen: {{ include "pqproxy.failOpen" . }}
+{{- end }}
+
+See how much traffic already carries post-quantum signatures:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pqproxy.fullname" . }}-guard 9090:9090
+  pqproxy coverage -admin http://127.0.0.1:9090
+
+When the coverage for an IdP is complete, enforce it:
+  helm upgrade {{ .Release.Name }} charts/pqproxy --reuse-values --set policy.default.mode=enforce
+or edit your own config file with pqproxy enforce and pass it with --set-file config=FILE.
+Mode changes are reloaded without restarting the guards (within about a minute).
+
+Egress (for clients that call out, such as SCIM) runs as a sidecar in your
+own pods; see templates/egress-sidecar-snippet.txt in the chart.

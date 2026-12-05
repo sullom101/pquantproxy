@@ -1,0 +1,21 @@
+{{- if .Values.guard.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "pqproxy.fullname" . }}-guard
+  labels:
+    {{- include "pqproxy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: guard
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: {{ if .Values.decisionLog.persistence }}StatefulSet{{ else }}Deployment{{ end }}
+    name: {{ include "pqproxy.fullname" . }}-guard
+  minReplicas: {{ .Values.guard.hpa.minReplicas }}
+  maxReplicas: {{ .Values.guard.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ .Values.guard.hpa.targetCPU }}}
+{{- end }}

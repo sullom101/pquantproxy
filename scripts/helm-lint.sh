@@ -1,10 +1,85 @@
 #!/usr/bin/env bash
-# helm lint + helm template for every CI value set + kubeconform -strict.
+# Checks the Helm chart (PLAN Task 10.2):
+#   - helm lint with every value set in charts/pqproxy/ci/;
+#   - helm template of each set (and the e2e values), validated by
+#     kubeconform -strict against the vendored schemas for Kubernetes 1.29
+#     and the Istio, Envoy Gateway, Gateway API and Prometheus Operator CRDs;
+#   - the rendered pqproxy configs load (charts/pqproxy/test/configcheck);
+#   - golden snapshots in charts/pqproxy/test/golden (UPDATE_GOLDEN=1, or
+#     make helm-golden, rewrites them);
+#   - the chart README is what helm-docs generates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ ! -d charts/pqproxy ]]; then
-  echo "helm-lint: no Helm chart in this tree yet (it arrives in Phase 10)"
-  exit 0
+chart=charts/pqproxy
+bin=$(pwd)/bin
+schemas=$chart/test/schemas
+golden=$chart/test/golden
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+for t in helm kubeconform helm-docs; do
+  [[ -x "$bin/$t" ]] || { echo "helm-lint: $bin/$t is missing; run make tools" >&2; exit 1; }
+done
+go build -o "$tmp/configcheck" ./charts/pqproxy/test/configcheck
+
+render() { # name values-file
+  "$bin/helm" template pqproxy "$chart" -n pqproxy -f "$2" \
+    --kube-version 1.31.0 --api-versions monitoring.coreos.com/v1 > "$tmp/$1.yaml"
+}
+
+fail=0
+sets=()
+for f in "$chart"/ci/*-values.yaml; do sets+=("$(basename "$f" -values.yaml):$f"); done
+sets+=("e2e:test/e2e/values.yaml")
+mkdir -p "$golden"
+for s in "${sets[@]}"; do
+  name=${s%%:*}; file=${s#*:}
+  echo "helm-lint: $name"
+  "$bin/helm" lint --strict "$chart" -f "$file" --kube-version 1.31.0 >"$tmp/lint.txt" 2>&1 || { cat "$tmp/lint.txt"; fail=1; }
+  render "$name" "$file"
+  "$bin/kubeconform" -strict -summary -kubernetes-version 1.29.0 \
+    -schema-location "$schemas/k8s/{{.ResourceKind}}{{.KindSuffix}}.json" \
+    -schema-location "$schemas/crd/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+    "$tmp/$name.yaml" || fail=1
+  # Every pqproxy config the chart rendered must load.
+  "$tmp/configcheck" "$tmp/$name.yaml" || fail=1
+  if [[ "${UPDATE_GOLDEN:-}" == "1" ]]; then
+    cp "$tmp/$name.yaml" "$golden/$name.yaml"
+  elif ! diff -u "$golden/$name.yaml" "$tmp/$name.yaml" >"$tmp/diff.txt"; then
+    echo "  the rendered chart differs from $golden/$name.yaml (run make helm-golden if the change is intended):"
+    head -40 "$tmp/diff.txt"; fail=1
+  fi
+done
+
+# Behaviour the chart promises (PLAN Task 10.1 rules).
+eg=$chart/ci/envoy-gateway-values.yaml
+t() { "$bin/helm" template pqproxy "$chart" -n pqproxy -f "$eg" --kube-version 1.31.0 "$@"; }
+check() { # description command...
+  if ! "${@:2}" >/dev/null 2>&1; then echo "helm-lint: $1"; fail=1; fi
+}
+check "failureModeAllow auto must be true while nothing enforces" grep -q "failOpen: true" <(t)
+check "failureModeAllow auto must be false once a rule enforces" grep -q "failOpen: false" <(t --set policy.default.mode=enforce)
+check "failureModeAllow false must win over auto" grep -q "failOpen: false" <(t --set failureModeAllow=false)
+sum() { grep -m1 "checksum/config-shape" | awk '{print $2}'; }
+a=$(t | sum); b=$(t --set policy.default.mode=enforce | sum); c=$(t --set guard.front=inline --set guard.tlsSecretName=x --set 'guard.upstreams[0]=http://app' | sum)
+check "a mode change must not restart the guards (config-shape checksum changed)" test "$a" = "$b"
+check "a shape change must restart the guards (config-shape checksum did not change)" test "$a" != "$c"
+eg2=$chart/ci/edge-guard-values.yaml
+check "NOTES and the edge config must warn when enforcing with local keys" grep -q "WARNING: a rule enforces" <("$bin/helm" template pqproxy "$chart" --kube-version 1.31.0 -f "$eg2")
+no_warning() { out=$("$bin/helm" template pqproxy "$chart" --kube-version 1.31.0 -f "$eg2" --set policy.rules=null) && ! grep -q WARNING <<<"$out"; }
+check "no local-key warning in monitor mode" no_warning
+typo_refused() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 --set guard.replica=3 2>&1); grep -q "additional properties 'replica'" <<<"$out"; }
+check "a values typo must be refused by values.schema.json" typo_refused
+no_sleep_old() { out=$("$bin/helm" template x "$chart" -f "$eg" --kube-version 1.29.0) && ! grep -q 'sleep:' <<<"$out"; }
+check "preStop sleep must be left out before Kubernetes 1.30" no_sleep_old
+check "preStop sleep must be set from Kubernetes 1.30" grep -q "sleep: {seconds: 5}" <(t)
+check "the memory limit must reach pqproxy" grep -q PQPROXY_MEMORY_LIMIT_MIB <(t)
+check "--set-file config= must replace the rendered guard config" grep -q "custom-config-marker" <(t --set-string config="version: 2 # custom-config-marker")
+
+cp -R "$chart" "$tmp/chart-docs"
+"$bin/helm-docs" --chart-search-root "$tmp/chart-docs" >/dev/null 2>&1
+if ! diff -q "$chart/README.md" "$tmp/chart-docs/README.md" >/dev/null; then
+  if [[ "${UPDATE_GOLDEN:-}" == "1" ]]; then cp "$tmp/chart-docs/README.md" "$chart/README.md"
+  else echo "helm-lint: charts/pqproxy/README.md is out of date; run make helm-golden"; fail=1; fi
 fi
-echo "helm-lint: chart found but this script was not updated in Phase 10" >&2
-exit 1
+exit $fail

@@ -1,0 +1,30 @@
+# Guards behind Istio, enforcing one IdP; network policy and persistence on.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com"]
+    countersigned_by:
+      keyset_url: https://edge.example.com/.well-known/pqproxy/keyset
+      roots: [/etc/pqproxy/trust/root.jwk]
+  - name: partner
+    saml_entity_ids: ["https://idp.partner.example/saml"]
+    countersigned_by: {keys_dir: /etc/pqproxy/trust/partner}
+trust: {secretName: pqproxy-trust}
+policy:
+  default: {mode: monitor}
+  rules:
+    - {name: enforce-corp, match: {idp: corp}, mode: enforce}
+policies:
+  - name: orders
+    namespace: shop
+    selector: {app: orders}
+    notPaths: [/healthz]
+  - name: billing
+    namespace: billing
+    selector: {app: billing}
+    paths: ["/api/*"]
+istio: {enabled: true}
+networkPolicy: {enabled: true}
+decisionLog: {persistence: true, size: 2Gi}
+monitoring: {serviceMonitor: true, prometheusRule: true, grafanaDashboard: true}
+serviceAccount:
+  annotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::111122223333:role/pqproxy"}

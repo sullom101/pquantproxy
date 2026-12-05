@@ -147,7 +147,7 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 		other = "enforce"
 	}
 	flagName, val := targetFlag(o.target)
-	env.Printf("\nA running pqproxy re-reads %s within %s. To apply it now:\n  kill -HUP $(pgrep -x pqproxy)\nOn Kubernetes:\n  helm upgrade pqproxy deploy/helm/pqproxy --reuse-values --set-file config=%s\nTo undo:\n  pqproxy %s -config %s -%s %s\n",
+	env.Printf("\nA running pqproxy re-reads %s within %s. To apply it now:\n  kill -HUP $(pgrep -x pqproxy)\nOn Kubernetes:\n  helm upgrade pqproxy charts/pqproxy --reuse-values --set-file config=%s\nTo undo:\n  pqproxy %s -config %s -%s %s\n",
 		o.path, cfg.ReloadInterval.D(), o.path, other, o.path, flagName, val)
 	return cli.OK
 }

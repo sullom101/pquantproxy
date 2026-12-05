@@ -1,0 +1,35 @@
+{{- if .Values.istio.enabled }}
+{{- range .Values.policies }}
+---
+# Send requests for {{ .name }} to the pqproxy guards (Istio ext_authz).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pqproxy-{{ .name }}
+  namespace: {{ .namespace | default $.Release.Namespace }}
+  labels:
+    {{- include "pqproxy.labels" $ | nindent 4 }}
+spec:
+  {{- with .selector }}
+  selector:
+    matchLabels:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+  action: CUSTOM
+  provider:
+    name: {{ $.Values.istio.provider }}
+  rules:
+    {{- if or .paths .notPaths }}
+    - to:
+        - operation:
+            {{- with .paths }}
+            paths: {{ toJson . }}
+            {{- end }}
+            {{- with .notPaths }}
+            notPaths: {{ toJson . }}
+            {{- end }}
+    {{- else }}
+    - {}
+    {{- end }}
+{{- end }}
+{{- end }}

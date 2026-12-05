@@ -1,0 +1,12 @@
+apiVersion: v2
+name: pqproxy
+description: Post-quantum login policy for every identity provider you run. Guards check post-quantum signatures on logins and API calls; an optional edge adds them in front of an identity provider.
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/sullom101/pqproxy
+sources: [https://github.com/sullom101/pqproxy]
+keywords: [post-quantum, ml-dsa, oidc, saml, ext_authz, istio, envoy]
+annotations:
+  artifacthub.io/license: Apache-2.0
