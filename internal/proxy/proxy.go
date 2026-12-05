@@ -21,26 +21,22 @@ import (
 	"encoding/json"
 	"errors"
 	"expvar"
-	"html"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"net/http/httputil"
-	"net/url"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/countersign"
 	"github.com/sullom101/pqproxy/internal/decision"
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pqproxy/internal/saml"
 )
 
 // Headers set or consumed by the proxy. Inbound copies are always stripped so
@@ -275,11 +271,6 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 	return json.Marshal(m)
 }
 
-var (
-	inputTagRE = regexp.MustCompile(`(?is)<input\b[^>]*>`)
-	attrRE     = regexp.MustCompile(`(?is)\b(name|value)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
-)
-
 // countersignForms finds hidden inputs such as
 //
 //	<input type="hidden" name="SAMLResponse" value="PHNhbWxwOl...">
@@ -288,35 +279,22 @@ var (
 // each one. The browser posts both to the service provider, where the guard
 // checks them. The assertion itself is not modified.
 func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
-	want := map[string]bool{}
-	for _, f := range c.FormFields {
-		want[f] = true
-	}
 	now := c.Now()
 	exp := now.Add(c.FormTTL).Unix()
+	fields := saml.FindFields(page, c.FormFields)
 	var firstErr error
-	out := inputTagRE.ReplaceAllFunc(page, func(tag []byte) []byte {
-		var name, value string
-		for _, m := range attrRE.FindAllSubmatch(tag, -1) {
-			v := html.UnescapeString(string(m[2]) + string(m[3]))
-			if strings.EqualFold(string(m[1]), "name") {
-				name = v
-			} else {
-				value = v
-			}
-		}
-		if !want[name] || value == "" {
-			return tag
-		}
-		cs, err := c.sign(value, formUse(name), now, exp)
+	// Last first, so earlier offsets stay valid.
+	for i := len(fields) - 1; i >= 0; i-- {
+		f := fields[i]
+		cs, err := c.sign(f.Value, formUse(f.Name), now, exp)
 		if err != nil {
 			firstErr = err
-			return tag
+			continue
 		}
 		mFormsSigned.Add(1)
-		return append(tag, []byte(`<input type="hidden" name="`+FormCountersig+`" value="`+cs+`"/>`)...)
-	})
-	return out, firstErr
+		page = saml.InjectAfter(page, f, FormCountersig, cs)
+	}
+	return page, firstErr
 }
 
 // formUse maps a form field to the countersignature use.
@@ -356,66 +334,50 @@ const (
 	Off     GuardMode = "off"     // do not check
 )
 
-// GuardConfig configures the guard role.
+// GuardConfig configures the inline guard: pqproxy proxies the traffic to
+// the app itself.
 type GuardConfig struct {
 	Backend      http.RoundTripper
 	PreserveHost bool
+	Route        string // route name, for policy and logs
 	Verifier     keys.Verifier
-	Route        string              // route name, for policy and logs
-	Policy       *policy.Engine      // decides per request; nil: one rule with Mode
-	Mode         GuardMode           // used only when Policy is nil (default enforce)
-	Registry     *policy.Registry    // maps issuers to IdP names
-	KeyOwners    map[string][]string // KID → IdPs that trust it; nil: no check
+	KeyOwners    map[string][]string
+	Native       NativeVerifier
+	Policy       *policy.Engine
+	Mode         GuardMode
+	Registry     *policy.Registry
 	OnDecision   func(decision.Decision)
-	FormFields   []string         // posted form fields that must be countersigned
-	Algs         []keys.Algorithm // accepted algorithms (default: all supported)
-	Skew         time.Duration    // allowed clock difference (default 60s)
-	MaxLifetime  time.Duration    // longest accepted countersignature lifetime (0: no limit)
+	FormFields   []string
+	Algs         []keys.Algorithm
+	Skew         time.Duration
+	MaxLifetime  time.Duration
 	Log          *slog.Logger
 	Now          func() time.Time
 }
 
-// credential is one signed thing a request carries and what checking it
-// found.
-type credential struct {
-	ev  policy.Evidence
-	res countersign.Result
-	err error
+// Options returns the shared guard options.
+func (c GuardConfig) Options() GuardOptions {
+	return GuardOptions{
+		Verifier: c.Verifier, KeyOwners: c.KeyOwners, Native: c.Native, Policy: c.Policy, Mode: c.Mode,
+		Registry: c.Registry, FormFields: c.FormFields, Algs: c.Algs, Skew: c.Skew, MaxLifetime: c.MaxLifetime,
+		OnDecision: c.OnDecision, Log: c.Log, Now: c.Now,
+	}
 }
 
-// NewGuard returns the guard handler.
+// NewGuard returns the inline guard handler.
 func NewGuard(c GuardConfig) http.Handler {
-	if c.Now == nil {
-		c.Now = time.Now
-	}
-	if len(c.Algs) == 0 {
-		c.Algs = keys.Algorithms()
-	}
-	if c.Skew == 0 {
-		c.Skew = time.Minute
-	}
-	if c.Policy == nil {
-		m := string(c.Mode)
-		if m == "" {
-			m = string(Enforce)
-		}
-		c.Policy = policy.NewFromRules(policy.Rule{Name: policy.DefaultRule, Mode: m, Accept: []string{config.AcceptCountersig}})
-	}
-	if c.OnDecision == nil {
-		c.OnDecision = func(decision.Decision) {}
-	}
-	rp := newReverseProxy(c.Backend, c.PreserveHost, true, c.Log)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := c.Now()
-		reqID := decision.RequestID(r.Header.Get("X-Request-Id"))
-		stripSpoofable(r.Header)
-		tlsGroup := noteTLS(r, c.Log)
-		r.Header.Set(HeaderTLSGroup, tlsGroup)
-		var creds []credential
+	return NewInlineGuard(NewGuardCore(c.Options()), c.Route, c.Backend, c.PreserveHost, c.Log)
+}
 
-		// 1. Browser-posted assertions (SAML, WS-Federation).
-		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); len(c.FormFields) > 0 &&
-			r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded" {
+// NewInlineGuard proxies requests that pass g's checks to backend.
+func NewInlineGuard(g *Guard, route string, backend http.RoundTripper, preserveHost bool, log *slog.Logger) http.Handler {
+	rp := newReverseProxy(backend, preserveHost, true, log)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req := GuardRequest{
+			Route: route, Method: r.Method, Host: hostOnly(r.Host), Path: r.URL.Path,
+			Header: r.Header, TLSGroup: noteTLS(r, log), Front: decision.FrontInline,
+		}
+		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded" {
 			body, rest, over, err := readLimited(r.Body, maxInspectBody)
 			switch {
 			case err != nil:
@@ -423,153 +385,31 @@ func NewGuard(c GuardConfig) http.Handler {
 				return
 			case over:
 				// Too large to check. A real assertion is far smaller.
-				r.Body = rest
-				creds = append(creds, credential{ev: policy.Evidence{Kind: policy.KindSAML}, err: errTooLarge})
+				r.Body, req.BodyTooLarge = rest, true
 			default:
-				cr, newBody, found := c.checkForm(body, start)
-				if found {
-					creds = append(creds, cr)
-				}
-				r.Body, r.ContentLength = setBody(r.Header, newBody)
-				r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(newBody)), nil }
+				req.Body = body
+				r.Body, r.ContentLength = setBody(r.Header, body)
 			}
 		}
-
-		// 2. Bearer tokens (OAuth, OIDC, SCIM).
-		cs := r.Header.Get(HeaderCountersig)
-		r.Header.Del(HeaderCountersig)
-		if tok, ok := bearer(r); ok {
-			cr := credential{ev: policy.Evidence{Kind: policy.KindBearer, Token: []byte(tok)}}
-			switch {
-			case countersign.IsWrapped(tok):
-				orig, jws, err := countersign.Unwrap(tok)
-				cr.err = err
-				if err == nil {
-					cr.ev.Token = orig
-					cr.res, cr.err = c.verify(orig, jws, countersign.BearerUses, start)
-				}
-			case cs != "":
-				cr.res, cr.err = c.verify(cr.ev.Token, cs, countersign.BearerUses, start)
-			default:
-				cr.err = errMissing
-			}
-			creds = append(creds, cr)
+		res := g.Check(r.Context(), req)
+		for _, h := range res.RemoveHeaders {
+			r.Header.Del(h)
 		}
-
-		// A request with no bearer token and no signed form (a static file,
-		// a page behind the app's own session cookie) carries nothing to
-		// check. It goes to the app, which applies its own rules.
-		if len(creds) == 0 {
-			rp.ServeHTTP(w, r)
+		r.Header.Set(HeaderTLSGroup, req.TLSGroup)
+		if res.Checked && res.Decision.Outcome == decision.Deny {
+			decision.WriteDeny(w, res.Decision)
 			return
 		}
-
-		// 3. Decide. Every credential must verify; the first failure decides.
-		v := policy.Verification{Reason: decision.Missing}
-		ev := policy.Evidence{}
-		for i := range creds {
-			cr := &creds[i]
-			if cr.err == nil && c.KeyOwners != nil && !slices.Contains(c.KeyOwners[cr.res.KID], cr.res.IDP) {
-				// The key is trusted, but not for the IdP the payload names.
-				cr.err = countersign.ErrUnknownKID
-			}
-			ev = cr.ev
-			if cr.err != nil {
-				v = policy.Verification{Reason: decision.Reason(reasonOf(cr.err))}
-				break
-			}
-			ev.CountersigIDP, ev.CountersigUse = cr.res.IDP, cr.res.Use
-			v = policy.Verification{Valid: true, Kind: decision.ByCountersig, Alg: string(cr.res.Alg), KID: cr.res.KID}
+		for k, v := range res.SetHeaders {
+			r.Header.Set(k, v)
 		}
-		id := policy.Resolve(c.Registry, r.URL.Path, ev)
-		d := c.Policy.Decide(policy.Input{
-			Route: c.Route, Host: hostOnly(r.Host), Path: r.URL.Path, Method: r.Method,
-			Protocol: id.Protocol, IDP: id.IDP, ClientID: id.ClientID,
-		}, v)
-		d.Time, d.RequestID, d.Subject, d.TLSGroup, d.Front = start, reqID, id.Subject, tlsGroup, decision.FrontInline
-		c.OnDecision(d)
-		switch d.Outcome {
-		case decision.Deny:
-			c.Log.Warn("request denied", "request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP)
-			decision.WriteDeny(w, d)
-			return
-		case decision.MonitorPass:
-			c.Log.Warn("request without a valid post-quantum signature forwarded (monitor mode)", "request_id", reqID, "reason", d.Reason, "rule", d.Rule)
-		}
-
-		// 4. Forward, with valid countersignatures removed.
-		if v.Valid {
-			for _, cr := range creds {
-				if cr.ev.Kind == policy.KindBearer {
-					r.Header.Set("Authorization", "Bearer "+string(cr.ev.Token))
-				}
-			}
-			r.Header.Set(HeaderVerifiedKID, v.KID)
+		if res.NewBody != nil {
+			nb := res.NewBody
+			r.Body, r.ContentLength = setBody(r.Header, nb)
+			r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(nb)), nil }
 		}
 		rp.ServeHTTP(w, r)
 	})
-}
-
-func (c GuardConfig) verify(token []byte, jws string, uses []string, now time.Time) (countersign.Result, error) {
-	return countersign.Verify(c.Verifier, token, jws, countersign.Expect{
-		Uses: uses, Now: now, Skew: c.Skew, MaxLifetime: c.MaxLifetime, Algs: c.Algs,
-	})
-}
-
-// checkForm verifies every protected field in a posted form. found is
-// false when the form carries no protected field and no countersignature.
-// forward is the body to send on, with the countersignature fields removed
-// once everything verified.
-func (c GuardConfig) checkForm(body []byte, now time.Time) (cr credential, forward []byte, found bool) {
-	vals, perr := url.ParseQuery(string(body))
-	if perr != nil {
-		return cr, body, false // not a form we understand; the app will reject it
-	}
-	sigs := vals[FormCountersig]
-	for _, f := range c.FormFields {
-		for _, v := range vals[f] {
-			found = true
-			cr.ev = assertionEvidence(f, v)
-			if len(sigs) == 0 {
-				cr.err = errMissing
-				return cr, body, true
-			}
-			ok := false
-			for _, s := range sigs {
-				res, verr := c.verify([]byte(v), s, countersign.FormUses, now)
-				if verr == nil {
-					cr.res, cr.err, ok = res, nil, true
-					break
-				}
-				cr.err = verr
-			}
-			if !ok {
-				return cr, body, true
-			}
-		}
-	}
-	if !found && len(sigs) == 0 {
-		return cr, body, false
-	}
-	if !found { // a countersignature with nothing to sign
-		cr.ev.Kind, cr.err = policy.KindSAML, errMissing
-		return cr, body, true
-	}
-	vals.Del(FormCountersig)
-	return cr, []byte(vals.Encode()), true
-}
-
-// assertionEvidence decodes a posted assertion for IdP resolution.
-// SAMLResponse is base64; wresult is XML.
-func assertionEvidence(field, value string) policy.Evidence {
-	if formUse(field) == countersign.UseWSFed {
-		return policy.Evidence{Kind: policy.KindWSFed, Token: []byte(value)}
-	}
-	xml, err := base64.StdEncoding.DecodeString(value)
-	if err != nil {
-		xml = nil
-	}
-	return policy.Evidence{Kind: policy.KindSAML, Token: xml}
 }
 
 // ---------------------------------------------------------------- egress
@@ -651,8 +491,10 @@ const (
 	errTooLarge = sentinel("countersign: body too large to verify")
 )
 
-func bearer(r *http.Request) (string, bool) {
-	h := r.Header.Get("Authorization")
+func bearer(r *http.Request) (string, bool) { return bearerValue(r.Header.Get("Authorization")) }
+
+// bearerValue returns the token of an "Authorization: Bearer" value.
+func bearerValue(h string) (string, bool) {
 	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
 		return strings.TrimSpace(h[7:]), true
 	}

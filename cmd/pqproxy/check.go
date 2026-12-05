@@ -98,7 +98,7 @@ func check(path string, offline bool) *checkResult {
 		return res
 	}
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	rt, err := proxy.Build(cfg, quiet, nil)
+	rt, err := proxy.Build(cfg, quiet, proxy.Hooks{})
 	if err != nil {
 		res.Problems = []config.Problem{{Problem: err.Error(), Fix: "see the message for what to change"}}
 		return res

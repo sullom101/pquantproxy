@@ -4,6 +4,7 @@
 package demo
 
 import (
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -12,6 +13,9 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/sullom101/pqproxy/internal/jose"
+	"github.com/sullom101/pqproxy/internal/keys"
 )
 
 var b64 = base64.RawURLEncoding
@@ -58,4 +62,16 @@ func VerifyRS256(pub *rsa.PublicKey, token string, now time.Time) (map[string]an
 		return nil, errors.New("jwt: expired")
 	}
 	return claims, nil
+}
+
+// SignNative signs claims as an ML-DSA JWT (RFC 9964) with s.
+func SignNative(ctx context.Context, s keys.Signer, claims map[string]any) (string, error) {
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	pub := s.Public()
+	return jose.Sign(jose.Header{Alg: string(pub.Alg), KID: pub.KID, Typ: "at+jwt"}, payload, func(in []byte) ([]byte, error) {
+		return s.Sign(ctx, in)
+	})
 }

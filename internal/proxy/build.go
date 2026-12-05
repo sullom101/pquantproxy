@@ -16,6 +16,7 @@ import (
 	"github.com/sullom101/pqproxy/internal/decision"
 	"github.com/sullom101/pqproxy/internal/keys"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/native"
 	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/pqtls"
 	"github.com/sullom101/pqproxy/internal/upstream"
@@ -29,7 +30,31 @@ type Runtime struct {
 	certs   map[string]*tls.Certificate // by server name
 	defCert *tls.Certificate
 	pools   map[string]*upstream.Pool
+	authz   []AuthzRoute // most specific first
+	native  *native.Verifier
 	cancel  context.CancelFunc
+}
+
+// Hooks lets the caller count and log what the runtime does.
+type Hooks struct {
+	OnDecision  func(decision.Decision)
+	OnJWKSFetch func(idp, result string)
+}
+
+// nativeAdapter lets a *native.Verifier serve as the guard's NativeVerifier.
+type nativeAdapter struct{ v *native.Verifier }
+
+func (a nativeAdapter) Verify(ctx context.Context, token []byte, now time.Time) (NativeResult, error) {
+	r, err := a.v.Verify(ctx, token, now)
+	return NativeResult{Applies: r.Applies, IDP: r.IDP, Alg: r.Alg, KID: r.KID}, err
+}
+
+// NativeStatus describes the native JWKS of every IdP that signs natively.
+func (rt *Runtime) NativeStatus() []native.Status {
+	if rt.native == nil {
+		return nil
+	}
+	return rt.native.Status()
 }
 
 type route struct {
@@ -37,12 +62,33 @@ type route struct {
 	h          http.Handler
 }
 
+// AuthzRoute is a guard route served through a gateway front door.
+type AuthzRoute struct {
+	Name, Host, Path string
+	Guard            *Guard
+}
+
+// MatchAuthz returns the most specific authz route for host and path.
+func (rt *Runtime) MatchAuthz(host, path string) (AuthzRoute, bool) {
+	host = strings.ToLower(hostOnly(host))
+	for _, r := range rt.authz {
+		if r.Host != "" && !strings.EqualFold(r.Host, host) {
+			continue
+		}
+		if strings.HasPrefix(path, r.Path) {
+			return r, true
+		}
+	}
+	return AuthzRoute{}, false
+}
+
 // Build validates everything a config points at (certificates, keys,
 // upstream URLs) and returns a Runtime, or an error that names the problem.
-// onDecision (may be nil) receives every guard decision.
+// Hooks (all may be nil) receive guard decisions and key fetch results.
 // Only inline routes get a handler here; authz routes are served by the
 // gateway front doors.
-func Build(c *config.Config, log *slog.Logger, onDecision func(decision.Decision)) (*Runtime, error) {
+func Build(c *config.Config, log *slog.Logger, h Hooks) (*Runtime, error) {
+	onDecision := h.OnDecision
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := &Runtime{certs: map[string]*tls.Certificate{}, pools: map[string]*upstream.Pool{}, cancel: cancel}
 	ok := false
@@ -77,16 +123,32 @@ func Build(c *config.Config, log *slog.Logger, onDecision func(decision.Decision
 	if err != nil {
 		return nil, err
 	}
+	skew := c.ClockSkew.D()
 	engine, registry := policy.New(c), policy.NewRegistry(c.IDPs)
+	var nat NativeVerifier
+	if nv, err := loadNative(c, log, skew, h.OnJWKSFetch); err != nil {
+		return nil, err
+	} else if nv != nil {
+		rt.native = nv
+		nv.Start(ctx)
+		nat = nativeAdapter{nv}
+	}
 	if onDecision == nil {
 		onDecision = func(decision.Decision) {}
 	}
-	skew := c.ClockSkew.D()
 
 	var routes []route
+	guardOpts := func(r *config.Route) GuardOptions {
+		return GuardOptions{
+			Verifier: verifier, KeyOwners: owners, Native: nat, Policy: engine, Registry: registry, OnDecision: onDecision,
+			FormFields: r.FormFields, Algs: algs, Skew: skew, MaxLifetime: MaxCountersigLifetime,
+			Log: log.With("route", r.Name),
+		}
+	}
 	for i := range c.Routes {
 		r := &c.Routes[i]
 		if !r.Inline() {
+			rt.authz = append(rt.authz, AuthzRoute{Name: r.Name, Host: r.Match.Host, Path: r.Match.PathPrefix, Guard: NewGuardCore(guardOpts(r))})
 			continue
 		}
 		rlog := log.With("route", r.Name)
@@ -120,12 +182,7 @@ func Build(c *config.Config, log *slog.Logger, onDecision func(decision.Decision
 				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
 			})
 		case config.RoleGuard:
-			h = NewGuard(GuardConfig{
-				Backend: pool, PreserveHost: *r.PreserveHost, Verifier: verifier,
-				Route: r.Name, Policy: engine, Registry: registry, KeyOwners: owners, OnDecision: onDecision,
-				FormFields: r.FormFields, Log: rlog,
-				Algs: algs, Skew: skew, MaxLifetime: MaxCountersigLifetime,
-			})
+			h = NewInlineGuard(NewGuardCore(guardOpts(r)), r.Name, pool, *r.PreserveHost, rlog)
 		case config.RoleEgress:
 			if !hasHTTPS(r.Upstreams) {
 				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
@@ -140,6 +197,12 @@ func Build(c *config.Config, log *slog.Logger, onDecision func(decision.Decision
 			return routes[i].host != ""
 		}
 		return len(routes[i].path) > len(routes[j].path)
+	})
+	sort.SliceStable(rt.authz, func(i, j int) bool {
+		if (rt.authz[i].Host != "") != (rt.authz[j].Host != "") {
+			return rt.authz[i].Host != ""
+		}
+		return len(rt.authz[i].Path) > len(rt.authz[j].Path)
 	})
 	rt.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := hostOnly(r.Host)
@@ -255,6 +318,27 @@ func loadVerifier(c *config.Config, log *slog.Logger) (keys.Verifier, map[string
 		vs = append(vs, set)
 	}
 	return keys.Merge(vs...), owners, algs, nil
+}
+
+// loadNative builds the verifier for IdPs that sign tokens with ML-DSA
+// themselves, or returns nil if there are none.
+func loadNative(c *config.Config, log *slog.Logger, skew time.Duration, onFetch func(string, string)) (*native.Verifier, error) {
+	var idps []native.IDP
+	for _, d := range c.IDPs {
+		n := d.Native
+		if n == nil {
+			continue
+		}
+		ni := native.IDP{Name: d.Name, Issuers: d.Issuers, JWKSURL: n.JWKSURL, Audiences: n.Audiences, CA: n.CA, CacheDir: n.CacheDir}
+		for _, a := range n.Algorithms {
+			ni.Algorithms = append(ni.Algorithms, keys.Algorithm(a))
+		}
+		idps = append(idps, ni)
+	}
+	if len(idps) == 0 {
+		return nil, nil
+	}
+	return native.New(idps, native.Options{Skew: skew, Log: log, OnFetch: onFetch})
 }
 
 // GetCertificate picks a tenant certificate by TLS server name.

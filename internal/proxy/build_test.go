@@ -80,7 +80,7 @@ func newManaged(t *testing.T, name string) *managed {
 	cfg, td := gatewayConfig(t, name, idp.URL, api.URL)
 	pem, _ := os.ReadFile(filepath.Clean(filepath.Join(td, "tls", "cert.pem")))
 	roots.AppendCertsFromPEM(pem)
-	rt, err := Build(cfg, log, nil)
+	rt, err := Build(cfg, log, Hooks{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,12 +174,12 @@ func TestOrganisationsAreIsolated(t *testing.T) {
 func TestBuildExplainsMissingSeed(t *testing.T) {
 	cfg, td := gatewayConfig(t, "acme", "http://127.0.0.1:1", "http://127.0.0.1:2")
 	cfg.Signer.Local.Dir = filepath.Join(td, "pub") // public keys only, but there is an edge route
-	_, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	_, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), Hooks{})
 	if err == nil || !strings.Contains(err.Error(), "pqproxy keys generate") {
 		t.Fatalf("want an error that says how to create a key, got %v", err)
 	}
 	cfg.Signer.Type = "aws-kms"
-	if _, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil); err == nil {
+	if _, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), Hooks{}); err == nil {
 		t.Fatal("unsupported signer type accepted")
 	}
 }

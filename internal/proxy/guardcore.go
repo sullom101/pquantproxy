@@ -1,0 +1,332 @@
+package proxy
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"mime"
+	"net/http"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pqproxy/internal/countersign"
+	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pqproxy/internal/policy"
+	"github.com/sullom101/pqproxy/internal/saml"
+)
+
+// Headers a guard sets for the app. Inbound copies are always removed so a
+// client cannot spoof them.
+const (
+	HeaderVerifiedBy    = "PQ-Verified-By"
+	HeaderIDP           = "PQ-IdP"
+	HeaderMonitorReason = "PQ-Monitor-Reason"
+)
+
+// spoofable lists the headers a guard removes from every request before
+// the app sees it.
+var spoofable = []string{HeaderCountersig, HeaderVerifiedKID, HeaderVerifiedBy, HeaderIDP, HeaderMonitorReason, HeaderTLSGroup}
+
+// NativeVerifier checks tokens that an IdP signed with ML-DSA itself
+// (RFC 9964). See internal/native.
+type NativeVerifier interface {
+	// Verify checks token. Applies is false when the token is not a native
+	// post-quantum token at all (opaque, classical or composite alg); the
+	// guard then treats it as having no post-quantum signature. When
+	// Applies is true, a nil error means it verified. Errors may implement
+	// Reason() decision.Reason; others count as bad_signature.
+	Verify(ctx context.Context, token []byte, now time.Time) (NativeResult, error)
+}
+
+// NativeResult is a native token check.
+type NativeResult struct {
+	Applies  bool
+	IDP      string // the IdP whose keys verified it
+	Alg, KID string
+}
+
+// GuardOptions configures the checks every guard front door shares.
+type GuardOptions struct {
+	Verifier    keys.Verifier       // countersignature keys of every trusted edge
+	KeyOwners   map[string][]string // KID → IdPs that trust it; nil: no check
+	Native      NativeVerifier      // nil: no IdP signs natively
+	Policy      *policy.Engine      // decides per request; nil: one rule with Mode
+	Mode        GuardMode           // used only when Policy is nil (default enforce)
+	Registry    *policy.Registry    // maps issuers to IdP names
+	FormFields  []string            // posted form fields that must be countersigned
+	Algs        []keys.Algorithm    // accepted algorithms (default: all supported)
+	Skew        time.Duration       // allowed clock difference (default 60s)
+	MaxLifetime time.Duration       // longest accepted countersignature lifetime (0: no limit)
+	OnDecision  func(decision.Decision)
+	Log         *slog.Logger
+	Now         func() time.Time
+}
+
+// Guard holds the checks shared by the inline guard and the gateway front
+// doors.
+type Guard struct{ o GuardOptions }
+
+// GuardRequest is one request as a front door sees it.
+type GuardRequest struct {
+	Route, Method, Host, Path string
+	Header                    http.Header // read only
+	Body                      []byte      // form posts within the size limit; nil otherwise
+	BodyTooLarge              bool        // a form post was too large to check
+	TLSGroup                  string
+	Front                     string
+	RequestID                 string // "" to take X-Request-Id or make one
+}
+
+// GuardResult says what to do with a request.
+type GuardResult struct {
+	// Checked is false when the request carried nothing to check (no
+	// bearer token, no protected form field, no countersignature). It then
+	// goes to the app without a decision.
+	Checked  bool
+	Decision decision.Decision
+	// SetHeaders are set on the request the app receives (only when it
+	// passes).
+	SetHeaders map[string]string
+	// RemoveHeaders are removed from every request the app receives.
+	RemoveHeaders []string
+	// NewBody is the form with the countersignature field removed (inline
+	// only; nil when the body is unchanged).
+	NewBody []byte
+}
+
+// NewGuardCore builds the shared checks.
+func NewGuardCore(o GuardOptions) *Guard {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if len(o.Algs) == 0 {
+		o.Algs = keys.Algorithms()
+	}
+	if o.Skew == 0 {
+		o.Skew = time.Minute
+	}
+	if o.Policy == nil {
+		m := string(o.Mode)
+		if m == "" {
+			m = string(Enforce)
+		}
+		o.Policy = policy.NewFromRules(policy.Rule{Name: policy.DefaultRule, Mode: m, Accept: []string{config.AcceptCountersig, config.AcceptNative}})
+	}
+	if o.OnDecision == nil {
+		o.OnDecision = func(decision.Decision) {}
+	}
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Verifier == nil {
+		o.Verifier = keys.Merge()
+	}
+	return &Guard{o: o}
+}
+
+// credential is one signed thing a request carries and what checking it
+// found.
+type credential struct {
+	ev     policy.Evidence
+	kind   string // countersig | native
+	res    countersign.Result
+	native NativeResult
+	err    error
+	// header is the Authorization value to send on when it changed
+	// (a wrapped token unwrapped).
+	header string
+}
+
+// Check decides one request: find credentials, verify them, resolve the
+// IdP, apply the policy, and record the decision.
+func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
+	start := g.o.Now()
+	out := GuardResult{RemoveHeaders: slices.Clone(spoofable), SetHeaders: map[string]string{}}
+	var creds []credential
+
+	// 1. Browser-posted assertions (SAML, WS-Federation).
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if len(g.o.FormFields) > 0 && r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded" {
+		switch {
+		case r.BodyTooLarge:
+			creds = append(creds, credential{ev: policy.Evidence{Kind: policy.KindSAML}, kind: decision.ByCountersig, err: errTooLarge})
+		case r.Body != nil:
+			if cr, nb, found := g.checkForm(r.Body, start); found {
+				creds = append(creds, cr)
+				out.NewBody = nb
+			}
+		}
+	}
+
+	// 2. Bearer tokens (OAuth, OIDC, SCIM).
+	cs := r.Header.Get(HeaderCountersig)
+	if tok, ok := bearerValue(r.Header.Get("Authorization")); ok {
+		cr := credential{ev: policy.Evidence{Kind: policy.KindBearer, Token: []byte(tok)}, kind: decision.ByCountersig}
+		switch {
+		case countersign.IsWrapped(tok):
+			orig, jws, err := countersign.Unwrap(tok)
+			cr.err = err
+			if err == nil {
+				cr.ev.Token, cr.header = orig, "Bearer "+string(orig)
+				cr.res, cr.err = g.verify(orig, jws, countersign.BearerUses, start)
+			}
+		case cs != "":
+			cr.res, cr.err = g.verify(cr.ev.Token, cs, countersign.BearerUses, start)
+		case g.o.Native != nil:
+			nr, err := g.o.Native.Verify(ctx, cr.ev.Token, start)
+			if nr.Applies {
+				cr.kind, cr.native, cr.err = decision.ByNative, nr, err
+			} else {
+				cr.err = errMissing
+			}
+		default:
+			cr.err = errMissing
+		}
+		creds = append(creds, cr)
+	} else if cs != "" {
+		// A countersignature with no token to sign.
+		creds = append(creds, credential{ev: policy.Evidence{Kind: policy.KindBearer}, kind: decision.ByCountersig, err: errMissing})
+	}
+	if len(creds) == 0 {
+		return out
+	}
+	out.Checked = true
+
+	// 3. Every credential must verify; the first failure decides.
+	v := policy.Verification{Reason: decision.Missing}
+	ev := policy.Evidence{}
+	for i := range creds {
+		cr := &creds[i]
+		if cr.err == nil && cr.kind == decision.ByCountersig && g.o.KeyOwners != nil && !slices.Contains(g.o.KeyOwners[cr.res.KID], cr.res.IDP) {
+			// The key is trusted, but not for the IdP the payload names.
+			cr.err = countersign.ErrUnknownKID
+		}
+		ev = cr.ev
+		if cr.err != nil {
+			v = policy.Verification{Reason: reasonFor(cr.err)}
+			break
+		}
+		if cr.kind == decision.ByNative {
+			ev.NativeIDP = cr.native.IDP
+			v = policy.Verification{Valid: true, Kind: decision.ByNative, Alg: cr.native.Alg, KID: cr.native.KID}
+		} else {
+			ev.CountersigIDP, ev.CountersigUse = cr.res.IDP, cr.res.Use
+			v = policy.Verification{Valid: true, Kind: decision.ByCountersig, Alg: string(cr.res.Alg), KID: cr.res.KID}
+		}
+	}
+	id := policy.Resolve(g.o.Registry, r.Path, ev)
+	d := g.o.Policy.Decide(policy.Input{
+		Route: r.Route, Host: r.Host, Path: r.Path, Method: r.Method,
+		Protocol: id.Protocol, IDP: id.IDP, ClientID: id.ClientID,
+	}, v)
+	reqID := r.RequestID
+	if reqID == "" {
+		reqID = decision.RequestID(r.Header.Get("X-Request-Id"))
+	}
+	d.Time, d.RequestID, d.Subject, d.TLSGroup, d.Front = start, reqID, id.Subject, r.TLSGroup, r.Front
+
+	// 4. What the app receives.
+	if v.Valid {
+		for _, cr := range creds {
+			if cr.header != "" {
+				out.SetHeaders["Authorization"] = cr.header
+			}
+		}
+	} else {
+		out.NewBody = nil // the form is passed on as it came
+	}
+	switch d.Outcome {
+	case decision.Allow:
+		out.SetHeaders[HeaderVerifiedKID] = v.KID
+		out.SetHeaders[HeaderVerifiedBy] = v.Kind
+		out.SetHeaders[HeaderIDP] = d.IDP
+	case decision.MonitorPass:
+		out.SetHeaders[HeaderMonitorReason] = string(d.Reason)
+		g.o.Log.Warn("request without a valid post-quantum signature passed (monitor mode)", "request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP)
+	case decision.Deny:
+		out.SetHeaders = nil
+		g.o.Log.Warn("request denied", "request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP)
+	}
+	d.Headers = out.SetHeaders
+	out.Decision = d
+	g.o.OnDecision(d)
+	return out
+}
+
+// reasonFor maps an error to a fixed reason so attacker-chosen input (such
+// as an unknown kid) cannot create unbounded metric keys.
+func reasonFor(err error) decision.Reason {
+	var re interface{ Reason() decision.Reason }
+	if errors.As(err, &re) {
+		return re.Reason()
+	}
+	if r := reasonOf(err); r != "other" {
+		return decision.Reason(r)
+	}
+	return decision.BadSignature
+}
+
+func (g *Guard) verify(token []byte, jws string, uses []string, now time.Time) (countersign.Result, error) {
+	return countersign.Verify(g.o.Verifier, token, jws, countersign.Expect{
+		Uses: uses, Now: now, Skew: g.o.Skew, MaxLifetime: g.o.MaxLifetime, Algs: g.o.Algs,
+	})
+}
+
+// checkForm verifies every protected field in a posted form. found is
+// false when the form carries no protected field and no countersignature.
+// forward is the body to send on, with the countersignature fields removed
+// once everything verified.
+func (g *Guard) checkForm(body []byte, now time.Time) (cr credential, forward []byte, found bool) {
+	cr.kind = decision.ByCountersig
+	vals, perr := url.ParseQuery(string(body))
+	if perr != nil {
+		return cr, nil, false // not a form we understand; the app will reject it
+	}
+	sigs := vals[FormCountersig]
+	for _, f := range g.o.FormFields {
+		for _, v := range vals[f] {
+			found = true
+			cr.ev = assertionEvidence(f, v)
+			if len(sigs) == 0 {
+				cr.err = errMissing
+				return cr, nil, true
+			}
+			ok := false
+			for _, s := range sigs {
+				res, verr := g.verify([]byte(v), s, countersign.FormUses, now)
+				if verr == nil {
+					cr.res, cr.err, ok = res, nil, true
+					break
+				}
+				cr.err = verr
+			}
+			if !ok {
+				return cr, nil, true
+			}
+		}
+	}
+	if !found && len(sigs) == 0 {
+		return cr, nil, false
+	}
+	if !found { // a countersignature with nothing to sign
+		cr.ev.Kind, cr.err = policy.KindSAML, errMissing
+		return cr, nil, true
+	}
+	return cr, saml.Strip(body, FormCountersig), true
+}
+
+// assertionEvidence decodes a posted assertion for IdP resolution.
+// SAMLResponse is base64; wresult is XML.
+func assertionEvidence(field, value string) policy.Evidence {
+	if formUse(field) == countersign.UseWSFed {
+		return policy.Evidence{Kind: policy.KindWSFed, Token: []byte(value)}
+	}
+	doc, err := saml.Decode(value)
+	if err != nil {
+		doc = nil
+	}
+	return policy.Evidence{Kind: policy.KindSAML, Token: doc}
+}

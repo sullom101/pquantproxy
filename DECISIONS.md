@@ -235,3 +235,77 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Old expvar guard counters removed.** `pq_tokens_verified`,
   `pq_assertions_verified`, `pq_rejected_by_reason` and
   `pq_passed_in_monitor_mode` are replaced by `pqproxy_decisions_total`.
+
+## Phase 4
+
+- **Work on a branch per phase.** From Phase 4 on, each phase is built on a
+  local `phase-N` branch and merged into `main` when its checks pass
+  (user request, 2026-12-05). Phases 0 to 3 were committed on `main`.
+- **gRPC modules and what they pull in.** `google.golang.org/grpc` v1.85.0,
+  `google.golang.org/protobuf` v1.36.12 and
+  `github.com/envoyproxy/go-control-plane/envoy` v1.40.0 are on the
+  allowlist. They bring indirect modules not on it: `github.com/envoyproxy/go-control-plane`
+  (root module of the same project), `github.com/cncf/xds/go`,
+  `github.com/envoyproxy/protoc-gen-validate`, `cel.dev/expr`,
+  `github.com/planetscale/vtprotobuf` and `google.golang.org/genproto/googleapis/{api,rpc}`.
+  They are needed by the generated Envoy types and cannot be left out
+  without hand-writing the ext_authz protobufs. pqproxy code imports only
+  `genproto/googleapis/rpc/status` (the type of `CheckResponse.status`).
+- **GuardRequest has a Route field.** The plan's `Request` has none, but
+  the gateway front doors serve many routes on one listener, so the front
+  door matches the route (host, then longest path prefix) and passes its
+  name in.
+- **No route means 403.** A gateway asking about a host and path that no
+  authz route covers gets a deny with reason `idp_forbidden` and the
+  message "No pqproxy route covers this host and path", so a gap in the
+  config never lets traffic through.
+- **Off still unwraps.** With mode `off`, a valid wrapped token is still
+  replaced by the original (as the plan's table says for inline), so the
+  app can read it. Nothing else changes.
+- **`authz.tls_group_header`** (default false) is a new config field: the
+  gateway's `x-pq-tls-group` header is trusted only when it is set. Envoy
+  has no field for the negotiated group, so the docs point to its
+  `ssl.curves.*` statistics instead.
+- **Dynamic metadata** is returned on `CheckResponse.dynamic_metadata`
+  (the field on `OkHttpResponse` is deprecated), on allows and denies,
+  with `pqproxy.idp`, `pqproxy.reason`, `pqproxy.decision` and `pqproxy.rule`.
+- **Partial bodies count as too large.** If Envoy's `Content-Length` is
+  larger than the body it sent, the form is treated as too large to check.
+- **Forward-auth also reads a body** when a gateway sends one (within
+  `max_request_body`), so forms can be checked by gateways that forward it.
+- **Changing `authz` needs a restart,** like moving any listener.
+- **Gateway setup notes** are in `docs/GATEWAYS.md` until the docs site
+  arrives in Phase 13.
+- **Native JWKS over http only for loopback.** Discovery and JWKS must use
+  https, except http to localhost or a loopback address (the demo IdP and
+  tests). Redirects are not followed.
+- **Native keys need a kid, tokens need exp.** JWKS entries without `kid`
+  are ignored (a token's `kid` must pick the key); a token without `exp`
+  fails as `malformed`.
+- **Not native means no signature.** A bearer JWT whose `alg` is not
+  ML-DSA-44/65/87 (classical, composite such as `ML-DSA-65-ES256`, or
+  SLH-DSA) is treated as having no post-quantum signature (`missing`),
+  as the plan says ("fall through").
+- **Native IdP chosen by the unverified iss.** The token's `iss` picks the
+  IdP whose keys are tried; a native token from an issuer no native IdP
+  lists fails as `issuer_mismatch`. The signature is then checked with
+  that IdP's keys only.
+- **Requests wait for a running fetch.** A request whose kid is unknown
+  waits (at most 500 ms) for a JWKS fetch that is already running, such as
+  the first one at startup, as well as for the one it starts.
+- **JWKS cache file** is `<cache_dir>/<idp>.jwks.json`, written atomically.
+- **`proxy.Build` takes `Hooks`** (decision and JWKS-fetch callbacks)
+  instead of a single decision callback, so the runtime can count
+  `pqproxy_native_jwks_fetch_total` and set `pqproxy_keyset_age_seconds`.
+- **The guard strips the countersignature field byte for byte.** 0.2
+  re-encoded the whole form (`url.Values.Encode`), which could reorder
+  fields and change how the assertion was escaped. `saml.Strip` removes
+  only the `PQCountersig` pairs and keeps every other byte, so the
+  assertion reaches the app exactly as the IdP encoded it.
+- **Form field matching.** `saml.FindFields` matches `name` and `value`
+  attributes only when they are real attributes (quoted or unquoted, any
+  case), not parts of other names such as `data-name`; the first of each
+  wins; empty values are skipped.
+- **Assertion XML limits** are those of the plan (1 MiB decoded, depth 64,
+  no DTDs, only the five predefined entities) and are now also used when
+  policy reads an assertion's issuer, replacing Phase 3's own reader.
