@@ -217,3 +217,29 @@ func TestParseSize(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckExplainsGatewayFailureMode: check says what a gateway should do
+// when every guard is down (PLAN Task 8.1, "All guards down").
+func TestCheckExplainsGatewayFailureMode(t *testing.T) {
+	td := t.TempDir()
+	if _, err := local.Generate(filepath.Join(td, "keys"), keys.MLDSA65); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := local.ExportPublic(filepath.Join(td, "keys"), filepath.Join(td, "pub")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ mode, want string }{
+		{"monitor", "the gateway may let requests through (Envoy/Istio failure_mode_allow: true)"},
+		{"enforce", "the gateway must block requests (Envoy/Istio failure_mode_allow: false)"},
+	} {
+		p := filepath.Join(td, c.mode+".yaml")
+		cfg := "version: 2\nauthz: {grpc_listen: 127.0.0.1:9191}\nidps: [{name: corp, countersigned_by: {keys_dir: pub}}]\nroutes: [{name: app, role: guard, front: authz, mode: " + c.mode + "}]\n"
+		if err := os.WriteFile(p, []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res := check(checkOptions{path: p, offline: true})
+		if !slices.ContainsFunc(res.Summary, func(s string) bool { return strings.Contains(s, c.want) }) {
+			t.Fatalf("%s: summary %q does not say %q", c.mode, res.Summary, c.want)
+		}
+	}
+}

@@ -24,7 +24,11 @@ import (
 const (
 	PollInterval = 60 * time.Second
 	FetchTimeout = 5 * time.Second
-	cacheSuffix  = ".keyset.json"
+	// StaleAfter is how long a guard may go without confirming its key set
+	// is current before it is reported stale (and alerts fire). The cached
+	// set stays in use.
+	StaleAfter  = time.Hour
+	cacheSuffix = ".keyset.json"
 )
 
 // FetcherOptions configures a Fetcher.
@@ -173,6 +177,12 @@ func (f *Fetcher) fetch(ctx context.Context) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotModified && etag != "" {
+		// The cache file's time records when the set was last confirmed
+		// current, so the age survives a restart.
+		if f.o.CacheDir != "" {
+			now := f.o.Now()
+			_ = os.Chtimes(f.cachePath(), now, now)
+		}
 		return nil
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -247,7 +257,10 @@ type Status struct {
 	Keys      []string  `json:"keys"`
 	CheckedAt time.Time `json:"checked_at,omitzero"`
 	CurrentAt time.Time `json:"current_at,omitzero"` // last confirmed current; the age gauge counts from here
-	LastError string    `json:"last_error,omitempty"`
+	// Stale is true when the set in use was last confirmed current more
+	// than StaleAfter ago. The set is still used.
+	Stale     bool   `json:"stale"`
+	LastError string `json:"last_error,omitempty"`
 }
 
 // Status returns the current state.
@@ -256,7 +269,9 @@ func (f *Fetcher) Status() Status {
 	defer f.mu.RUnlock()
 	st := Status{IDP: f.o.IDP, URL: f.o.URL, CheckedAt: f.checkedAt, CurrentAt: f.okAt, LastError: f.lastErr, Keys: []string{}}
 	if s := f.set; s != nil {
-		st.Seq, st.IssuedAt, st.ExpiresAt, st.Expired = s.Payload.Seq, s.IssuedAt(), s.ExpiresAt(), s.Expired(f.o.Now())
+		now := f.o.Now()
+		st.Seq, st.IssuedAt, st.ExpiresAt, st.Expired = s.Payload.Seq, s.IssuedAt(), s.ExpiresAt(), s.Expired(now)
+		st.Stale = f.okAt.IsZero() || now.Sub(f.okAt) > StaleAfter
 		for _, k := range s.Payload.Keys {
 			st.Keys = append(st.Keys, k.KID)
 		}

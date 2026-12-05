@@ -57,6 +57,10 @@ type Command struct {
 	// the arguments left after the flags.
 	Flags func(fs *flag.FlagSet) func(env *Env, args []string) int
 	Subs  []*Command
+	// Hidden commands run when typed but are left out of the command list
+	// and of "did you mean" suggestions (tools for testing, not for daily
+	// use).
+	Hidden bool
 }
 
 // App is the top-level program.
@@ -112,12 +116,16 @@ func dispatch(env *Env, path string, cmds []*Command, args []string) int {
 	fs := flag.NewFlagSet(path, flag.ContinueOnError)
 	fs.SetOutput(env.Stderr)
 	run := c.Flags(fs)
-	fs.Usage = func() { commandHelp(env.Stderr, path, c, fs) }
+	// The flag package would print the help to stderr on -h before
+	// returning ErrHelp; print it once, to stdout for -h and to stderr
+	// after a flag error (which the flag package has already printed).
+	fs.Usage = func() {}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			commandHelp(env.Stdout, path, c, fs)
 			return OK
 		}
+		commandHelp(env.Stderr, path, c, fs)
 		return Usage
 	}
 	return run(env, fs.Args())
@@ -135,6 +143,9 @@ func find(cmds []*Command, name string) *Command {
 func didYouMean(s string, cmds []*Command) string {
 	best, bestD := "", 3
 	for _, c := range cmds {
+		if c.Hidden {
+			continue
+		}
 		if d := distance(s, c.Name); d < bestD {
 			best, bestD = c.Name, d
 		}
@@ -177,9 +188,14 @@ func (a *App) help(w io.Writer) {
 func listCommands(w io.Writer, cmds []*Command) {
 	width := 0
 	for _, c := range cmds {
-		width = max(width, len(c.Name))
+		if !c.Hidden {
+			width = max(width, len(c.Name))
+		}
 	}
 	for _, c := range cmds {
+		if c.Hidden {
+			continue
+		}
 		_, _ = fmt.Fprintf(w, "  %-*s  %s\n", width, c.Name, c.Summary)
 	}
 }

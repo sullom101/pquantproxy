@@ -584,3 +584,82 @@ written. Newest at the bottom. Each entry says what was decided and why.
   and on each reload. Under the race detector one SLH-DSA signature takes
   over 20 seconds, so `TestServeReloadsOnSIGHUP` now allows 3 minutes for
   readiness and for the reload to finish. Its assertions are unchanged.
+
+## Phase 8
+
+- **Failure tests drive a real guard.** `internal/runtime/failure_test.go`
+  starts the guard with `Run` and talks to it through the forward-auth or
+  ext_authz door, with in-process key-set, JWKS and token servers. The
+  "gateway" in those tests is a small function that copies Envoy's
+  ext_authz behaviour: try each guard, move on when one is unreachable or
+  answers UNAVAILABLE, then apply `failure_mode_allow` (403 when false,
+  Envoy's default `status_on_error`). Phase 9 runs the same rows against
+  a real Envoy.
+- **When may a gateway fail open?** `config.FailOpenSafe()` is true only
+  when no guard route, policy default or policy rule enforces. The Helm
+  chart (Phase 10) sets `failure_mode_allow` from it, and `pqproxy check`
+  prints which way the gateway should fail and the break-glass step
+  (switch rules to monitor and redeploy).
+- **KMS outage in tests.** The edge's signer is wrapped so its Sign calls
+  fail, the same way a KMS outage reaches the breaker. The breaker and
+  pass-through do not depend on the backend, and the aws-kms fake is
+  already tested on its own in Phase 6.
+- **Stale key sets.** A fetched key set is stale when it was last
+  confirmed current more than one hour ago (`keyset.StaleAfter`). It is
+  still used; `/status` shows `"stale": true` and the alert (Phase 10)
+  fires on `pqproxy_keyset_age_seconds > 3600`. A 304 answer now updates
+  the cache file's time, so the age survives a restart.
+- **Full disk.** A failed decision-log write no longer only records the
+  first error: each lost line counts in
+  `pqproxy_decision_log_dropped_total` (with its outcome), and a warning
+  is logged at most once a minute. Deciding never waits for the log. The
+  queue size is now an option (`decision.Options.QueueSize`), so tests
+  can fill it.
+- **Failed checks and IdP names.** A countersignature that does not verify
+  (for example, not valid yet) is recorded with IdP `unknown`, because
+  its claims are not trusted. A native token is named by its issuer even
+  when rejected. The tests assert this behaviour as it is.
+- **Test fixture restarts.** Each `fixture.start` now has its own result
+  channel, so a test can stop and start the same guard.
+- **Load generator.** `pqproxy bench-authz` lives in
+  `cmd/pqproxy/loadtest` and is a hidden command: it runs when typed and
+  has `-h`, but is not in the command list or in "did you mean"
+  suggestions (new `cli.Command.Hidden`). It sends at a fixed rate
+  (open loop) and measures each check from when it was due, so a slow
+  guard cannot hide its delay by slowing the sender. Checks that cannot
+  start because 512 are already waiting are counted as not sent and make
+  the command exit 1.
+- **Latency budget test.** `TestLatencyBudget` (p99 < 2 ms at 1,000
+  checks per second for 5 s, in-process guard over loopback gRPC) is
+  skipped with `-short` and under the race detector, which slows code
+  down several times. `make check` still runs it, in the coverage step,
+  which runs without `-race`.
+- **Help printed twice.** Found while adding the hidden command: on `-h`
+  the flag package printed the help to stderr and pqproxy printed it
+  again to stdout. Help now goes to stdout once for `-h`, and to stderr
+  only after a flag error.
+- **SIGTERM test uses a real signal.** `TestSIGTERMDrainsAndFlushes`
+  runs `pqproxy run` in-process and sends SIGTERM to the test process after
+  readiness (by then the handler is installed). It checks readiness fails
+  first, a check during `drain_delay` is answered, the exit code is 0,
+  and every decision (including the one during the drain) is in the log.
+- **GOMAXPROCS.** Go 1.25+ follows the cgroup CPU limit on Linux when
+  go.mod says go 1.25 or later. This cannot run on the macOS test host,
+  so a test pins the go.mod version and the absence of a GODEBUG that
+  turns it off, `/status` and the start-up log show `gomaxprocs`, and the
+  Phase 9 container test checks it under a CPU limit.
+- **GOMEMLIMIT from the chart.** A Kubernetes `resourceFieldRef` can only
+  write a plain number (for example `512` with divisor `1Mi`), and
+  `GOMEMLIMIT=512` would mean 512 bytes. So the chart sets
+  `PQPROXY_MEMORY_LIMIT_MIB` from `resources.limits.memory`, and
+  `pqproxy run` sets the Go soft memory limit to 90% of it, unless
+  `GOMEMLIMIT` is set, which wins. A bad value stops the start with
+  exit 2.
+- **Phase 10 chart checklist (from Phase 8).** The chart must: run 3
+  replicas with a PodDisruptionBudget and topology spread; add a `preStop`
+  sleep (5s) before SIGTERM; set `PQPROXY_MEMORY_LIMIT_MIB` from
+  `limits.memory`; set Envoy/Istio `failure_mode_allow` from
+  `FailOpenSafe` (true only when nothing enforces); accept
+  `--set-file config=`; ship the alert `pqproxy_keyset_age_seconds >
+  3600`. `helm-lint.sh` looks for `charts/pqproxy` while `pqproxy
+  enforce` prints `deploy/helm/pqproxy`: settle on PLAN's path then.

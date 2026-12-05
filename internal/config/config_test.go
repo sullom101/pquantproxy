@@ -470,3 +470,28 @@ func FuzzLoad(f *testing.F) {
 		}
 	})
 }
+
+func TestEnforcesAndFailOpenSafe(t *testing.T) {
+	guard := func(mode string) Route { return Route{Name: "api", Role: RoleGuard, Mode: mode} }
+	cases := []struct {
+		name string
+		c    Config
+		want bool // Enforces
+	}{
+		{"no routes", Config{}, false},
+		{"edge only, enforce default", Config{Routes: []Route{{Role: RoleEdge}}, Policy: Policy{Default: PolicyDefault{Mode: ModeEnforce}}}, false},
+		{"monitor route", Config{Routes: []Route{guard(ModeMonitor)}}, false},
+		{"enforce route", Config{Routes: []Route{guard(ModeMonitor), guard(ModeEnforce)}}, true},
+		{"enforce default", Config{Routes: []Route{guard("")}, Policy: Policy{Default: PolicyDefault{Mode: ModeEnforce}}}, true},
+		{"enforce rule", Config{Routes: []Route{guard("")}, Policy: Policy{Rules: []Rule{{Name: "a", Mode: ModeOff}, {Name: "b", Mode: ModeEnforce}}}}, true},
+		{"off and monitor rules", Config{Routes: []Route{guard("")}, Policy: Policy{Rules: []Rule{{Name: "a", Mode: ModeOff}, {Name: "b", Mode: ModeMonitor}}}}, false},
+	}
+	for _, c := range cases {
+		if got := c.c.Enforces(); got != c.want {
+			t.Errorf("%s: Enforces = %v, want %v", c.name, got, c.want)
+		}
+		if c.c.FailOpenSafe() == c.want {
+			t.Errorf("%s: FailOpenSafe must be the opposite of Enforces", c.name)
+		}
+	}
+}

@@ -19,7 +19,7 @@ unexpected values cannot use up memory.
 | `pqproxy_client_decisions_total` | counter | `idp`, `client_id`, `decision` | 200 | Guard decisions per OAuth client or SAML service provider. |
 | `pqproxy_config_reloads_total` | counter | `result` | 1000 | Configuration reloads by result. |
 | `pqproxy_countersign_total` | counter | `route`, `kind`, `result` | 1000 | Countersignatures added by edge and egress routes. |
-| `pqproxy_decision_log_dropped_total` | counter | `outcome` | 1000 | Decision log lines dropped because the writer could not keep up. |
+| `pqproxy_decision_log_dropped_total` | counter | `outcome` | 1000 | Decision log lines dropped because the writer could not keep up or the write failed (for example, a full disk). |
 | `pqproxy_decision_seconds` | histogram | `front` | 1000 | Time to reach a guard decision. |
 | `pqproxy_decisions_total` | counter | `route`, `idp`, `protocol`, `decision`, `reason`, `verified_by` | 1000 | Guard decisions on logins and API calls. |
 | `pqproxy_keyset_age_seconds` | gauge | `idp` | 1000 | Age of the key set in use for each IdP. |

@@ -187,6 +187,11 @@ func check(o checkOptions) *checkResult {
 		if a.HTTPListen != "" {
 			sum("Answers forward-auth checks from NGINX, Traefik or Caddy on %s/authz.", a.HTTPListen)
 		}
+		if cfg.FailOpenSafe() {
+			sum("If every guard is down, the gateway may let requests through (Envoy/Istio failure_mode_allow: true), because nothing here enforces yet.")
+		} else {
+			sum("If every guard is down, the gateway must block requests (Envoy/Istio failure_mode_allow: false), because some rules enforce. Break-glass: switch the rules to monitor (pqproxy monitor -config FILE -route NAME) and redeploy; the Helm chart then lets the gateway fail open.")
+		}
 		checkTrustedProxies(a, add)
 	}
 	for _, d := range cfg.IDPs {

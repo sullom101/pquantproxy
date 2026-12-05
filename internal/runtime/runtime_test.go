@@ -89,8 +89,12 @@ func (f *fixture) start(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
 	ready := make(chan struct{})
+	// Each start has its own result channel, so a restarted fixture's
+	// cleanups wait for the right run.
+	done := make(chan error, 1)
+	f.done = done
 	go func() {
-		f.done <- Run(ctx, Options{
+		done <- Run(ctx, Options{
 			Load:    func() (*config.Config, error) { return config.Load(f.cfg) },
 			Log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 			Metrics: f.m, Version: "test", Commit: "c0ffee", Reload: f.reload,
@@ -99,14 +103,14 @@ func (f *fixture) start(t *testing.T) {
 	}()
 	select {
 	case <-ready:
-	case err := <-f.done:
+	case err := <-done:
 		t.Fatalf("Run: %v", err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("did not start")
 	}
 	t.Cleanup(func() {
 		cancel()
-		if err := <-f.done; err != nil {
+		if err := <-done; err != nil {
 			t.Errorf("Run: %v", err)
 		}
 	})
@@ -421,12 +425,12 @@ func TestSubjectKeyFile(t *testing.T) {
 	dir := t.TempDir()
 	short := filepath.Join(dir, "k")
 	_ = os.WriteFile(short, []byte("short"), 0o600)
-	if _, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: short}, m); err == nil || !strings.Contains(err.Error(), "subject_hmac_key_file") {
+	if _, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: short}, m, slog.Default()); err == nil || !strings.Contains(err.Error(), "subject_hmac_key_file") {
 		t.Fatal(err)
 	}
 	good := filepath.Join(dir, "g")
 	_ = os.WriteFile(good, []byte(strings.Repeat("k", 40)), 0o600)
-	l, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: good}, m)
+	l, err := openDecisionLog(config.DecisionLog{Path: filepath.Join(dir, "d"), SubjectHMACKeyFile: good}, m, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,4 +492,13 @@ func TestAuthzGRPCFrontDoor(t *testing.T) {
 	f.writeRaw(t, strings.Replace(authzConfig, `grpc_listen: "127.0.0.1:0"`, `grpc_listen: "127.0.0.1:1"`, 1))
 	f.reload <- struct{}{}
 	waitFor(t, "reload refused", func() bool { return f.m.ConfigReloads.Value("error") >= 1 })
+}
+
+func TestStatusShowsLimits(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	l := f.status(t).Limits
+	if l.GOMAXPROCS < 1 || l.NumCPU < 1 || l.MemoryLimitBytes < 0 {
+		t.Fatalf("%+v", l)
+	}
 }

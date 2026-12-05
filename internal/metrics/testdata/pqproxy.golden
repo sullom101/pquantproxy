@@ -8,7 +8,7 @@ pqproxy_build_info{version="0.3.0",commit="abc123",go="go1.27.4",fips="false"} 1
 pqproxy_config_reloads_total{result="ok"} 1
 # HELP pqproxy_countersign_total Countersignatures added by edge and egress routes.
 # TYPE pqproxy_countersign_total counter
-# HELP pqproxy_decision_log_dropped_total Decision log lines dropped because the writer could not keep up.
+# HELP pqproxy_decision_log_dropped_total Decision log lines dropped because the writer could not keep up or the write failed (for example, a full disk).
 # TYPE pqproxy_decision_log_dropped_total counter
 # HELP pqproxy_decision_seconds Time to reach a guard decision.
 # TYPE pqproxy_decision_seconds histogram

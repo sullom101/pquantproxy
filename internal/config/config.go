@@ -449,6 +449,40 @@ func (c *Config) Signs() bool {
 	return false
 }
 
+// Enforces reports whether any guard route, the policy default or any
+// policy rule is in enforce mode.
+func (c *Config) Enforces() bool {
+	hasGuard := false
+	for _, r := range c.Routes {
+		if r.Role == RoleGuard {
+			hasGuard = true
+			if r.Mode == ModeEnforce {
+				return true
+			}
+		}
+	}
+	if !hasGuard {
+		return false
+	}
+	if c.Policy.Default.Mode == ModeEnforce {
+		return true
+	}
+	for _, r := range c.Policy.Rules {
+		if r.Mode == ModeEnforce {
+			return true
+		}
+	}
+	return false
+}
+
+// FailOpenSafe reports whether a gateway may let requests through when it
+// cannot reach any guard (Envoy and Istio failure_mode_allow: true). That
+// is safe only when nothing enforces: a monitor-only guard would have let
+// the request through anyway. When anything enforces, a gateway that
+// fails open would let unsigned requests through while the guards are
+// down, so it must fail closed.
+func (c *Config) FailOpenSafe() bool { return !c.Enforces() }
+
 // HasInline reports whether any route uses the inline listener.
 func (c *Config) HasInline() bool {
 	for i := range c.Routes {

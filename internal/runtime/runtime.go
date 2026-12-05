@@ -18,8 +18,11 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"net"
 	"net/http"
+	goruntime "runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -100,9 +103,11 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	s := &Server{opts: opts, log: opts.Log, m: opts.Metrics, cov: coverage.NewCounter(nil)}
+	lim := CurrentLimits()
+	s.log.Info("runtime limits", "gomaxprocs", lim.GOMAXPROCS, "num_cpu", lim.NumCPU, "memory_limit_bytes", lim.MemoryLimitBytes)
 	empty := ""
 	s.lastErr.Store(&empty)
-	dlog, err := openDecisionLog(cfg.DecisionLog, s.m)
+	dlog, err := openDecisionLog(cfg.DecisionLog, s.m, s.log)
 	if err != nil {
 		return err
 	}
@@ -372,10 +377,19 @@ func (s *Server) Reload(why string, force bool) {
 }
 
 // openDecisionLog opens the decision log described by the config.
-func openDecisionLog(c config.DecisionLog, m *metrics.Set) (*decision.Log, error) {
+func openDecisionLog(c config.DecisionLog, m *metrics.Set, log *slog.Logger) (*decision.Log, error) {
+	var lastWarn atomic.Int64
 	o := decision.Options{
 		Path: c.Path, MaxSize: int64(c.MaxSize), MaxFiles: c.MaxFiles, SampleAllowed: 1,
 		OnDrop: func(outcome string) { m.DecisionLogDropped.Inc(outcome) },
+		// A full disk must not stop decisions: lines are counted as
+		// dropped, and a warning is logged at most once a minute.
+		OnWriteError: func(err error) {
+			now := time.Now().Unix()
+			if last := lastWarn.Load(); now-last >= 60 && lastWarn.CompareAndSwap(last, now) {
+				log.Warn("cannot write the decision log; decisions continue but their log lines are lost (see pqproxy_decision_log_dropped_total)", "path", c.Path, "err", err)
+			}
+		},
 	}
 	if c.SampleAllowed != nil {
 		o.SampleAllowed = *c.SampleAllowed
@@ -598,6 +612,26 @@ type Status struct {
 	Keysets         map[string]any    `json:"keysets"`
 	Signer          *proxy.SignerInfo `json:"signer,omitempty"`
 	LastReloadError string            `json:"last_reload_error"`
+	Limits          Limits            `json:"limits"`
+}
+
+// Limits are the CPU and memory limits the Go runtime works within.
+type Limits struct {
+	// GOMAXPROCS is how many threads run Go code at once. Since Go 1.25
+	// it follows the container's CPU limit (cgroup) on Linux.
+	GOMAXPROCS int `json:"gomaxprocs"`
+	NumCPU     int `json:"num_cpu"`
+	// MemoryLimitBytes is the soft memory limit (GOMEMLIMIT); 0 means none.
+	MemoryLimitBytes int64 `json:"memory_limit_bytes"`
+}
+
+// CurrentLimits reads the limits from the Go runtime.
+func CurrentLimits() Limits {
+	l := Limits{GOMAXPROCS: goruntime.GOMAXPROCS(0), NumCPU: goruntime.NumCPU()}
+	if m := debug.SetMemoryLimit(-1); m != math.MaxInt64 {
+		l.MemoryLimitBytes = m
+	}
+	return l
 }
 
 // Status describes the running process.
@@ -622,7 +656,7 @@ func (s *Server) Status() Status {
 	}
 	for _, k := range st.rt.KeysetStatus() {
 		keysets[k.IDP] = map[string]any{"kind": "keyset", "url": k.URL, "seq": k.Seq, "keys": k.Keys, "issued_at": k.IssuedAt,
-			"expires_at": k.ExpiresAt, "expired": k.Expired, "current_at": k.CurrentAt, "checked_at": k.CheckedAt, "last_error": k.LastError}
+			"expires_at": k.ExpiresAt, "expired": k.Expired, "current_at": k.CurrentAt, "checked_at": k.CheckedAt, "stale": k.Stale, "last_error": k.LastError}
 	}
 	if p := st.rt.PublishedKeyset(); p != nil {
 		keysets["published"] = map[string]any{"kind": "published", "idp": p.Payload.IDP, "seq": p.Payload.Seq,
@@ -632,6 +666,7 @@ func (s *Server) Status() Status {
 		Version: s.opts.Version, Commit: s.opts.Commit, ConfigFile: st.cfg.File,
 		ConfigHash: st.fp[:16], LoadedAt: st.at.UTC(), Ready: s.Ready(), Draining: s.draining.Load(),
 		Routes: routes, Upstreams: ups, Keysets: keysets, Signer: st.rt.Signer(), LastReloadError: *s.lastErr.Load(),
+		Limits: CurrentLimits(),
 	}
 }
 

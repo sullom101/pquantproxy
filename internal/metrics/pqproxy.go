@@ -45,7 +45,7 @@ func NewSet(r *Registry) *Set {
 		ConfigReloads:      r.NewCounter("pqproxy_config_reloads_total", "Configuration reloads by result.", []string{"result"}),
 		PolicyMode:         r.NewGauge("pqproxy_policy_mode", "1 for the mode each policy rule is in.", []string{"rule", "mode"}),
 		BuildInfo:          r.NewGauge("pqproxy_build_info", "Always 1; labels describe the build.", []string{"version", "commit", "go", "fips"}),
-		DecisionLogDropped: r.NewCounter("pqproxy_decision_log_dropped_total", "Decision log lines dropped because the writer could not keep up.", []string{"outcome"}),
+		DecisionLogDropped: r.NewCounter("pqproxy_decision_log_dropped_total", "Decision log lines dropped because the writer could not keep up or the write failed (for example, a full disk).", []string{"outcome"}),
 	}
 }
 
