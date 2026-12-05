@@ -77,7 +77,7 @@ func migrateFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 		}
 		data, err := os.ReadFile(filepath.Clean(*in))
 		if err != nil {
-			env.Errorf("pqproxy config migrate: cannot read %s: %v\n", *in, err)
+			env.Errorf("pqproxy config migrate: %s\n", readProblem("the old config", *in, err))
 			return cli.Problem
 		}
 		format := "yaml"

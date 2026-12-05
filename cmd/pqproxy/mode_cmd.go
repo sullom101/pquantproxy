@@ -75,7 +75,7 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 	}
 	data, err := os.ReadFile(o.path) //nolint:gosec // the operator names the file
 	if err != nil {
-		env.Errorf("pqproxy %s: %v\n", mode, err)
+		env.Errorf("pqproxy %s: %s\n", mode, readProblem("the config file", o.path, err))
 		return cli.Problem
 	}
 	cfg, err := config.Load(o.path)

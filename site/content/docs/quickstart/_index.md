@@ -35,7 +35,12 @@ flowchart LR
 - Docker with Compose v2 (`docker compose version` prints 2.x).
 - About 2 GB of free memory. No ports are opened on your machine: the
   stack talks over its own Docker network.
-- A clone of this repository. Run every command from its root folder.
+- A clone of this repository. Run every command from its root folder:
+
+  ```bash
+  git clone https://github.com/sullom101/pqproxy.git
+  cd pqproxy
+  ```
 
 ## Run it
 
