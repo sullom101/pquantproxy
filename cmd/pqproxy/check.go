@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -650,6 +651,18 @@ func hostPort(u *url.URL) string {
 		return net.JoinHostPort(u.Hostname(), "443")
 	}
 	return net.JoinHostPort(u.Hostname(), "80")
+}
+
+// readProblem says in plain words why a file could not be read.
+func readProblem(what, path string, err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Sprintf("cannot read %s %s: it does not exist", what, path)
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Sprintf("cannot read %s %s: permission denied (check who owns it and who may read it)", what, path)
+	default:
+		return fmt.Sprintf("cannot read %s %s: %s", what, path, rootCause(err))
+	}
 }
 
 func rootCause(err error) string {

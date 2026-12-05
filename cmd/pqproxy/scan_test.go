@@ -98,7 +98,7 @@ func TestScanCLIErrors(t *testing.T) {
 		{[]string{"scan"}, cli.Usage, "needs something to scan"},
 		{[]string{"scan", "-issuer", "https://me:secret@login.example.com"}, cli.Usage, "never sends credentials"},
 		{[]string{"scan", "-endpoint", "ftp://files.example.com"}, cli.Usage, "is not an http or https URL"},
-		{[]string{"scan", "-issuer", "https://login.example.com", "-ca", "/no/such/ca.pem"}, cli.Usage, "no such file"},
+		{[]string{"scan", "-issuer", "https://login.example.com", "-ca", "/no/such/ca.pem"}, cli.Usage, "cannot read the -ca file /no/such/ca.pem: it does not exist"},
 		{[]string{"scan", "-endpoint", "https://127.0.0.1:1", "-timeout", "1s"}, cli.Problem, "Could not check"},
 	} {
 		code, out, errOut := runCLI(t, nil, c.args...)

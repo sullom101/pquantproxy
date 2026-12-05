@@ -25,6 +25,7 @@ func TestHeaderBudgetHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 		header := "Authorization: Bearer " + Wrap(token, jws)
+		t.Logf("%s: detached %s header %d bytes, wrapped bearer header over a 2 KiB token %d bytes", alg, Header, len(Header)+2+len(jws), len(header))
 		if got, budget := len(header), HeaderBudget(alg); got > budget {
 			t.Errorf("%s: header is %d bytes, budget %d", alg, got, budget)
 		}

@@ -66,14 +66,19 @@ func initCommand() *cli.Command {
 	}
 }
 
-// isTerminal reports whether r is an interactive terminal. Tests replace it.
+// isTerminal reports whether r is an interactive terminal. /dev/null is a
+// character device too, so it is ruled out by name. Tests replace it.
 var isTerminal = func(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	if !ok {
 		return false
 	}
 	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(fi, null)
 }
 
 // asker fills in missing required values: by asking when stdin is a

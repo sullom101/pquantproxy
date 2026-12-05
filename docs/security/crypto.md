@@ -57,7 +57,7 @@ today, because the session keys came from ML-KEM.
 | SLH-DSA-SHAKE-256s | FIPS 205, category 5 | 64 B | 29,792 B | Key set root (default) |
 
 Why ML-DSA for countersignatures: small enough to fit in an HTTP header
-(about 4.7 KB for ML-DSA-65) and fast to verify (about 0.09 ms).
+(about 4.8 KB for ML-DSA-65) and fast to verify (about 0.09 ms).
 
 Why SLH-DSA for the root: its security rests only on hash functions, so a
 future weakness in lattices doesn't break the root. Its large, slow

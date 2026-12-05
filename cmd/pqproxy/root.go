@@ -181,12 +181,12 @@ func keysetShow(fs *flag.FlagSet) func(*cli.Env, []string) int {
 		var raw []byte
 		var err error
 		if *file != "" {
-			raw, err = os.ReadFile(filepath.Clean(*file))
-		} else {
-			raw, err = fetchKeyset(*u)
-		}
-		if err != nil {
-			env.Errorf("pqproxy keyset show: %v\n", err)
+			if raw, err = os.ReadFile(filepath.Clean(*file)); err != nil {
+				env.Errorf("pqproxy keyset show: %s\n", readProblem("the key set file", *file, err))
+				return cli.Problem
+			}
+		} else if raw, err = fetchKeyset(*u); err != nil {
+			env.Errorf("pqproxy keyset show: could not fetch the key set from %s: %s\n", *u, rootCause(err))
 			return cli.Problem
 		}
 		return showKeyset(env, "keyset show", raw, cli.SplitList(*roots), "")

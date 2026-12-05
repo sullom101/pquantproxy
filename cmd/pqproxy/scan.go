@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -103,7 +104,7 @@ func scanRoots(caFile string) (*x509.CertPool, error) {
 	}
 	pem, err := os.ReadFile(caFile) //nolint:gosec // the operator names the file
 	if err != nil {
-		return nil, err
+		return nil, errors.New(readProblem("the -ca file", caFile, err))
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil {
