@@ -60,7 +60,7 @@ unknown values are refused by the chart schema. See the [Kubernetes guide](/docs
 | networkPolicy.enabled | bool | `false` | Allow guard traffic only from the listed namespaces and the admin port only from monitoring. |
 | networkPolicy.gatewayNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"istio-system"}]` | Labels of namespaces whose pods (gateways, sidecars) call the guards. |
 | networkPolicy.monitoringNamespaceLabels | list | `[{"kubernetes.io/metadata.name":"monitoring"}]` | Labels of namespaces allowed to scrape the admin port. |
-| podSecurityContext | object | `{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. pqproxy runs as a non-root user. |
+| podSecurityContext | object | `{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. pqproxy runs as a non-root user. |
 | policies | list | `[]` | Gateway bindings: {name, namespace, selector (pod labels, Istio), targetRefs (Envoy Gateway), paths, notPaths, forms}. forms: true sends request bodies up to 64 KiB to the guard, so SAML and WS-Federation form logins are checked; without it the guard never sees forms and lets them through. Use it on the login (ACS) paths only: larger bodies get 413. |
 | policy.default.mode | string | `"monitor"` | monitor, enforce or off for logins no rule matches. |
 | policy.rules | list | `[]` | Policy rules, in the config v2 shape. The first match wins. |

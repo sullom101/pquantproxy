@@ -40,10 +40,11 @@ releases, no published images).
 
 ## Testing that could not run here
 
-- [ ] Run `make integration` and `make e2e` on a machine with Docker. The
-      build machine's Docker Desktop was waiting for its licence to be
-      accepted, so these and the quickstart test have only run in their
-      unit-test forms (see `DECISIONS.md`).
+- [ ] Run `make release-check` once with Docker itself. On the build
+      machine it passed with Podman instead (Docker Desktop was waiting for
+      its licence to be accepted); see `DECISIONS.md`, "After Phase 15".
+- [ ] Run the optional Envoy Gateway variant of the e2e test:
+      `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=<exact version> make e2e`.
 
 ## Security and outreach
 

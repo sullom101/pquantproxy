@@ -468,12 +468,14 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: df98ce654a51f045a1ade09944b7d5cd39900bae3183565179e28f816cfaef14
+        checksum/config-shape: 5c6e5b691e005392e292706884733165a87628cf2c9955bf7c4f125d938c247a
     spec:
       serviceAccountName: pqproxy
       automountServiceAccountToken: false
       securityContext:
+        runAsGroup: 65532
         runAsNonRoot: true
+        runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
       terminationGracePeriodSeconds: 45
@@ -726,7 +728,9 @@ spec:
   restartPolicy: Never
   automountServiceAccountToken: false
   securityContext:
+    runAsGroup: 65532
     runAsNonRoot: true
+    runAsUser: 65532
     seccompProfile:
       type: RuntimeDefault
   containers:

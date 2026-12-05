@@ -22,7 +22,15 @@ make integration
 ```
 
 The `docker` command and its Compose plugin must still be installed; only
-the engine behind them changes.
+the engine behind them changes. For `make e2e`, also run
+`podman machine set --rootful` (kind's nodes are privileged containers) and
+set `KIND_EXPERIMENTAL_PROVIDER=podman`. For `make release-check`, let
+Podman push to the throwaway local registry over HTTP, as Docker does by
+default:
+
+```sh
+podman machine ssh "printf '[[registry]]\nlocation = \"127.0.0.1:5005\"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-pqproxy-release-local.conf"
+```
 
 ```sh
 make tools   # installs pinned linters and helpers into ./bin

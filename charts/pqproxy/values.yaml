@@ -197,6 +197,9 @@ serviceAccount:
 # -- Pod security context. pqproxy runs as a non-root user.
 podSecurityContext:
   runAsNonRoot: true
+  # distroless "nonroot". Numeric, so Kubernetes can check runAsNonRoot.
+  runAsUser: 65532
+  runAsGroup: 65532
   seccompProfile: {type: RuntimeDefault}
 # -- Container security context.
 securityContext:

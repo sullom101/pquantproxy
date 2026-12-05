@@ -107,7 +107,7 @@ check: lint deps vuln test vectors fuzz-smoke cover helm-lint docs-build ## All 
 
 .PHONY: image
 image: ## Build the local image pqproxy:dev
-	docker build -t $(IMAGE) .
+	docker build --load -t $(IMAGE) .
 
 .PHONY: integration
 integration: ## Docker compose integration tests (always tears down)

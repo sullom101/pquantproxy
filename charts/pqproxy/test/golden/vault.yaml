@@ -471,12 +471,14 @@ spec:
         app.kubernetes.io/instance: pqproxy
         app.kubernetes.io/component: edge
       annotations:
-        checksum/config-shape: 071b4244d84347e760a4fc99ad8c9985770e45e7516faa15b61d627157d27d4e
+        checksum/config-shape: 1abc5ad64643dabf1eb522f35bd03ef5a88644b1036bcb2a19ff611d33227e98
     spec:
       serviceAccountName: pqproxy
       automountServiceAccountToken: true
       securityContext:
+        runAsGroup: 65532
         runAsNonRoot: true
+        runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
       terminationGracePeriodSeconds: 45
@@ -574,12 +576,14 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: 071b4244d84347e760a4fc99ad8c9985770e45e7516faa15b61d627157d27d4e
+        checksum/config-shape: 1abc5ad64643dabf1eb522f35bd03ef5a88644b1036bcb2a19ff611d33227e98
     spec:
       serviceAccountName: pqproxy
       automountServiceAccountToken: false
       securityContext:
+        runAsGroup: 65532
         runAsNonRoot: true
+        runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
       terminationGracePeriodSeconds: 45
@@ -757,7 +761,9 @@ spec:
   restartPolicy: Never
   automountServiceAccountToken: false
   securityContext:
+    runAsGroup: 65532
     runAsNonRoot: true
+    runAsUser: 65532
     seccompProfile:
       type: RuntimeDefault
   containers:
