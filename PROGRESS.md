@@ -71,3 +71,26 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-05 | 15.3 Plain-words review | Ran the main error paths of run, check, scan, coverage, report, enforce, monitor, keys, root, keyset, config and init; fixed raw file and network errors and the `/dev/null` prompt; `go test ./cmd/pqproxy -run 'TestReadProblem|TestIsTerminalDevNull|TestScan'` |
 | 2026-12-05 | 15.4 Dependency review | `go list -m all`: direct requires are the allowlist (grpc, protobuf, go-control-plane/envoy, aws-sdk-go-v2 config and kms, go.yaml.in/yaml/v3, circl) plus the ones justified in DECISIONS (genproto rpc status, aws-sdk-go-v2 core, credentials, sts); `make deps` (THIRD_PARTY_LICENSES.md current) |
 | 2026-12-05 | 15.5 Size review | `go test ./internal/countersign -run 'TestHeaderSize|TestHeaderBudgetHolds' -v` (ML-DSA-65 header 4,767 bytes, ML-DSA-87 6,525 bytes, wrapped 7,738 / 9,496); docs match, crypto page fixed from 4.7 to 4.8 KB |
+
+## Definition of done (PLAN.md section 16), checked 2026-12-05
+
+| # | Item | Status | Proof |
+| --- | --- | --- | --- |
+| 1 | `make release-check` exits 0 | **Blocked: needs Docker** | Its parts that don't need Docker pass on a fresh clone: `make ci`, `make release-snapshot`, `make repro-check`. `make integration` and `make e2e` stop because Docker is not running (Docker Desktop waits for its licence to be accepted, which only the owner may do) |
+| 2 | Guard as ext_authz, forward-auth and inline, one core, integration tests | Code and unit tests done; integration tests written, not run (Docker) | `internal/proxy/guardcore.go`; `TestEnvoyExtAuthz`, `TestNginxForwardAuth`, `TestTraefikForwardAuth` in `test/integration` |
+| 3 | IdP registry and rules by IdP, route, protocol, client, path; `TestPerIdPPolicy` | Done; `TestPerIdPPolicy` written, not run (Docker) | `internal/policy` tests; `make demo` shows per-IdP policy without Docker |
+| 4 | Countersignature v2 and native ML-DSA tokens verified; wire vectors pass | Done | `test/vectors/pqproxy/countersig-v2.json` used by `internal/countersign` and `pkg/verify` tests; `make vectors` |
+| 5 | SLH-DSA-rooted key sets: pinned, cached, rollback-protected; rotation tested end to end | Done in unit tests; end-to-end rotation test written, not run (Docker) | `internal/keyset` tests; `TestKeysetRotation`, `TestKeysetRootPinning` |
+| 6 | Signers: local, AWS KMS (fake), Vault Transit (fake), Vault KV (real Vault) | Done except the real-Vault run (Docker) | `internal/keys/*` tests; `TestVaultKVSigner` |
+| 7 | Decision log, `/metrics`, `/coverage`, `pqproxy coverage`, `pqproxy report` | Done | unit tests; `make demo` ends with the report; `TestSubjectsOnlyAsHMAC` |
+| 8 | `pqproxy scan` report and schema-valid CycloneDX 1.6 CBOM | Done | `internal/cbom` schema test; `cmd/pqproxy/scan_test.go` |
+| 9 | HA failure rows each tested; zero failed requests on guard pod loss in e2e | Rows done (`TestFailure*`); e2e written, not run (Docker) | `internal/runtime/failure_test.go`; `test/e2e` |
+| 10 | ACVP and Wycheproof vectors; fuzz target per parser; nightly fuzz workflow | Done | `make vectors`; `scripts/fuzz.sh --list` (10 targets); `.github/workflows/fuzz.yml` |
+| 11 | Security docs; signed releases with SBOMs and SLSA config; reproducible build | Done (signing shown locally with a throwaway key; nothing published) | `SECURITY.md`, threat model, crypto and verify-release docs; `make release-snapshot`; `make repro-check` |
+| 12 | Helm chart lints, renders, validates; installs in e2e; Istio and Envoy Gateway policies | Done except the e2e install (Docker) | `make helm-lint` |
+| 13 | Docs site builds with no broken links; every Task 13.2 page; quickstart executed by a test | Done; the quickstart test is written, not run (Docker) | `make docs-build`; `test/integration/quickstart_test.go` |
+| 14 | README follows Task 14.1 and leads with the positioning line | Done | `README.md`; `go test ./test/mdlinks/` |
+| 15 | Coverage thresholds; `go test -race ./...` clean; golangci-lint and govulncheck clean | Done | `make ci` (cover, test, lint, vuln) |
+| 16 | Nothing pushed; `git remote -v` empty; LAUNCH_CHECKLIST.md lists the owner's steps | Done | `git remote -v` prints nothing; `LAUNCH_CHECKLIST.md` |
+
+Everything that can run on this machine passes. What remains is running the Docker-based suites (`make integration`, `make e2e`, then `make release-check`) on a machine where Docker is running; it is the first item in LAUNCH_CHECKLIST.md.
