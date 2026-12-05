@@ -198,3 +198,33 @@ func TestRouteMode(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildEgressAlgorithm(t *testing.T) {
+	td := t.TempDir()
+	if _, err := local.Generate(filepath.Join(td, "keys"), keys.MLDSA65); err != nil {
+		t.Fatal(err)
+	}
+	yaml := `
+version: 2
+listen: 127.0.0.1:0
+signer: {local: {dir: keys}}
+routes:
+  - {name: out, role: egress, countersign_algorithm: SLH-DSA-SHAKE-128s, upstreams: ["https://127.0.0.1:1"]}
+`
+	cfg, err := config.Parse([]byte(yaml), "yaml", td, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := Build(cfg, log, Hooks{}); err == nil || !strings.Contains(err.Error(), "-alg SLH-DSA-SHAKE-128s") {
+		t.Fatalf("missing SLH-DSA key: %v", err)
+	}
+	if _, err := local.Generate(filepath.Join(td, "keys"), keys.SLHDSASHAKE128s); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := Build(cfg, log, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Close()
+}

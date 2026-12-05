@@ -20,6 +20,7 @@ import (
 	"github.com/sullom101/pqproxy/internal/cli"
 	"github.com/sullom101/pqproxy/internal/config"
 	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pqproxy/internal/keyset"
 	"github.com/sullom101/pqproxy/internal/policy"
 	"github.com/sullom101/pqproxy/internal/proxy"
 	"github.com/sullom101/pqproxy/internal/selfsigned"
@@ -192,6 +193,9 @@ func check(path string, offline bool) *checkResult {
 	for _, w := range policy.OverlapWarnings(cfg) {
 		add("%s", w)
 	}
+	if cfg.Keyset != nil && cfg.Keyset.Publish != nil && cfg.Keyset.Publish.Root.File != "" {
+		checkStaticKeyset(cfg.Keyset.Publish.Root.File, add)
+	}
 	for _, t := range cfg.Tunnels {
 		if t.Mode == "in" {
 			sum("- Tunnel %s: accepts post-quantum TLS on %s and passes the bytes to %s.", t.Name, t.Listen, t.Upstream)
@@ -241,6 +245,21 @@ func checkCert(cc config.Certificate, add func(string, ...any)) {
 		if c.VerifyHostname(h) != nil {
 			add("The certificate %s does not cover the host name %s.", cc.Cert, h)
 		}
+	}
+}
+
+// checkStaticKeyset warns before an offline-signed key set expires.
+func checkStaticKeyset(path string, add func(string, ...any)) {
+	st, err := keyset.LoadStatic(path, nil)
+	if err != nil {
+		return // Build reports it
+	}
+	exp := st.Set.ExpiresAt()
+	switch left := time.Until(exp); {
+	case left <= 0:
+		add("The key set %s expired on %s. Guards keep using it, but sign a new one now with: pqproxy root sign", path, exp.Format("2 Jan 2006"))
+	case left < keysetWarnBefore:
+		add("The key set %s expires on %s. Sign a new one with pqproxy root sign and replace the file before then.", path, exp.Format("2 Jan 2006"))
 	}
 }
 

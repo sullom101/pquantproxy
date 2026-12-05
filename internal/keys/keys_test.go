@@ -166,3 +166,32 @@ func TestSetAndMerge(t *testing.T) {
 		t.Fatal("family checks")
 	}
 }
+
+func TestJoin(t *testing.T) {
+	a, b := testKey(t), testKey(t)
+	sa, _ := NewSet(a)
+	sb, _ := NewSet(b, a)
+	j := Join(sa, nil, sb)
+	if _, ok := j.Lookup(b.KID); !ok {
+		t.Fatal("second verifier not asked")
+	}
+	if _, ok := j.Lookup("nope"); ok {
+		t.Fatal("unknown kid found")
+	}
+	if n := len(j.Keys()); n != 2 {
+		t.Fatalf("%d keys, want 2 (duplicates removed)", n)
+	}
+}
+
+func testKey(t *testing.T) PublicKey {
+	t.Helper()
+	priv, err := GeneratePrivate(MLDSA44)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSoftSigner(MLDSA44, priv, BackendLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Public()
+}

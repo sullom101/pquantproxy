@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -30,9 +31,11 @@ import (
 const (
 	ActiveFile = "active"
 	NextFile   = "next"
-	seedExt    = ".seed"
-	pubExt     = ".pub"
-	stagedTag  = "staged="
+	// RetiredFile lists keys that stopped signing: "<kid> retired=<RFC 3339>".
+	RetiredFile = "retired"
+	seedExt     = ".seed"
+	pubExt      = ".pub"
+	stagedTag   = "staged="
 )
 
 // ErrNoKeys means the folder holds no keys.
@@ -45,6 +48,7 @@ type Store struct {
 	ActiveID string
 	NextID   string
 	StagedAt time.Time // when NextID was staged; zero if unknown
+	retired  map[string]time.Time
 	set      *keys.Set
 	signers  map[string]*keys.SoftSigner
 }
@@ -150,6 +154,11 @@ func Promote(dir string, maxTTL time.Duration, now time.Time, force bool) (oldKI
 	if err := SetActive(dir, st.NextID); err != nil {
 		return "", "", err
 	}
+	if st.ActiveID != "" {
+		if err := appendRetired(dir, st.ActiveID, now); err != nil {
+			return "", "", err
+		}
+	}
 	if err := os.Remove(filepath.Join(dir, NextFile)); err != nil {
 		return "", "", err
 	}
@@ -219,6 +228,7 @@ func Load(dir string) (*Store, error) {
 			}
 		}
 	}
+	st.retired = readRetired(dir)
 	for _, id := range []string{st.ActiveID, st.NextID} {
 		if id != "" && !seen[id] {
 			return nil, fmt.Errorf("the key folder %s names key %s as active or next, but has no file for it", dir, id)
@@ -310,6 +320,61 @@ func (s *Store) Signer() (keys.Signer, error) {
 		return nil, fmt.Errorf("the key folder %s has only the public half of the active key %s, so it cannot sign", s.Dir, s.ActiveID)
 	}
 	return sg, nil
+}
+
+// Staged returns the next key and when it was staged.
+func (s *Store) Staged() (string, time.Time) { return s.NextID, s.StagedAt }
+
+// RetiredAt returns when kid stopped signing, or zero if unknown.
+func (s *Store) RetiredAt(kid string) time.Time { return s.retired[kid] }
+
+func appendRetired(dir, kid string, now time.Time) error {
+	f, err := os.OpenFile(filepath.Clean(filepath.Join(dir, RetiredFile)), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) //nolint:gosec // holds key ids and times, no secrets
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(f, "%s retired=%s\n", kid, now.UTC().Format(time.RFC3339)); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func readRetired(dir string) map[string]time.Time {
+	out := map[string]time.Time{}
+	b, err := os.ReadFile(filepath.Clean(filepath.Join(dir, RetiredFile)))
+	if err != nil {
+		return out
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		kid, ts, ok := strings.Cut(strings.TrimSpace(l), " retired=")
+		if !ok {
+			continue
+		}
+		if t, err := time.Parse(time.RFC3339, ts); err == nil {
+			out[kid] = t
+		}
+	}
+	return out
+}
+
+// SignerFor returns a signer of algorithm alg: the active key if it has that
+// algorithm, else the key of that algorithm with the lowest KID.
+func (s *Store) SignerFor(alg keys.Algorithm) (keys.Signer, error) {
+	if sg, ok := s.signers[s.ActiveID]; ok && sg.Algorithm() == alg {
+		return sg, nil
+	}
+	kids := make([]string, 0, len(s.signers))
+	for kid, sg := range s.signers {
+		if sg.Algorithm() == alg {
+			kids = append(kids, kid)
+		}
+	}
+	if len(kids) == 0 {
+		return nil, fmt.Errorf("the key folder %s has no %s private key", s.Dir, alg)
+	}
+	slices.Sort(kids)
+	return s.signers[kids[0]], nil
 }
 
 // CanSign reports whether the active key's private half is present.

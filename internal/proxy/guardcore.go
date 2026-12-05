@@ -50,16 +50,20 @@ type NativeResult struct {
 
 // GuardOptions configures the checks every guard front door shares.
 type GuardOptions struct {
-	Verifier    keys.Verifier       // countersignature keys of every trusted edge
-	KeyOwners   map[string][]string // KID → IdPs that trust it; nil: no check
-	Native      NativeVerifier      // nil: no IdP signs natively
-	Policy      *policy.Engine      // decides per request; nil: one rule with Mode
-	Mode        GuardMode           // used only when Policy is nil (default enforce)
-	Registry    *policy.Registry    // maps issuers to IdP names
-	FormFields  []string            // posted form fields that must be countersigned
-	Algs        []keys.Algorithm    // accepted algorithms (default: all supported)
-	Skew        time.Duration       // allowed clock difference (default 60s)
-	MaxLifetime time.Duration       // longest accepted countersignature lifetime (0: no limit)
+	Verifier  keys.Verifier             // countersignature keys of every trusted edge
+	KeyOwners func(kid string) []string // IdPs that trust a key; nil: no check
+	// Unavailable (optional) reports whether an IdP's fetched key set has
+	// not loaded yet; an unknown key for that IdP is then
+	// keyset_unavailable (503) instead of unknown_kid.
+	Unavailable func(idp string) bool
+	Native      NativeVerifier   // nil: no IdP signs natively
+	Policy      *policy.Engine   // decides per request; nil: one rule with Mode
+	Mode        GuardMode        // used only when Policy is nil (default enforce)
+	Registry    *policy.Registry // maps issuers to IdP names
+	FormFields  []string         // posted form fields that must be countersigned
+	Algs        []keys.Algorithm // accepted algorithms (default: all supported)
+	Skew        time.Duration    // allowed clock difference (default 60s)
+	MaxLifetime time.Duration    // longest accepted countersignature lifetime (0: no limit)
 	OnDecision  func(decision.Decision)
 	Log         *slog.Logger
 	Now         func() time.Time
@@ -166,6 +170,8 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 	if tok, ok := bearerValue(r.Header.Get("Authorization")); ok {
 		cr := credential{ev: policy.Evidence{Kind: policy.KindBearer, Token: []byte(tok)}, kind: decision.ByCountersig}
 		switch {
+		case countersign.IsV1(tok):
+			cr.err = countersign.ErrV1
 		case countersign.IsWrapped(tok):
 			orig, jws, err := countersign.Unwrap(tok)
 			cr.err = err
@@ -198,15 +204,27 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 	// 3. Every credential must verify; the first failure decides.
 	v := policy.Verification{Reason: decision.Missing}
 	ev := policy.Evidence{}
+	var hint []any
 	for i := range creds {
 		cr := &creds[i]
-		if cr.err == nil && cr.kind == decision.ByCountersig && g.o.KeyOwners != nil && !slices.Contains(g.o.KeyOwners[cr.res.KID], cr.res.IDP) {
-			// The key is trusted, but not for the IdP the payload names.
-			cr.err = countersign.ErrUnknownKID
+		if cr.err == nil && cr.kind == decision.ByCountersig && g.o.KeyOwners != nil {
+			owners := g.o.KeyOwners(cr.res.KID)
+			if cr.res.IDP == "" && len(owners) == 1 {
+				// No idp claim (an egress with no idp set): the key is
+				// trusted for exactly one IdP, so it speaks for that one.
+				cr.res.IDP = owners[0]
+			}
+			if !slices.Contains(owners, cr.res.IDP) {
+				// The key is trusted, but not for the IdP the payload names.
+				cr.err = countersign.ErrUnknownKID
+			}
 		}
 		ev = cr.ev
 		if cr.err != nil {
 			v = policy.Verification{Reason: reasonFor(cr.err)}
+			if errors.Is(cr.err, countersign.ErrV1) {
+				hint = []any{"hint", countersign.V1Hint}
+			}
 			break
 		}
 		if cr.kind == decision.ByNative {
@@ -245,15 +263,19 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 		out.SetHeaders[HeaderIDP] = d.IDP
 	case decision.MonitorPass:
 		out.SetHeaders[HeaderMonitorReason] = string(d.Reason)
-		g.o.Log.Warn("request without a valid post-quantum signature passed (monitor mode)", "request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP)
+		g.o.Log.Warn("request without a valid post-quantum signature passed (monitor mode)", append(logAttrs(reqID, d), hint...)...)
 	case decision.Deny:
 		out.SetHeaders = nil
-		g.o.Log.Warn("request denied", "request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP)
+		g.o.Log.Warn("request denied", append(logAttrs(reqID, d), hint...)...)
 	}
 	d.Headers = out.SetHeaders
 	out.Decision = d
 	g.o.OnDecision(d)
 	return out
+}
+
+func logAttrs(reqID string, d decision.Decision) []any {
+	return []any{"request_id", reqID, "reason", d.Reason, "rule", d.Rule, "idp", d.IDP}
 }
 
 // reasonFor maps an error to a fixed reason so attacker-chosen input (such
@@ -270,9 +292,33 @@ func reasonFor(err error) decision.Reason {
 }
 
 func (g *Guard) verify(token []byte, jws string, uses []string, now time.Time) (countersign.Result, error) {
-	return countersign.Verify(g.o.Verifier, token, jws, countersign.Expect{
+	res, err := countersign.Verify(g.o.Verifier, token, jws, countersign.Expect{
 		Uses: uses, Now: now, Skew: g.o.Skew, MaxLifetime: g.o.MaxLifetime, Algs: g.o.Algs,
 	})
+	if errors.Is(err, countersign.ErrUnknownKID) && g.o.Unavailable != nil && g.o.Unavailable(countersign.PeekIDP(jws)) {
+		return res, errKeysetUnavailable
+	}
+	return res, err
+}
+
+// errKeysetUnavailable: the key set for the IdP has not loaded yet.
+var errKeysetUnavailable = reasonError{decision.KeysetUnavailable, "the key set for this IdP has not loaded yet"}
+
+type reasonError struct {
+	r   decision.Reason
+	msg string
+}
+
+func (e reasonError) Error() string           { return e.msg }
+func (e reasonError) Reason() decision.Reason { return e.r }
+
+// OwnerMap turns a fixed KID → IdPs map into a KeyOwners function. A nil
+// map gives nil (no check).
+func OwnerMap(m map[string][]string) func(string) []string {
+	if m == nil {
+		return nil
+	}
+	return func(kid string) []string { return m[kid] }
 }
 
 // checkForm verifies every protected field in a posted form. found is

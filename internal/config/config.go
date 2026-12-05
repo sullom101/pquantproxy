@@ -191,7 +191,8 @@ type KeysetPublish struct {
 // Root is the SLH-DSA key-set root.
 type Root struct {
 	Type    string        `json:"type,omitempty" doc:"local or vault-transit (slh-dsa key). Default: local."`
-	Dir     string        `json:"dir,omitempty" cfg:"path" doc:"Root key folder created by: pqproxy root init -dir <folder>."`
+	Dir     string        `json:"dir,omitempty" cfg:"path" doc:"Root key folder created by: pqproxy root init -dir <folder>. The edge signs the key set itself (online root)."`
+	File    string        `json:"file,omitempty" cfg:"path" doc:"Instead of dir: a key set signed offline with pqproxy root sign. The edge serves it as is; re-sign it before it expires (pqproxy check warns 14 days ahead)."`
 	Transit *VaultTransit `json:"transit,omitempty" doc:"Transit key, for type vault-transit (uses signer.vault for the address and login)."`
 }
 
@@ -210,7 +211,8 @@ type CountersignedBy struct {
 	Roots      []string `json:"roots,omitzero" cfg:"path" doc:"Pinned SLH-DSA root public keys that must sign the key set."`
 	KeysDir    string   `json:"keys_dir,omitempty" cfg:"path" doc:"Folder of public keys copied from the edge, instead of keyset_url (no network needed)."`
 	Algorithms []string `json:"algorithms,omitzero" doc:"Countersignature algorithms accepted from this edge. Default: ML-DSA-44, ML-DSA-65, ML-DSA-87. Add SLH-DSA-SHAKE-128s for back-channel break-glass routes."`
-	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good key set, so a restart without network still verifies. Default: none."`
+	CA         string   `json:"ca,omitempty" cfg:"path" doc:"CA bundle for the edge's certificate, for keyset_url. Default: system roots."`
+	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pqproxy if it exists and is writable, else ./cache."`
 }
 
 // Native configures native ML-DSA token verification.
@@ -263,7 +265,7 @@ type Route struct {
 	Upstreams []string `json:"upstreams,omitzero" doc:"Inline roles: URLs of the protected service. List several copies for failover."`
 
 	// Edge.
-	IDP        string   `json:"idp,omitempty" doc:"Edge: the IdP from the registry this edge fronts. Its name goes into every countersignature."`
+	IDP        string   `json:"idp,omitempty" doc:"Edge: the IdP from the registry this edge fronts. Egress (optional): the name the guards on the far side use for this egress in their IdP registry. It goes into every countersignature."`
 	TokenPaths []string `json:"token_paths,omitzero" doc:"Edge: token endpoint paths whose responses are countersigned. Default: well-known IdP token endpoints."`
 	Wrap       *bool    `json:"wrap,omitempty" doc:"Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true."`
 	MaxTTL     Duration `json:"max_ttl,omitempty" doc:"Edge: longest countersignature lifetime. Default: 1h."`

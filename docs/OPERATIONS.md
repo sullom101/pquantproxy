@@ -15,7 +15,7 @@
 | All copies of the service are down | Returns 502 and counts `pq_upstream_errors` | Errors, as without the proxy |
 | A config edit is invalid | Keeps the running config, counts `pq_config_reload_errors`, shows the reason at `/status` | Nothing |
 | A certificate or key file is half-written during renewal | Same: ignored until the file is complete | Nothing |
-| Signing fails at the edge (key unreadable, HSM down) | Passes the identity provider's response through unsigned, counts `pq_sign_errors` | With guards in monitor mode: nothing. With guards in enforce mode: those logins are rejected until signing is back |
+| Signing fails at the edge (key unreadable, KMS down) | Each signing call gives up after 2 seconds. The proxy passes the identity provider's response through unsigned and counts `pqproxy_countersign_total{result="error"}`. With a KMS signer and `fallback_key_id`, two failures in a row switch signing to the fallback key for 60 seconds | With guards in monitor mode: nothing. With guards in enforce mode: those logins are rejected until signing is back |
 | A guard does not have the signer's new public key | Rejects with reason `unknown_kid` | Rejected logins. Avoid by distributing public keys before switching (see rotation) |
 | TLS certificate expires | Clients refuse to connect | Outage. `pqproxy check` warns 14 days ahead; automate renewal |
 
@@ -36,7 +36,9 @@ Shutdown sequence on SIGTERM: fail `/readyz`, wait `drain_delay` (default 5s) fo
 
 | Metric | Alert when | Meaning |
 | --- | --- | --- |
-| `pq_sign_errors` | increases | The edge can't sign. Enforcing guards will reject new logins. |
+| `pqproxy_countersign_total{result="error"}` | increases | The edge or egress can't sign. Enforcing guards will reject new logins. |
+| `pqproxy_keyset_age_seconds` | above 3600 | A guard has not fetched a fresh key set for an hour. It keeps using the last one. |
+| `pqproxy_keyset_fetch_total{result="rejected_signature"}` or `"rollback"` | increases | Someone served a key set the guard refuses: wrong root, or an old copy. |
 | `pq_config_reload_errors` | increases | Someone pushed a config or key that doesn't load. The old one is still running. |
 | `pq_upstreams` | any route with `up` = 0 | The service behind a route is unreachable. |
 | `pq_upstream_errors` | rate rises | Requests are failing at the service. |
@@ -53,16 +55,107 @@ Shutdown sequence on SIGTERM: fail `/readyz`, wait `drain_delay` (default 5s) fo
 
 Rolling back is the same edit in reverse and takes effect within `reload_interval` (default 30s), or at once with `kill -HUP`.
 
-## Rotating the signing key
+## Upgrading from pqproxy 0.2
 
-```sh
-pqkeygen -keys ./pq-idp/keys                    # 1. new key (becomes active for new processes)
-pqkeygen -keys ./pq-idp/keys -public ./pub      # 2. export public halves
-# 3. copy ./pub to every guard's keys folder; guards load it automatically
-# 4. the edge loads the new key automatically and starts signing with it
+pqproxy 0.3 uses a new countersignature format. Upgrade in this order:
+
+1. **Guards first.** They accept the new format at once.
+2. **Then edges and egress.** They start sending the new format.
+
+A guard that still receives a 0.2 value (it starts with `pqv1.`) refuses
+it with reason `malformed` and logs "this is a pqproxy 0.2
+countersignature; upgrade the edge". In monitor mode such requests pass,
+so upgrade guards in monitor mode and watch for that log line.
+
+## Back-channel break-glass (SLH-DSA)
+
+An egress route can sign with SLH-DSA instead of ML-DSA:
+
+```yaml
+routes:
+  - name: scim-out
+    role: egress
+    countersign_algorithm: SLH-DSA-SHAKE-128s
 ```
 
-Do step 3 before the edge picks the new key up: on a single machine, generate the key in a staging folder, distribute the public half, then move the seed and `active` file into place. Old keys keep verifying, so logins signed before the rotation stay valid until they expire. Remove an old `.pub` file from guards once `max_ttl` has passed.
+Create the key with `pqproxy keys generate -dir keys -alg SLH-DSA-SHAKE-128s`.
+Guards accept it only from IdP entries that list it:
+`countersigned_by: {algorithms: [ML-DSA-65, SLH-DSA-SHAKE-128s]}`.
+
+SLH-DSA signatures are large: the `PQ-Countersig` header is about 10.6 KB.
+Many gateways and load balancers refuse request headers over 8 KB, so
+raise the limit for these routes (for example NGINX
+`large_client_header_buffers 4 16k`, Envoy `max_request_headers_kb: 32`).
+Signing is also slow (hundreds of milliseconds per signature), which is fine for
+provisioning jobs and the reason the egress reuses each countersignature
+until 80% of `egress_ttl` has passed.
+
+## Rotating the signing key
+
+Rotate in two steps so no guard ever sees a signature from a key it does
+not have yet:
+
+```sh
+pqproxy keys rotate --stage -dir keys      # 1. new key, published as "next", not signing yet
+# 2. wait until every guard has it (at least max_ttl, default 1h)
+pqproxy keys rotate --promote -dir keys    # 3. the new key signs; the old one is "retired"
+```
+
+With a published key set (below) guards pick up the staged key by
+themselves within a minute. With `keys_dir` on guards, copy the new public
+key to them (`pqproxy keys export-public -dir keys -out pub`) between steps
+1 and 3. A retired key keeps verifying, so logins signed before the switch
+stay valid; the edge drops it from the key set once `max_ttl` has passed
+since promotion.
+
+## Publishing keys to guards (key sets)
+
+Instead of copying public keys to every guard, an edge can publish a key
+set: a small JSON file listing its keys, signed by an SLH-DSA root key.
+Guards pin the root's public key and fetch the set every minute.
+
+```sh
+pqproxy root init -dir root          # once; prints root/root.jwk for guards
+```
+
+Edge:
+
+```yaml
+keyset:
+  publish:
+    root: {dir: root}                # the edge signs (online root)
+    # or: root: {file: keyset.json}  # signed offline with pqproxy root sign
+```
+
+Guard:
+
+```yaml
+idps:
+  - name: okta-staff
+    countersigned_by:
+      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+      roots: [trust/edge-root.jwk]
+```
+
+- The edge serves the set at `keyset.publish.path` on its listener and at
+  `/keyset` on the admin address, with an ETag.
+- An **offline root** stays on a machine with no network. Sign with
+  `pqproxy root sign -dir root -keys keys -idp okta-staff -out keyset.json`,
+  copy the file to the edge, and repeat before it expires (`pqproxy check`
+  warns 14 days ahead). Re-sign after every `keys rotate` step.
+- Guards keep the last good set on disk (`cache_dir`, default
+  `/var/lib/pqproxy` or `./cache`), so they start without network.
+- Guards refuse a set that no pinned root signed, that is older (lower
+  `seq`) than the one they have, that names another IdP, or whose key ids
+  do not match the keys.
+- An **expired** set is still used, so an edge outage never turns into a
+  login outage. Alert on `pqproxy_keyset_age_seconds` above 3600 (no fresh
+  set for an hour) and on `pqproxy_keyset_fetch_total{result!="ok"}`.
+- A guard with no set at all (first start, edge unreachable, no cache)
+  answers 503 `keyset_unavailable` for that IdP and fails `/readyz`.
+- To replace a root, sign the set with both roots
+  (`pqproxy root sign -dir root2 -keyset-in keyset.json -out keyset.json`),
+  give guards the new root, then stop signing with the old one.
 
 ## Sizing
 

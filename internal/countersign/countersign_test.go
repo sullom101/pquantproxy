@@ -87,7 +87,13 @@ func TestEachError(t *testing.T) {
 	byOther, _ := Sign(ctx, other, []byte(tok), claims())
 	parts := strings.Split(good, ".")
 	sig := []byte(parts[2])
-	sig[3] ^= 1
+	// Change one character to another valid base64url character (flipping
+	// a bit could leave the alphabet, which would be "malformed").
+	if sig[3] == 'A' {
+		sig[3] = 'B'
+	} else {
+		sig[3] = 'A'
+	}
 	bad := parts[0] + "." + parts[1] + "." + string(sig)
 	late := expect()
 	late.Now = t0.Add(time.Hour + time.Minute)
@@ -264,5 +270,17 @@ func BenchmarkVerifyMLDSA87(b *testing.B) {
 		if _, err := Verify(set, []byte(tok), jws, expect()); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestV1Hint(t *testing.T) {
+	if _, _, err := Unwrap("pqv1.a.b.c.d"); !errors.Is(err, ErrV1) || Reason(err) != "malformed" {
+		t.Fatalf("wrapped v1: %v", err)
+	}
+	if _, err := Verify(nil, []byte("t"), "pqv1.k.1.c2ln", Expect{}); !errors.Is(err, ErrV1) || Reason(err) != "malformed" {
+		t.Fatalf("detached v1: %v", err)
+	}
+	if !strings.Contains(ErrV1.Error(), "upgrade the edge") {
+		t.Fatal(ErrV1)
 	}
 }

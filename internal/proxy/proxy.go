@@ -54,9 +54,6 @@ const maxInspectBody = 1 << 20 // largest body the proxy will parse
 
 var (
 	mHandshakes   = expvar.NewMap("pq_tls_handshakes_by_group")
-	mCountersign  = expvar.NewInt("pq_tokens_countersigned")
-	mFormsSigned  = expvar.NewInt("pq_assertions_countersigned")
-	mSignErrors   = expvar.NewInt("pq_sign_errors")
 	mUpstreamErrs = expvar.NewInt("pq_upstream_errors")
 )
 
@@ -131,6 +128,7 @@ type EdgeConfig struct {
 	Backend      http.RoundTripper
 	PreserveHost bool
 	Signer       keys.Signer
+	Fallback     keys.Signer   // optional: used for 60s after two signing failures in a row
 	Keys         keys.Verifier // keys served at /.well-known/pq-keys and trusted for unwrapping
 	Iss          string        // "iss" in countersignatures: this edge's public URL
 	IDP          string        // "idp" in countersignatures: the IdP's name in the config
@@ -139,8 +137,22 @@ type EdgeConfig struct {
 	MaxTTL       time.Duration // cap on token countersignature lifetime
 	FormFields   []string      // HTML form fields to countersign, e.g. SAMLResponse
 	FormTTL      time.Duration // lifetime of a form countersignature
-	Log          *slog.Logger
-	Now          func() time.Time
+	Route        string        // route name, for metrics
+	// OnCountersign (optional) counts each signature: kind is the use
+	// (access_token, id_token, saml, wsfed, scim), result ok or error.
+	OnCountersign func(route, kind, result string)
+	Log           *slog.Logger
+	Now           func() time.Time
+
+	brk *keys.Breaker
+}
+
+// countFunc returns a non-nil counter.
+func countFunc(f func(route, kind, result string)) func(route, kind, result string) {
+	if f == nil {
+		return func(string, string, string) {}
+	}
+	return f
 }
 
 // NewEdge returns the edge handler.
@@ -148,6 +160,8 @@ func NewEdge(c EdgeConfig) http.Handler {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
+	c.OnCountersign = countFunc(c.OnCountersign)
+	c.brk = keys.NewBreaker(c.Signer, c.Fallback, c.Now)
 	if c.MaxTTL == 0 {
 		c.MaxTTL = time.Hour
 	}
@@ -186,8 +200,7 @@ func NewEdge(c EdgeConfig) http.Handler {
 			// Never take logins down because signing failed: pass the
 			// IdP's response through. Guards in enforce mode will
 			// reject it, and the metric and log make the cause visible.
-			mSignErrors.Add(1)
-			c.Log.Error("countersign failed; passing response through unchanged", "err", err)
+			c.Log.Error("countersign failed; passing the IdP's response through unsigned. Guards in enforce mode will refuse these logins until signing works again", "err", err)
 			out = body
 		}
 		resp.Body, resp.ContentLength = setBody(resp.Header, out)
@@ -232,10 +245,29 @@ func (c EdgeConfig) unwrap(v string) ([]byte, error) {
 }
 
 // sign countersigns value for use, expiring at exp.
+// It uses the fallback key while the breaker is open, and counts the result.
 func (c EdgeConfig) sign(value, use string, now time.Time, exp int64) (string, error) {
-	return countersign.Sign(context.Background(), c.Signer, []byte(value), countersign.Claims{
-		Use: use, IDP: c.IDP, Iss: c.Iss, IAT: now.Unix(), Exp: exp,
+	cs, err := signWith(c.brk, []byte(value), countersign.Claims{Use: use, IDP: c.IDP, Iss: c.Iss, IAT: now.Unix(), Exp: exp})
+	c.OnCountersign(c.Route, use, resultOf(err))
+	return cs, err
+}
+
+// signWith countersigns through a breaker with the signing timeout.
+func signWith(b *keys.Breaker, value []byte, cl countersign.Claims) (string, error) {
+	var cs string
+	err := b.Do(context.Background(), func(ctx context.Context, s keys.Signer) error {
+		var err error
+		cs, err = countersign.Sign(ctx, s, value, cl)
+		return err
 	})
+	return cs, err
+}
+
+func resultOf(err error) string {
+	if err != nil {
+		return "error"
+	}
+	return "ok"
 }
 
 func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
@@ -255,7 +287,6 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 		} else {
 			m[countersign.AccessTokenField] = d
 		}
-		mCountersign.Add(1)
 	}
 	// ID tokens are parsed by clients, so they always get a detached
 	// countersignature and stay byte-for-byte unchanged.
@@ -265,7 +296,6 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 			return nil, err
 		}
 		m[countersign.IDTokenField] = d
-		mCountersign.Add(1)
 	}
 	m["pq_alg"] = c.Signer.Algorithm()
 	return json.Marshal(m)
@@ -291,7 +321,6 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 			firstErr = err
 			continue
 		}
-		mFormsSigned.Add(1)
 		page = saml.InjectAfter(page, f, FormCountersig, cs)
 	}
 	return page, firstErr
@@ -341,7 +370,7 @@ type GuardConfig struct {
 	PreserveHost bool
 	Route        string // route name, for policy and logs
 	Verifier     keys.Verifier
-	KeyOwners    map[string][]string
+	KeyOwners    func(kid string) []string
 	Native       NativeVerifier
 	Policy       *policy.Engine
 	Mode         GuardMode
@@ -416,12 +445,17 @@ func NewInlineGuard(g *Guard, route string, backend http.RoundTripper, preserveH
 
 // EgressConfig configures the egress role.
 type EgressConfig struct {
-	Backend http.RoundTripper // dials the remote service, over post-quantum TLS
-	Signer  keys.Signer
-	Iss     string        // "iss" in countersignatures
-	TTL     time.Duration // lifetime of each countersignature (default 5m)
-	Log     *slog.Logger
-	Now     func() time.Time
+	Backend  http.RoundTripper // dials the remote service, over post-quantum TLS
+	Signer   keys.Signer
+	Fallback keys.Signer   // optional: used for 60s after two signing failures in a row
+	Iss      string        // "iss" in countersignatures
+	IDP      string        // "idp" in countersignatures (optional)
+	TTL      time.Duration // lifetime of each countersignature (default 5m)
+	Route    string        // route name, for metrics
+	// OnCountersign (optional) counts each signature (kind scim).
+	OnCountersign func(route, kind, result string)
+	Log           *slog.Logger
+	Now           func() time.Time
 }
 
 // NewEgress returns the egress handler. A legacy client sends its usual
@@ -434,6 +468,8 @@ func NewEgress(c EgressConfig) http.Handler {
 	if c.TTL == 0 {
 		c.TTL = 5 * time.Minute
 	}
+	count := countFunc(c.OnCountersign)
+	brk := keys.NewBreaker(c.Signer, c.Fallback, c.Now)
 	type entry struct {
 		cs      string
 		renewAt time.Time
@@ -450,17 +486,19 @@ func NewEgress(c EgressConfig) http.Handler {
 		if e, ok := cache[k]; ok && now.Before(e.renewAt) {
 			return e.cs, nil
 		}
-		cs, err := countersign.Sign(context.Background(), c.Signer, []byte(tok), countersign.Claims{
-			Use: countersign.UseAccessToken, Iss: c.Iss, IAT: now.Unix(), Exp: now.Add(c.TTL).Unix(),
+		cs, err := signWith(brk, []byte(tok), countersign.Claims{
+			Use: countersign.UseSCIM, IDP: c.IDP, Iss: c.Iss, IAT: now.Unix(), Exp: now.Add(c.TTL).Unix(),
 		})
+		count(c.Route, countersign.UseSCIM, resultOf(err))
 		if err != nil {
 			return "", err
 		}
 		if len(cache) > 4096 {
 			clear(cache)
 		}
-		cache[k] = entry{cs, now.Add(c.TTL / 2)}
-		mCountersign.Add(1)
+		// Reuse until 80% of the lifetime, so a guard never sees one
+		// that is about to expire.
+		cache[k] = entry{cs, now.Add(c.TTL * 4 / 5)}
 		return cs, nil
 	}
 	rp := newReverseProxy(c.Backend, false, false, c.Log)
@@ -470,8 +508,7 @@ func NewEgress(c EgressConfig) http.Handler {
 		if tok, ok := bearer(r); ok && !countersign.IsWrapped(tok) {
 			cs, err := sign(tok)
 			if err != nil {
-				mSignErrors.Add(1)
-				c.Log.Error("countersign failed; forwarding without it", "err", err)
+				c.Log.Error("countersign failed; forwarding the request without it, so the far side will refuse it in enforce mode", "err", err)
 			} else {
 				r.Header.Set(HeaderCountersig, cs)
 			}

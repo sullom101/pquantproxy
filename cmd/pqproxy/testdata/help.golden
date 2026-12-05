@@ -294,7 +294,7 @@ Usage:
   pqproxy root <command> [flags]
 
 Commands:
-  init    create a root key
+  init    create a root key (keep the folder offline or in a safe)
   sign    sign a key set with the root key
   verify  check a signed key set against root public keys
 
@@ -302,31 +302,63 @@ Example:
   pqproxy root init -dir root
 
 $ pqproxy root init -h
-pqproxy root init: create a root key
+pqproxy root init: create a root key (keep the folder offline or in a safe)
 
 Usage:
-  pqproxy root init -dir DIR
+  pqproxy root init -dir DIR [-alg SLH-DSA-SHAKE-256s]
 
 Example:
   pqproxy root init -dir root
+
+Flags:
+  -alg string
+      SLH-DSA-SHAKE-256s or SLH-DSA-SHAKE-128s (default SLH-DSA-SHAKE-256s)
+  -dir string
+      folder for the root key (default root)
 
 $ pqproxy root sign -h
 pqproxy root sign: sign a key set with the root key
 
 Usage:
-  pqproxy root sign -dir DIR -in FILE -out FILE
+  pqproxy root sign -dir DIR (-keyset-in FILE | -keys DIR -idp NAME [-issuer URL] [-validity 168h] [-max-ttl 1h]) -out FILE
 
 Example:
-  pqproxy root sign -dir root -in keyset.json -out keyset.signed.json
+  pqproxy root sign -dir root -keys keys -idp okta-staff -out keyset.json
+
+Flags:
+  -dir string
+      root key folder (default root)
+  -idp string
+      with -keys: the IdP name guards use for this edge
+  -issuer string
+      with -keys: the edge's public URL
+  -keys string
+      instead of -keyset-in: build the key set from this signing key folder
+  -keyset-in string
+      key set to sign (unsigned or already signed by another root)
+  -max-ttl duration
+      with -keys: how long retired keys stay listed (the edge's max_ttl) (default 1h0m0s)
+  -out string
+      file to write
+  -validity duration
+      with -keys: how long the key set stays valid (default 168h0m0s)
 
 $ pqproxy root verify -h
 pqproxy root verify: check a signed key set against root public keys
 
 Usage:
-  pqproxy root verify -roots FILES -in FILE
+  pqproxy root verify -roots FILES -in FILE [-idp NAME]
 
 Example:
-  pqproxy root verify -roots root.pub -in keyset.signed.json
+  pqproxy root verify -roots root/root.jwk -in keyset.json
+
+Flags:
+  -idp string
+      IdP name it must be for. Default: the name inside the file
+  -in string
+      signed key set file
+  -roots string
+      root public key files, comma separated
 
 $ pqproxy keyset -h
 pqproxy keyset: inspect signed key sets
@@ -347,7 +379,15 @@ Usage:
   pqproxy keyset show -url URL | -file FILE [-roots FILES]
 
 Example:
-  pqproxy keyset show -file keyset.json -roots root.pub
+  pqproxy keyset show -file keyset.json -roots trust/edge-root.jwk
+
+Flags:
+  -file string
+      key set file
+  -roots string
+      root public key files, comma separated; checks the signature
+  -url string
+      key set URL (https, or http to localhost)
 
 $ pqproxy config -h
 pqproxy config: convert, print and describe config files
