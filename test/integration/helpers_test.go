@@ -205,7 +205,11 @@ func (r response) deny(t *testing.T) decision.DenyBody {
 // send makes one request and reads the whole answer.
 func send(t *testing.T, c *http.Client, method, u string, hdr map[string]string, body io.Reader) response {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), method, u, body)
+	// Not t.Context(): Go cancels it before Cleanup functions run, and
+	// several tests restore the stack with requests in t.Cleanup.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		t.Fatal(err)
 	}

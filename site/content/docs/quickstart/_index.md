@@ -32,7 +32,9 @@ flowchart LR
 
 ## What you need
 
-- Docker with Compose v2 (`docker compose version` prints 2.x).
+- Docker with Compose v2 (`docker compose version` prints 2.x). Podman
+  works too: start `podman machine` and set `DOCKER_HOST` to the socket
+  path it prints, then use the same `docker compose` commands.
 - About 2 GB of free memory. No ports are opened on your machine: the
   stack talks over its own Docker network.
 - A clone of this repository. Run every command from its root folder:

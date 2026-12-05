@@ -188,6 +188,7 @@ location = /_pqproxy {
     proxy_set_header X-Original-URI $request_uri;
     proxy_set_header X-Original-Host $host;
     proxy_buffer_size {{.HeaderBuffer}}k;   # pqproxy answers with the unwrapped token
+    proxy_buffers 8 {{.HeaderBuffer}}k;     # NGINX refuses to start if these are smaller than proxy_buffer_size
 }
 
 location / {

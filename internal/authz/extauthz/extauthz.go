@@ -248,6 +248,12 @@ func toResponse(res proxy.GuardResult) *authv3.CheckResponse {
 	for _, k := range sortedKeys(res.SetHeaders) {
 		hs = append(hs, header(strings.ToLower(k), res.SetHeaders[k]))
 	}
+	// Envoy applies headers_to_remove after the headers it sets, so a
+	// header in both lists would reach the app empty. A header we set
+	// already overwrites the client's copy (OVERWRITE_IF_EXISTS_OR_ADD).
+	remove = slices.DeleteFunc(remove, func(h string) bool {
+		return slices.ContainsFunc(hs, func(o *corev3.HeaderValueOption) bool { return o.GetHeader().GetKey() == h })
+	})
 	md, _ := structpb.NewStruct(map[string]any{
 		"pqproxy.idp": d.IDP, "pqproxy.reason": string(d.Reason), "pqproxy.decision": string(d.Outcome), "pqproxy.rule": d.Rule,
 	})

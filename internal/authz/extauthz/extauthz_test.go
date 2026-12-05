@@ -137,6 +137,12 @@ func TestAllowSwapsToken(t *testing.T) {
 	if !strings.Contains(strings.Join(r.GetOkResponse().GetHeadersToRemove(), ","), "pq-countersig") {
 		t.Fatal(r.GetOkResponse().GetHeadersToRemove())
 	}
+	// Envoy removes after it sets: a header in both lists would arrive empty.
+	for _, rm := range r.GetOkResponse().GetHeadersToRemove() {
+		if _, set := h[rm]; set {
+			t.Fatalf("%s is both set and removed; Envoy would drop it", rm)
+		}
+	}
 	if md := r.GetDynamicMetadata().AsMap(); md["pqproxy.idp"] != "idp" || md["pqproxy.reason"] != "ok_countersig" {
 		t.Fatal(md)
 	}

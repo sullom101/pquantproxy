@@ -34,7 +34,12 @@ idps:
 policy:
   default: {mode: enforce}
   rules:
-    - {name: watch-demo-native, match: {idp: demo-native}, mode: monitor}
+    # Block style, so pqproxy enforce/monitor can change the mode (they leave
+    # {...} flow style alone).
+    - name: watch-demo-native
+      match:
+        idp: demo-native
+      mode: monitor
 decision_log: {path: /it/logs/guard-inline.jsonl}
 routes:
   - {name: saml-acs, role: guard, match: {path_prefix: /saml/acs}, mode: enforce, upstreams: ["http://echo-api:8080"]}

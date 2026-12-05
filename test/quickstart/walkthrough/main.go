@@ -268,7 +268,13 @@ func (w *Walk) waitAllowed(ctx context.Context, path, tok string) (Result, error
 		}
 		time.Sleep(time.Second)
 	}
-	return r, fmt.Errorf("a countersigned token on %s got %d (reason %q), want 200: %w", path, r.Status, r.Reason, err)
+	switch {
+	case err != nil:
+		return r, fmt.Errorf("a countersigned token on %s: %w", path, err)
+	case r.Status == http.StatusOK:
+		return r, fmt.Errorf("a countersigned token on %s got 200, but the app did not receive PQ-Verified-KID from the guard", path)
+	}
+	return r, fmt.Errorf("a countersigned token on %s got %d (reason %q), want 200", path, r.Status, r.Reason)
 }
 
 func (w *Walk) call(ctx context.Context, path, tok string) (Result, error) {

@@ -25,10 +25,18 @@ func TestPerIdPPolicy(t *testing.T) {
 
 	demo := demoToken(t)
 	// The demo IdP signs ID tokens with RS256 only: no post-quantum signature.
+	// The demo-native monitor rule lets it through; the default would block it.
+	monitored := map[string]string{"route": "policy", "idp": "demo-native", "decision": "monitor_pass", "reason": "missing"}
+	passes := metric(t, "guard-inline", "pqproxy_decisions_total", monitored)
 	r := get(t, c, "https://guard-inline:9443/policy/orders", bearer(demo.str("id_token")))
 	want(t, r, http.StatusOK)
-	if e := r.echo(t); e.Headers["pq-monitor-reason"] != string(decision.Missing) || e.Headers["pq-idp"] != "demo-native" {
-		t.Fatalf("unsigned demo token: monitor reason %q, IdP %q", e.Headers["pq-monitor-reason"], e.Headers["pq-idp"])
+	// PQ-IdP is set on allow only: here the IdP name comes from a token
+	// nobody verified, so the app must not be told it.
+	if e := r.echo(t); e.Headers["pq-monitor-reason"] != string(decision.Missing) || e.Headers["pq-idp"] != "" {
+		t.Fatalf("unsigned demo token: monitor reason %q, IdP %q (want missing, none)", e.Headers["pq-monitor-reason"], e.Headers["pq-idp"])
+	}
+	if got := metric(t, "guard-inline", "pqproxy_decisions_total", monitored); got != passes+1 {
+		t.Fatalf("demo-native monitor passes went from %v to %v", passes, got)
 	}
 	before := metric(t, "guard-inline", "pqproxy_decisions_total", map[string]string{"route": "policy", "idp": "demo-native", "decision": "allow", "reason": "ok_native"})
 	r = get(t, c, "https://guard-inline:9443/policy/orders", bearer(demo.str("access_token")))
