@@ -828,3 +828,12 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **FIPS builds fall back to P-256.** FIPS 140-3 mode doesn't allow X25519 on its own, so in the `pqproxy-fips` build the `pq-preferred` classical fallback is P-256 instead of X25519 (`pqtls.ClassicalFallback`). Hybrid ML-KEM groups are unchanged. Found by running the test suite with `GOFIPS140=v1.26.0`.
 - **`make deps`** (`go mod verify` plus the license check) is part of `make check` and `make ci`.
 - **`pqproxy scan` in FIPS builds.** FIPS mode refuses X25519, so the FIPS build can't probe it. The scan skips that probe and says so in an INFO row (tested with `TestTLSGroupsFIPSMode`). The full test suite run with `GOFIPS140=v1.26.0` passes except the tests that probe X25519-only servers (`TestTLSGroups`, `TestScanCLI`), which can't pass in FIPS mode by design. CI runs the suite in the standard build; scans should use the standard build.
+
+## Phase 12
+
+- **One job per check in `ci.yml`**, each calling the same `make` target a developer runs, so `make ci` reproduces CI. Jobs install only the pinned tools they need with `scripts/install-tools.sh NAME...`.
+- **`make ci` adds** `docs-gen-check` (generated reference docs must be current) and `build-snapshot` (`goreleaser build --snapshot` for every release platform) to the `make check` targets, plus `actionlint` and `demo`.
+- **Pins are checked, not just written.** `scripts/check-pins.sh` (run by `make actionlint`) fails on any `uses:` that isn't a 40-character commit SHA with a `# vX.Y.Z` comment.
+- **Docs deploy is off by default.** The Pages upload and deploy steps in `docs.yml` run only when the repository variable `DEPLOY_DOCS` is `"true"` (actionlint rejects `if: false`). The build and link check always run.
+- **Logs on failure.** `scripts/integration.sh` and `scripts/e2e.sh` save full compose logs or `kind export logs` to `$KEEP_LOGS` when a run fails; the workflows upload that folder.
+- **Test matrix** is ubuntu-24.04 and macos-15 (exact runner images, not `-latest`).

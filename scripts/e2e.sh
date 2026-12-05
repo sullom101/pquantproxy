@@ -62,6 +62,10 @@ cleanup() {
   if [ "$status" -ne 0 ]; then
     kubectl --context "$ctx" get pods -A 2>/dev/null || true
     kubectl --context "$ctx" -n pqproxy logs -l app.kubernetes.io/name=pqproxy --tail 40 --prefix 2>/dev/null || true
+    if [ -n "${KEEP_LOGS:-}" ]; then
+      kind export logs "$KEEP_LOGS" --name "$cluster" >/dev/null 2>&1 || true
+      echo "e2e: cluster logs saved in $KEEP_LOGS" >&2
+    fi
   fi
   if [ "${E2E_KEEP:-}" = "1" ]; then
     echo "e2e: E2E_KEEP=1, leaving the cluster. Delete it with: kind delete cluster --name $cluster" >&2

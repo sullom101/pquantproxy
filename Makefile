@@ -33,6 +33,10 @@ build: ## Build all binaries into ./dist/bin
 	mkdir -p $(DIST)/bin
 	$(GO) build $(GOFLAGS_BUILD) -ldflags "$(LDFLAGS)" -o $(DIST)/bin/ ./cmd/...
 
+.PHONY: build-snapshot
+build-snapshot: ## goreleaser build --snapshot for every release platform
+	$(BIN)/goreleaser build --snapshot --clean
+
 .PHONY: test
 test: ## Run unit tests with the race detector
 	CGO_ENABLED=1 $(GO) test -race -count=1 ./...
@@ -86,6 +90,10 @@ helm-golden: ## Rewrite the Helm golden snapshots
 docs-gen: ## Regenerate reference docs (config, CLI, chart values)
 	./scripts/docs-gen.sh
 
+.PHONY: docs-gen-check
+docs-gen-check: ## Fail if generated reference docs are out of date
+	./scripts/docs-gen.sh --check
+
 .PHONY: docs-build
 docs-build: ## Build the docs site and check links
 	./scripts/docs.sh build
@@ -118,15 +126,16 @@ repro-check: ## Build twice in clean dirs and compare hashes
 	./scripts/repro-check.sh
 
 .PHONY: actionlint
-actionlint: ## Lint GitHub workflows
-	@if ls .github/workflows/*.yml >/dev/null 2>&1; then $(BIN)/actionlint; fi
+actionlint: ## Lint GitHub workflows and check every action is pinned by SHA
+	$(BIN)/actionlint
+	./scripts/check-pins.sh
 
 .PHONY: demo
 demo: ## Run the no-Docker demo
 	./scripts/demo.sh
 
 .PHONY: ci
-ci: lint actionlint deps vuln test vectors fuzz-smoke cover build demo helm-lint docs-build ## What CI runs on a pull request
+ci: lint actionlint deps docs-gen-check vuln test vectors fuzz-smoke cover build-snapshot demo helm-lint docs-build ## What CI runs on a pull request
 
 .PHONY: release-check
 release-check: ci integration e2e release-snapshot repro-check ## The definition-of-done gate
