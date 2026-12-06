@@ -150,6 +150,7 @@ type claims struct {
 	Sub      string          `json:"sub"`
 	Azp      string          `json:"azp"`
 	ClientID string          `json:"client_id"`
+	CID      string          `json:"cid"` // Okta access tokens
 	Aud      json.RawMessage `json:"aud"`
 }
 
@@ -159,6 +160,9 @@ func (c claims) clientID() string {
 	}
 	if c.ClientID != "" {
 		return c.ClientID
+	}
+	if c.CID != "" {
+		return c.CID
 	}
 	var one string
 	if json.Unmarshal(c.Aud, &one) == nil {

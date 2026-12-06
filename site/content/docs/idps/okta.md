@@ -3,10 +3,13 @@ title: "Okta"
 weight: 30
 ---
 
-**Status: documented, not tested in CI.** The setup below follows from how
-the edge works and from Okta's standard endpoints. Unit tests parse an
-Okta-shaped SAML sample response, but no test runs against Okta. Roll it
-out in monitor mode first.
+**Status: tested against a simulator in CI; real tenants opt-in.**
+`make integration` runs the [Okta and Auth0 demo](/docs/quickstart/hosted-idps/)
+against a simulated Okta tenant that uses Okta's token path, request
+format, issuer form and claims, with the edge config shown below. No CI
+test runs against Okta itself. You can run the same walkthrough against
+your own developer tenant (see the demo page). Roll it out in monitor mode
+first.
 
 Okta signs tokens and SAML responses with classical keys. Use the
 countersignature path: a pquantproxy edge countersigns what Okta returns, and
