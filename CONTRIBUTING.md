@@ -45,6 +45,7 @@ make check   # what must pass before you open a pull request
 | `make lint` | gofmt, go vet, golangci-lint (with gosec) |
 | `make vectors` | NIST ACVP and Wycheproof known-answer tests |
 | `make fuzz-smoke` | Every fuzz target for 20 seconds |
+| `make latency` | ext_authz latency budget (p99 under 2 ms), without race detector or coverage |
 | `make cover` | Coverage with per-package minimums |
 | `make integration` | Docker Compose tests with Keycloak, Envoy, NGINX, Traefik, Vault |
 | `make e2e` | kind + Istio + Helm |

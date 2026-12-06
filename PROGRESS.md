@@ -74,6 +74,7 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-05 | Container suites with Podman | `make integration` (24 tests), `make e2e` (kind, Istio, chart) and `make release-check` (`ci`, `integration`, `e2e`; then `make release-snapshot repro-check` after the image-step fixes) exit 0 against a Podman machine; the bugs found and fixed are in DECISIONS, "After Phase 15" |
 | 2026-12-06 | Envoy Gateway e2e variant | `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e` exits 0 on Podman: through Envoy Gateway, countersigned tokens get 200 and unsigned tokens 401; the chart bug it found (Istio and Envoy Gateway could not be on together) is fixed, see DECISIONS, "After the Podman run" |
 | 2026-12-06 | Rename to pquantproxy | `git grep -i pqproxy` finds only PLAN.md and two notes that name the old name on purpose; `make ci` (with regenerated chart goldens), `make integration` (24 tests) and `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e` pass on Podman |
+| 2026-12-06 | First CI run fixes | Vault Transit test client limit 5 min, `go test -timeout 30m`, `make latency` runs `TestLatencyBudget` without coverage, Scorecard skipped on a private repo; `go test -race ./internal/keys/vaulttransit`, `make latency`, `make check` pass locally; see DECISIONS, "First CI run on GitHub" |
 
 ## Definition of done (PLAN.md section 16), checked 2026-12-05
 
