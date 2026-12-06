@@ -1,6 +1,6 @@
 //go:build integration
 
-// Package integration holds the tests for PLAN Phase 9. They run on the
+// Package integration holds the integration tests. They run on the
 // host against the compose stack in deploy/compose/integration, which
 // scripts/integration.sh (make integration) starts and always removes.
 //

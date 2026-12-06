@@ -1,8 +1,8 @@
 package runtime
 
-// Failure behaviour (PLAN Task 8.1). Each test simulates one row of the
+// Failure behaviour. Each test simulates one row of the
 // failure table with in-process servers and checks the outcome in monitor
-// and enforce mode. Phase 9 repeats the key rows against a real Envoy.
+// and enforce mode. The integration tests repeat the key rows against a real Envoy.
 
 import (
 	"context"

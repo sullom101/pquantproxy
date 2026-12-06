@@ -1,8 +1,0 @@
-version: 2
-tunnels:
-  - name: ldap
-    mode: in
-    listen: :1636
-    upstream: 127.0.0.1:389
-    cert: /etc/pquantproxy/tls/fullchain.pem
-    key: /etc/pquantproxy/tls/privkey.pem

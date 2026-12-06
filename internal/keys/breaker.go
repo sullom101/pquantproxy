@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Circuit breaker settings for signing (PLAN Task 5.1).
+// Circuit breaker settings for signing.
 const (
 	SignTimeout     = 2 * time.Second  // longest one signing call may take
 	BreakerFailures = 2                // failures in a row before switching

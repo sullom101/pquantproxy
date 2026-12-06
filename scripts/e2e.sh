@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kubernetes end-to-end test (PLAN Task 9.3): kind + Istio + the Helm chart.
+# Kubernetes end-to-end test: kind + Istio + the Helm chart.
 # Needs Docker and about 6 GB of free memory. Always deletes the cluster,
 # unless E2E_KEEP=1.
 #

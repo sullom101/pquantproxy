@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package e2e is the Kubernetes end-to-end test (PLAN Task 9.3). It needs
+// Package e2e is the Kubernetes end-to-end test. It needs
 // the kind cluster scripts/e2e.sh creates (make e2e): Istio with pquantproxy as
 // an ext_authz provider, the Helm chart installed from charts/pquantproxy with
 // test/e2e/values.yaml, and the workloads in test/e2e/apps.yaml.
@@ -197,7 +197,7 @@ func TestEndToEnd(t *testing.T) {
 	fmt.Printf("coverage: %d post-quantum, %d denied after enforce\n", pq, denied)
 }
 
-// TestEnvoyGateway is the optional step 5 of PLAN Task 9.3. With
+// TestEnvoyGateway is an optional step of the e2e test. With
 // E2E_ENVOY_GATEWAY=1, scripts/e2e.sh also installs Envoy Gateway, a
 // Gateway and an HTTPRoute to echo-eg (outside the mesh), and gives the
 // chart a policy with targetRefs. It runs after TestEndToEnd switched to
@@ -250,8 +250,8 @@ func TestEnvoyGateway(t *testing.T) {
 		t.Fatalf("unsigned token through Envoy Gateway: %+v", res)
 	}
 	// A request with no token is not a login: the guard lets it through
-	// untouched and the app applies its own rules (DECISIONS.md, "Requests
-	// that carry nothing to check").
+	// untouched and the app applies its own rules (see the
+	// "Design choices" docs page).
 	if res := via(""); res.Status["200"] != 1 {
 		t.Fatalf("no token through Envoy Gateway: %+v", res)
 	}

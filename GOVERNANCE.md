@@ -13,8 +13,6 @@
 | --- | --- | --- |
 | Project owner | sullom101 | Everything |
 
-<!-- TODO(owner): add maintainers as the project grows. -->
-
 ## How decisions are made
 
 - Most changes: one maintainer approval and green CI.

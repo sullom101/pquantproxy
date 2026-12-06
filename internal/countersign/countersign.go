@@ -77,19 +77,7 @@ var (
 	ErrExpired         = errors.New("expired")
 	ErrNotYetValid     = errors.New("not_yet_valid")
 	ErrLifetimeTooLong = errors.New("lifetime_too_long")
-
-	// ErrV1 is a pq-auth-proxy 0.2 value. It counts as malformed.
-	ErrV1 = fmt.Errorf("%w: %s", ErrMalformed, V1Hint)
 )
-
-// V1Prefix starts every pq-auth-proxy 0.2 countersignature and wrapped token.
-const V1Prefix = "pqv1."
-
-// V1Hint is logged when a pq-auth-proxy 0.2 value arrives.
-const V1Hint = "this is a pq-auth-proxy 0.2 countersignature; upgrade the edge"
-
-// IsV1 reports whether v is a pq-auth-proxy 0.2 countersignature or wrapped token.
-func IsV1(v string) bool { return strings.HasPrefix(v, V1Prefix) }
 
 var reasons = []error{ErrMalformed, ErrAlgNotAllowed, ErrUnknownKID, ErrBadSignature, ErrTokenMismatch, ErrWrongUse, ErrExpired, ErrNotYetValid, ErrLifetimeTooLong}
 
@@ -167,9 +155,6 @@ func Unwrap(v string) (token []byte, jws string, err error) {
 	if len(v) > b64.EncodedLen(MaxTokenSize)+jose.MaxCompactSize+maxWrappedOverhead {
 		return nil, "", fail(ErrMalformed, "wrapped value too large")
 	}
-	if IsV1(v) {
-		return nil, "", ErrV1
-	}
 	parts := strings.Split(v, ".")
 	if len(parts) != 5 || parts[0] != WrapPrefix {
 		return nil, "", fail(ErrMalformed, "a wrapped value is %s.<token>.<header>.<payload>.<signature>", WrapPrefix)
@@ -201,9 +186,6 @@ type Result struct {
 
 // Verify checks jws against token. Errors wrap one of the Err* reasons.
 func Verify(v keys.Verifier, token []byte, jws string, e Expect) (Result, error) {
-	if IsV1(jws) {
-		return Result{}, ErrV1
-	}
 	allowed := make([]string, 0, len(e.Algs))
 	for _, a := range e.Algs {
 		allowed = append(allowed, string(a))

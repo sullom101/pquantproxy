@@ -2,7 +2,7 @@
 #   ASD's ACSC, CISA and NSA, "Post-quantum questions to ask your vendors"
 #   (November 2026), and NSA's CNSA 2.0 suite.
 # The document is referred to by title and date only; question numbers are
-# not used. See DECISIONS.md (Phase 7) for how the themes were chosen.
+# not used.
 source: >-
   "Post-quantum questions to ask your vendors" (ASD's ACSC with CISA and NSA,
   November 2026) and the Commercial National Security Algorithm Suite 2.0

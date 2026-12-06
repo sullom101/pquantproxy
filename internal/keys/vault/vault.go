@@ -1,6 +1,6 @@
 // Package vault is a small HashiCorp Vault / OpenBao HTTP client: login
 // (token file, Kubernetes, AppRole), token renewal, and JSON requests. No
-// Vault SDK is used (PLAN section 2.4).
+// Vault SDK is used.
 package vault
 
 import (

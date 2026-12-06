@@ -43,9 +43,9 @@ func (c *Config) validate() []Problem {
 	v := &validator{}
 	if c.Version != 2 {
 		if c.Version == 0 {
-			v.add("version", "the version is missing", "add \"version: 2\" at the top. A pq-auth-proxy 0.2 file converts with: pquantproxy config migrate -in old.json -out new.yaml")
+			v.add("version", "the version is missing", "add \"version: 2\" at the top")
 		} else {
-			v.add("version", fmt.Sprintf("version %d is not supported", c.Version), "set version: 2. A pq-auth-proxy 0.2 file converts with: pquantproxy config migrate -in old.json -out new.yaml")
+			v.add("version", fmt.Sprintf("version %d is not supported", c.Version), "set version: 2")
 		}
 	}
 	if !slices.Contains([]string{ProfileDefault, ProfileCNSA2}, c.Profile) {

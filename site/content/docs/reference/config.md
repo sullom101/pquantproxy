@@ -22,7 +22,7 @@ Durations are written like `30s`, `5m` or `1h`. Sizes are written like
 
 | Setting | Type | What it does |
 | --- | --- | --- |
-| `version` | number | Format version. Must be 2. Convert a pq-auth-proxy 0.2 file with: pquantproxy config migrate -in old.json -out new.yaml |
+| `version` | number | Format version. Must be 2. |
 | `profile` | text | default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default. |
 | `admin` | text | Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to "off" to disable. |
 | `drain_delay` | duration | On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s. |

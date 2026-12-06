@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Raw ML-DSA verification of a countersignature-sized message (PLAN Task
-// 8.2). site/content/docs/operations/sizing.md records the numbers.
+// Raw ML-DSA verification of a countersignature-sized message.
+// site/content/docs/operations/sizing.md records the numbers.
 func benchVerify(b *testing.B, alg Algorithm) {
 	priv, err := GeneratePrivate(alg)
 	if err != nil {

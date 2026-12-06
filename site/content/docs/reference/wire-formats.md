@@ -97,13 +97,6 @@ splits it, verifies the JWS against the decoded token, and forwards
 split this way is `malformed`. With rule mode `off`, a valid wrapped token
 is still unwrapped so the app can read it.
 
-### Version 1 (pq-auth-proxy 0.2)
-
-Values starting with `pqv1.` are pq-auth-proxy 0.2 countersignatures or wrapped
-tokens. 0.3 refuses them as `malformed` and logs "this is a pq-auth-proxy 0.2
-countersignature; upgrade the edge". See
-[Upgrade from 0.2](/docs/operations/upgrade-0.2-to-0.3/).
-
 ## Signed key set
 
 An edge publishes its public keys as a key set signed by an SLH-DSA root

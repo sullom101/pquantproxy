@@ -100,7 +100,7 @@ func TestPercentile(t *testing.T) {
 }
 
 // TestLatencyBudget: an in-process guard answers ext_authz checks with a
-// p99 under 2 ms at 1,000 checks per second (PLAN Task 8.2). Skipped with
+// p99 under 2 ms at 1,000 checks per second. Skipped with
 // -short and under the race detector, which slow everything down.
 func TestLatencyBudget(t *testing.T) {
 	if testing.Short() || raceEnabled {

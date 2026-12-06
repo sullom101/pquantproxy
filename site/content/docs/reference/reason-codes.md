@@ -20,7 +20,7 @@ The status is what the client gets when the rule is in **enforce**. In
 | `ok_countersig` | Verified pquantproxy countersignature | (allowed) | passes |
 | `ok_native` | Verified native ML-DSA token from the IdP | (allowed) | passes |
 | `missing` | No post-quantum signature on this login | The request had no post-quantum signature. | 401 |
-| `malformed` | The signature value couldn't be read (includes pq-auth-proxy 0.2 values) | The post-quantum signature could not be read. | 401 |
+| `malformed` | The signature value couldn't be read | The post-quantum signature could not be read. | 401 |
 | `alg_not_allowed` | Signed with an algorithm, or a kind of signature, this route doesn't accept | The post-quantum signature uses an algorithm or kind this API does not accept. | 401 |
 | `unknown_kid` | Signed by a key this guard doesn't know, or doesn't trust for this IdP | The post-quantum signature was made with a key this API does not trust. | 401 |
 | `bad_signature` | The signature doesn't match: forged or altered | The post-quantum signature is not valid. | 401 |
@@ -36,8 +36,8 @@ The status is what the client gets when the rule is in **enforce**. In
 | `idp_forbidden` | No guard route covers this host and path | No pquantproxy route covers this host and path. | 403 |
 | `policy_off` | Policy says don't check this path | (not checked) | passes |
 
-`idp_forbidden` is not in the plan's original list; it was added so a 403
-has its own reason (see `DECISIONS.md`, Phase 3). Today it is used when a
+`idp_forbidden` gives a 403 from policy its own reason, so the status, the
+log line and the metric all say the same thing. Today it is used when a
 gateway asks about a request that no route covers, so a gap in the config
 never lets traffic through.
 

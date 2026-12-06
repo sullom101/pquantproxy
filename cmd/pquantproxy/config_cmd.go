@@ -1,10 +1,7 @@
 package main
 
 import (
-	"errors"
 	"flag"
-	"os"
-	"path/filepath"
 
 	"github.com/sullom101/pquantproxy/internal/cli"
 	"github.com/sullom101/pquantproxy/internal/config"
@@ -13,16 +10,9 @@ import (
 func configCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "config",
-		Summary: "convert, print and describe config files",
-		Example: "pquantproxy config migrate -in old.json -out pquantproxy.yaml",
+		Summary: "print and describe config files",
+		Example: "pquantproxy config print-defaults > pquantproxy.yaml",
 		Subs: []*cli.Command{
-			{
-				Name:    "migrate",
-				Summary: "convert a pq-auth-proxy 0.2 config file to version 2",
-				Usage:   "-in FILE -out FILE [-tenant NAME]",
-				Example: "pquantproxy config migrate -in pquantproxy.json -out pquantproxy.yaml",
-				Flags:   migrateFlags,
-			},
 			{
 				Name:    "print-defaults",
 				Summary: "print an example config with every default filled in",
@@ -63,84 +53,6 @@ func configCommand() *cli.Command {
 				},
 			},
 		},
-	}
-}
-
-func migrateFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
-	in := fs.String("in", "", "pq-auth-proxy 0.2 config file (JSON)")
-	out := fs.String("out", "", "version 2 file to write (.yaml or .json); - for standard output")
-	tenant := fs.String("tenant", "", "tenant to convert, for files with several tenants")
-	return func(env *cli.Env, _ []string) int {
-		if *in == "" || *out == "" {
-			env.Errorf("pquantproxy config migrate needs -in and -out, for example:\n  pquantproxy config migrate -in pquantproxy.json -out pquantproxy.yaml\n")
-			return cli.Usage
-		}
-		data, err := os.ReadFile(filepath.Clean(*in))
-		if err != nil {
-			env.Errorf("pquantproxy config migrate: %s\n", readProblem("the old config", *in, err))
-			return cli.Problem
-		}
-		format := "yaml"
-		outDir := "."
-		if *out != "-" {
-			if format, err = config.FormatOf(*out); err != nil {
-				env.Errorf("pquantproxy config migrate: %v\n", err)
-				return cli.Usage
-			}
-			outDir = filepath.Dir(*out)
-		}
-		c, notes, err := config.Migrate(data, *tenant, relocate(filepath.Dir(*in), outDir))
-		if err != nil {
-			env.Errorf("pquantproxy config migrate: %v\n", err)
-			if errors.Is(err, config.ErrMultiTenant) {
-				return cli.Usage
-			}
-			return cli.Problem
-		}
-		b, err := config.Marshal(c, format)
-		if err != nil {
-			env.Errorf("pquantproxy config migrate: %v\n", err)
-			return cli.Problem
-		}
-		if *out == "-" {
-			_, _ = env.Stdout.Write(b)
-		} else {
-			if _, err := os.Stat(*out); err == nil {
-				env.Errorf("pquantproxy config migrate: %s already exists. Choose another -out file or move it away first.\n", *out)
-				return cli.Problem
-			}
-			if err := os.WriteFile(filepath.Clean(*out), b, 0o600); err != nil { //nolint:gosec // the operator names the output file on the command line
-				env.Errorf("pquantproxy config migrate: %v\n", err)
-				return cli.Problem
-			}
-			env.Printf("Wrote %s.\n", *out)
-		}
-		for _, n := range notes {
-			env.Errorf("Note: %s\n", n)
-		}
-		if *out != "-" {
-			env.Printf("Check it with: pquantproxy check -config %s\n", *out)
-		}
-		return cli.OK
-	}
-}
-
-// relocate rewrites a path written relative to the old file's folder so it
-// is right relative to the new file's folder. Absolute paths stay as they are.
-func relocate(fromDir, toDir string) func(string) string {
-	return func(p string) string {
-		if filepath.IsAbs(p) {
-			return p
-		}
-		absFrom, err1 := filepath.Abs(filepath.Join(fromDir, p))
-		absTo, err2 := filepath.Abs(toDir)
-		if err1 != nil || err2 != nil {
-			return p
-		}
-		if rel, err := filepath.Rel(absTo, absFrom); err == nil {
-			return rel
-		}
-		return absFrom
 	}
 }
 

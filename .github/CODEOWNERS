@@ -11,5 +11,5 @@
 /internal/pqtls/ @sullom101
 /internal/policy/ @sullom101
 /pkg/verify/ @sullom101
-/docs/security/ @sullom101
+/site/content/docs/security/ @sullom101
 /.github/workflows/ @sullom101

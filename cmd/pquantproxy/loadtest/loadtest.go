@@ -1,6 +1,6 @@
 // Package loadtest sends ext_authz checks to a guard at a fixed rate and
 // reports latency percentiles. It backs the hidden "pquantproxy bench-authz"
-// command and the latency budget test (PLAN Task 8.2).
+// command and the latency budget test.
 package loadtest
 
 import (

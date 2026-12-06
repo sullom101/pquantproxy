@@ -14,7 +14,7 @@ in progress.
 
 | Not built | What to do instead today |
 | --- | --- |
-| A managed, multi-tenant SaaS mode | Run your own edges and guards. The 0.2 `tenants` setting was removed; `pquantproxy config migrate` and the [0.2 to 0.3 upgrade guide](/docs/operations/upgrade-0.2-to-0.3/) explain the move. |
+| A managed, multi-tenant SaaS mode | Run your own edges and guards, one process per tenant. |
 | A Kubernetes operator and CRDs | The [Helm chart](/docs/kubernetes/) renders the Istio and Envoy Gateway policies for you. |
 | A PKCS#11 HSM signer | It needs cgo, which the static binary avoids. Use AWS KMS or Vault Transit ([keys](/docs/keys/)). The signer interface is ready for an HSM backend. |
 | Composite (hybrid ML-DSA + ECDSA) JWTs | Tracked only. Use countersignatures, or native ML-DSA tokens. |

@@ -54,7 +54,7 @@ func TestDecisionLine(t *testing.T) {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// The example line from the plan, exactly. No subject without a key.
+	// The documented example line, exactly. No subject without a key.
 	want := `{"ts":"2026-12-04T08:00:00.123Z","type":"decision","request_id":"9f3c","route":"billing","idp":"okta-staff","protocol":"oidc","client_id":"mobile-app","outcome":"deny","reason":"missing","verified_by":"none","rule":"enforce-staff","mode":"enforce","front":"authz_grpc","tls_group":"X25519MLKEM768"}` + "\n"
 	if b.String() != want {
 		t.Fatalf("got\n%s", b.String())

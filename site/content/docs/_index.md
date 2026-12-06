@@ -56,10 +56,11 @@ front of the app. See [Concepts](/docs/concepts/) for each part in detail.
 | [Why now](/docs/why/) | Harvest now, decrypt later; "can signatures wait?"; the CNSA 2.0 timeline |
 | [Concepts](/docs/concepts/) | Edge, guard, egress; countersignature and native token; IdP registry; policy; coverage and evidence |
 | [Rollout](/docs/rollout/) | Scan, monitor, coverage, enforce per IdP, report; rollback; a checklist |
+| [Design choices](/docs/design/) | Behaviour that can surprise you, and why it works that way |
 | [Gateways](/docs/gateways/) | Envoy, Istio, Envoy Gateway, NGINX, Traefik, Caddy, standalone VM |
 | [IdPs](/docs/idps/) | Keycloak, Entra ID, Okta, Auth0, ADFS, authentik, Authelia, Ping, Cognito, generic OIDC and SAML |
 | [Keys](/docs/keys/) | Local, AWS KMS, Vault Transit, Vault KV; rotation; the root ceremony; break-glass |
-| [Operations](/docs/operations/) | High availability, failures, metrics and alerts, sizing, upgrades, troubleshooting |
+| [Operations](/docs/operations/) | High availability, failures, metrics and alerts, sizing, troubleshooting |
 | [Evidence](/docs/evidence/) | Decision log, `pquantproxy report`, questionnaire mapping |
 | [Scan](/docs/scan/) | `pquantproxy scan` and the cryptography bill of materials (CBOM) |
 | [Kubernetes](/docs/kubernetes/) | The Helm chart, its values, Istio and Envoy Gateway wiring |

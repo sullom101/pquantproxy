@@ -85,7 +85,6 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"keys"}, cli.Usage},
 		{[]string{"keys", "nope"}, cli.Usage},
 		{[]string{"keys", "list", "-dir", t.TempDir()}, cli.Problem},
-		{[]string{"config", "migrate"}, cli.Usage},
 		{[]string{"config", "print-defaults", "-format", "toml"}, cli.Usage},
 		{[]string{"init"}, cli.Usage},
 		{[]string{"run", "extra-arg"}, cli.Usage},

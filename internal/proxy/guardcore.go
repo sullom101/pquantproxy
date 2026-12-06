@@ -170,8 +170,6 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 	if tok, ok := bearerValue(r.Header.Get("Authorization")); ok {
 		cr := credential{ev: policy.Evidence{Kind: policy.KindBearer, Token: []byte(tok)}, kind: decision.ByCountersig}
 		switch {
-		case countersign.IsV1(tok):
-			cr.err = countersign.ErrV1
 		case countersign.IsWrapped(tok):
 			orig, jws, err := countersign.Unwrap(tok)
 			cr.err = err
@@ -222,9 +220,6 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 		ev = cr.ev
 		if cr.err != nil {
 			v = policy.Verification{Reason: reasonFor(cr.err)}
-			if errors.Is(cr.err, countersign.ErrV1) {
-				hint = []any{"hint", countersign.V1Hint}
-			}
 			break
 		}
 		if cr.kind == decision.ByNative {

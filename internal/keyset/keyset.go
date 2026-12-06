@@ -1,5 +1,5 @@
 // Package keyset is the signed key-set document an edge publishes so guards
-// can fetch its public keys (PLAN Task 5.3):
+// can fetch its public keys:
 //
 //	{"payload": "<b64url(JSON)>", "signatures": [{"alg", "kid", "sig"}]}
 //

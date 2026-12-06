@@ -17,7 +17,7 @@ import (
 
 // BenchmarkCheck runs one ext_authz Check in-process (no network) for a
 // request with a wrapped ML-DSA-65 countersigned token on an enforce
-// route: parse, verify, decide and build the response (PLAN Task 8.2).
+// route: parse, verify, decide and build the response.
 func BenchmarkCheck(b *testing.B) {
 	priv, _ := keys.GeneratePrivate(keys.MLDSA65)
 	signer, err := keys.NewSoftSigner(keys.MLDSA65, priv, keys.BackendLocal)
