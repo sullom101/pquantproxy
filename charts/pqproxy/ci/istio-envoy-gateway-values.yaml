@@ -1,0 +1,27 @@
+# Istio for apps in the mesh and Envoy Gateway at the edge, in one release.
+# orders has a selector only (Istio), storefront has targetRefs only (Envoy
+# Gateway), checkout has both.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com"]
+    countersigned_by: {keys_dir: /etc/pqproxy/trust/corp}
+trust: {secretName: pqproxy-trust}
+policies:
+  - name: orders
+    namespace: shop
+    selector: {app: orders}
+  - name: storefront
+    namespace: edge
+    targetRefs:
+      - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: storefront}
+  - name: checkout
+    namespace: shop
+    selector: {app: checkout}
+    targetRefs:
+      - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: checkout}
+istio: {enabled: true}
+envoyGateway: {enabled: true}
+guard:
+  hpa: {enabled: false}
+  replicas: 2
+  topologySpread: hostname

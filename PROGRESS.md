@@ -72,6 +72,7 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-05 | 15.4 Dependency review | `go list -m all`: direct requires are the allowlist (grpc, protobuf, go-control-plane/envoy, aws-sdk-go-v2 config and kms, go.yaml.in/yaml/v3, circl) plus the ones justified in DECISIONS (genproto rpc status, aws-sdk-go-v2 core, credentials, sts); `make deps` (THIRD_PARTY_LICENSES.md current) |
 | 2026-12-05 | 15.5 Size review | `go test ./internal/countersign -run 'TestHeaderSize|TestHeaderBudgetHolds' -v` (ML-DSA-65 header 4,767 bytes, ML-DSA-87 6,525 bytes, wrapped 7,738 / 9,496); docs match, crypto page fixed from 4.7 to 4.8 KB |
 | 2026-12-05 | Container suites with Podman | `make integration` (24 tests), `make e2e` (kind, Istio, chart) and `make release-check` (`ci`, `integration`, `e2e`; then `make release-snapshot repro-check` after the image-step fixes) exit 0 against a Podman machine; the bugs found and fixed are in DECISIONS, "After Phase 15" |
+| 2026-12-06 | Envoy Gateway e2e variant | `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e` exits 0 on Podman: through Envoy Gateway, countersigned tokens get 200 and unsigned tokens 401; the chart bug it found (Istio and Envoy Gateway could not be on together) is fixed, see DECISIONS, "After the Podman run" |
 
 ## Definition of done (PLAN.md section 16), checked 2026-12-05
 
@@ -88,7 +89,7 @@ One line per finished task: date, task, and the command that proved it.
 | 9 | HA failure rows each tested; zero failed requests on guard pod loss in e2e | Done | `internal/runtime/failure_test.go`; `make e2e`: 557 requests while a guard pod was deleted, all 200 |
 | 10 | ACVP and Wycheproof vectors; fuzz target per parser; nightly fuzz workflow | Done | `make vectors`; `scripts/fuzz.sh --list` (10 targets); `.github/workflows/fuzz.yml` |
 | 11 | Security docs; signed releases with SBOMs and SLSA config; reproducible build | Done (signing shown locally with a throwaway key; nothing published) | `SECURITY.md`, threat model, crypto and verify-release docs; `make release-snapshot`; `make repro-check` |
-| 12 | Helm chart lints, renders, validates; installs in e2e; Istio and Envoy Gateway policies | Done (the optional Envoy Gateway install variant was not run: it needs a pinned version passed in) | `make helm-lint`; the chart installs and serves traffic in `make e2e` (kind, Istio) |
+| 12 | Helm chart lints, renders, validates; installs in e2e; Istio and Envoy Gateway policies | Done | `make helm-lint`; the chart installs and serves traffic in `make e2e` (kind, Istio), and through Envoy Gateway 1.10.0 in the e2e variant (2026-12-06) |
 | 13 | Docs site builds with no broken links; every Task 13.2 page; quickstart executed by a test | Done | `make docs-build`; `TestQuickstart` passes in `make integration` |
 | 14 | README follows Task 14.1 and leads with the positioning line | Done | `README.md`; `go test ./test/mdlinks/` |
 | 15 | Coverage thresholds; `go test -race ./...` clean; golangci-lint and govulncheck clean | Done | `make ci` (cover, test, lint, vuln) |

@@ -89,7 +89,7 @@ values, pass `--set-file config=pqproxy.yaml`.
 | Grafana dashboard ConfigMap | | On by default, for the Grafana sidecar |
 | ServiceMonitor | | Off by default |
 | NetworkPolicy | | Off by default |
-| Istio AuthorizationPolicy / Envoy Gateway SecurityPolicy | `pqproxy-<name>` | One per entry in `policies`, when `istio.enabled` or `envoyGateway.enabled` |
+| Istio AuthorizationPolicy / Envoy Gateway SecurityPolicy | `pqproxy-<name>` | One per entry in `policies`, when `istio.enabled` or `envoyGateway.enabled`. With both on, entries with `targetRefs` and no `selector` get only the SecurityPolicy, entries without `targetRefs` only the AuthorizationPolicy |
 
 ## The guards
 

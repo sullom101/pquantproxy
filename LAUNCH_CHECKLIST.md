@@ -43,8 +43,9 @@ releases, no published images).
 - [ ] Run `make release-check` once with Docker itself. On the build
       machine it passed with Podman instead (Docker Desktop was waiting for
       its licence to be accepted); see `DECISIONS.md`, "After Phase 15".
-- [ ] Run the optional Envoy Gateway variant of the e2e test:
-      `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=<exact version> make e2e`.
+- [x] Run the optional Envoy Gateway variant of the e2e test. Passed on
+      2026-12-06 with Envoy Gateway 1.10.0 (on Podman):
+      `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e`.
 
 ## Security and outreach
 
