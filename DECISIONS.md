@@ -901,3 +901,12 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **The 0.2 release keeps its own name.** Messages about upgrading from 0.2 say "pq-auth-proxy 0.2", which is what that release was called (see NOTICE), not the new name.
 - **No test vectors changed.** The key-set signing label is not in any vector file; the key-set tests compute it from the constant. The countersignature format (`pqw2.`) and the `PQ-*` headers never contained the name.
 - **Rename proof:** `git grep -i pqproxy` finds only PLAN.md and the two notes that name the old name on purpose (this section and NOTICE); `make ci`, `make integration` and `make e2e` pass after the rename.
+
+## Guard as a sidecar in the Helm chart
+
+- **The chart renders a ConfigMap and prints the container; it does not inject.** Injection needs a mutating webhook, which is a cluster-wide, high-privilege component the chart otherwise avoids. A ConfigMap `<release>-sidecar` in `sidecar.namespace` plus the snippet in NOTES keeps the app's Deployment in the owner's hands.
+- **The sidecar is an inline guard, so TLS is required.** The config loader refuses an inline guard without TLS (logins must not cross plain HTTP, even inside a pod network). `sidecar.tlsSecretName` is required when `sidecar.enabled` is true, and rendering fails with a plain message otherwise.
+- **Modes follow `helm upgrade` without a restart.** The sidecar uses the chart's `idps` and `policy` and reloads every 10 s; the e2e test changes the rule to enforce and waits for unsigned tokens to get 401. Listener changes (port, upstream, TLS) need a pod restart.
+- **The sidecar ignores `.Values.config`.** That value overrides the central guards' whole config; the sidecar's shape (one inline route to `127.0.0.1`) is fixed so a guard override cannot open the app to traffic that skips the check.
+- **Proof:** `scripts/helm-lint.sh` checks that enforce reaches the sidecar ConfigMap, that TLS is required and that NOTES prints the container port; the e2e test runs the sidecar next to an app on kind and checks 200 for countersigned and 401 for unsigned once enforced.
+

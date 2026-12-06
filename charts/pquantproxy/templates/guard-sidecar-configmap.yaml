@@ -1,0 +1,15 @@
+{{- if .Values.sidecar.enabled }}
+{{- $_ := required "sidecar.tlsSecretName is required with sidecar.enabled: pquantproxy serves logins over TLS only" .Values.sidecar.tlsSecretName }}
+# Guard config for sidecars in {{ .Values.sidecar.namespace }}. Add the
+# container that helm install prints (NOTES) to your app's pod.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}-sidecar
+  namespace: {{ required "sidecar.namespace is required with sidecar.enabled" .Values.sidecar.namespace }}
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+data:
+  guard.yaml: |
+    {{- include "pquantproxy.sidecarConfig" . | nindent 4 }}
+{{- end }}

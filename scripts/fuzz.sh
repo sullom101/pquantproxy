@@ -8,7 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 T="${1:-20s}"
 n=0
-files=$(grep -rlE '^func Fuzz[A-Za-z0-9_]+\(' --include='*_test.go' . | grep -v '^./bin/' | sort || true)
+# Only files git tracks or would track: skips bin/ and other ignored folders,
+# such as git worktrees under .claude/, which hold another copy of the repo.
+files=$(git ls-files --cached --others --exclude-standard -- '*_test.go' | xargs grep -lE '^func Fuzz[A-Za-z0-9_]+\(' | sed 's|^|./|' | sort || true)
 if [[ "$T" == "--list" ]]; then
   sep=""
   printf '['

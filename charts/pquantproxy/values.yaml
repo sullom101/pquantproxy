@@ -59,6 +59,22 @@ guard:
   # -- Affinity for guard pods.
   affinity: {}
 
+sidecar:
+  # -- Render a guard config for a sidecar in your own pods. The chart cannot
+  # add containers to pods it does not own: install prints the container to
+  # add. Mode changes (helm upgrade) reach the sidecar by hot reload.
+  enabled: false
+  # -- Namespace of the pods that run the sidecar. The ConfigMap goes there.
+  namespace: ""
+  # -- Port the sidecar listens on. Point your Service at it.
+  port: 8081
+  # -- The app inside the pod. Make it listen on 127.0.0.1 only, so traffic
+  # cannot go around the guard.
+  upstream: http://127.0.0.1:8080
+  # -- Required: Secret (type kubernetes.io/tls) in that namespace with the
+  # listener certificate. pquantproxy serves logins over TLS only.
+  tlsSecretName: ""
+
 edge:
   # -- Run an edge in front of an identity provider in this cluster.
   enabled: false

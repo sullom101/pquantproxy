@@ -105,6 +105,11 @@ rendered from these values, pass it with `--set-file config=pquantproxy.yaml`.
 | profile | string | `"default"` | default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87, ML-KEM-1024 only). |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}` | Container security context. |
 | serviceAccount.annotations | object | `{}` | Annotations, for example for IRSA (eks.amazonaws.com/role-arn) or Workload Identity. |
+| sidecar.enabled | bool | `false` | Render a guard config for a sidecar in your own pods. The chart cannot add containers to pods it does not own: install prints the container to add. Mode changes (helm upgrade) reach the sidecar by hot reload. |
+| sidecar.namespace | string | `""` | Namespace of the pods that run the sidecar. The ConfigMap goes there. |
+| sidecar.port | int | `8081` | Port the sidecar listens on. Point your Service at it. |
+| sidecar.tlsSecretName | string | `""` | Required: Secret (type kubernetes.io/tls) in that namespace with the listener certificate. pquantproxy serves logins over TLS only. |
+| sidecar.upstream | string | `"http://127.0.0.1:8080"` | The app inside the pod. Make it listen on 127.0.0.1 only, so traffic cannot go around the guard. |
 | signer.awsKms.fallbackKeyId | string | `""` | Optional second key, used for 60s after two failures in a row. |
 | signer.awsKms.keyId | string | `""` | KMS key ARN or alias (ML_DSA_65 or ML_DSA_87). |
 | signer.awsKms.region | string | `""` | AWS region. Default: from the standard AWS environment. |

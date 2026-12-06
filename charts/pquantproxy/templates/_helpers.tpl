@@ -84,6 +84,23 @@ routes: [{name: default, role: guard, front: authz}]
 {{- end }}
 {{- end -}}
 
+{{/* The guard config for a sidecar in the app's pod (sidecar.enabled):
+an inline guard in front of sidecar.upstream, same IdPs and policy. */}}
+{{- define "pquantproxy.sidecarConfig" -}}
+# Rendered by the pquantproxy Helm chart for a guard sidecar.
+version: 2
+profile: {{ .Values.profile }}
+admin: 127.0.0.1:9901
+drain_delay: 5s
+reload_interval: 10s
+listen: 0.0.0.0:{{ .Values.sidecar.port }}
+tls: {certificates: [{cert: /etc/pquantproxy/tls/tls.crt, key: /etc/pquantproxy/tls/tls.key}]}
+idps: {{ toJson .Values.idps }}
+policy: {{ toJson .Values.policy }}
+decision_log: {path: stdout}
+routes: [{name: sidecar, role: guard, front: inline, upstreams: [{{ toJson .Values.sidecar.upstream }}]}]
+{{- end -}}
+
 {{/* Warning shown in NOTES and in the edge config when a rule enforces
 and the edge signs with local keys from a Secret. */}}
 {{- define "pquantproxy.localKeyWarning" -}}

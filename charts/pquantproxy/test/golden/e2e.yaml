@@ -101,6 +101,35 @@ data:
         idp: "demo"
         upstreams: ["http://demo-idp.e2e.svc.cluster.local:9000"]
 ---
+# Source: pquantproxy/templates/guard-sidecar-configmap.yaml
+# Guard config for sidecars in e2e-sc. Add the
+# container that helm install prints (NOTES) to your app's pod.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pquantproxy-sidecar
+  namespace: e2e-sc
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  guard.yaml: |
+    # Rendered by the pquantproxy Helm chart for a guard sidecar.
+    version: 2
+    profile: default
+    admin: 127.0.0.1:9901
+    drain_delay: 5s
+    reload_interval: 10s
+    listen: 0.0.0.0:8443
+    tls: {certificates: [{cert: /etc/pquantproxy/tls/tls.crt, key: /etc/pquantproxy/tls/tls.key}]}
+    idps: [{"countersigned_by":{"ca":"/etc/pquantproxy/trust/ca.pem","keyset_url":"https://pquantproxy-edge.pquantproxy.svc.cluster.local:8443/.well-known/pquantproxy/keyset","roots":["/etc/pquantproxy/trust/root.jwk"]},"issuers":["http://demo-idp.e2e.svc.cluster.local:9000"],"name":"demo"}]
+    policy: {"default":{"mode":"monitor"},"rules":[]}
+    decision_log: {path: stdout}
+    routes: [{name: sidecar, role: guard, front: inline, upstreams: ["http://127.0.0.1:8080"]}]
+---
 # Source: pquantproxy/templates/edge-service.yaml
 apiVersion: v1
 kind: Service
@@ -170,7 +199,7 @@ spec:
         app.kubernetes.io/instance: pquantproxy
         app.kubernetes.io/component: edge
       annotations:
-        checksum/config-shape: 354f037799b2499b4396fe765a552c0d97de5b36b139f319ef57a4a85dddb63e
+        checksum/config-shape: 4125fe6c95f6cfff8adbfd7170cf1e3ea00252531f6da2702a64562c50f1bfea
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false
@@ -294,7 +323,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: 354f037799b2499b4396fe765a552c0d97de5b36b139f319ef57a4a85dddb63e
+        checksum/config-shape: 4125fe6c95f6cfff8adbfd7170cf1e3ea00252531f6da2702a64562c50f1bfea
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false

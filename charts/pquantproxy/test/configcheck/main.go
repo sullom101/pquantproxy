@@ -41,7 +41,7 @@ func main() {
 }
 
 // check loads every *.yaml entry of the ConfigMaps whose name ends in
-// -config and returns how many there were.
+// -config or -sidecar and returns how many there were.
 func check(path string) (int, error) {
 	raw, err := os.ReadFile(filepath.Clean(path)) //nolint:gosec // test helper: the file scripts/helm-lint.sh rendered
 	if err != nil {
@@ -57,7 +57,7 @@ func check(path string) (int, error) {
 		} else if err != nil {
 			return count, err
 		}
-		if o.Kind != "ConfigMap" || !strings.HasSuffix(o.Metadata.Name, "-config") {
+		if o.Kind != "ConfigMap" || (!strings.HasSuffix(o.Metadata.Name, "-config") && !strings.HasSuffix(o.Metadata.Name, "-sidecar")) {
 			continue
 		}
 		keys := make([]string, 0, len(o.Data))

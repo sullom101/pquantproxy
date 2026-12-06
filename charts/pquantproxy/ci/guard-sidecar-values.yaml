@@ -1,0 +1,17 @@
+# Guard as a sidecar in the shop namespace's own pods (sidecar.enabled), next
+# to the usual shared guards. The chart renders the sidecar's config there.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com"]
+    countersigned_by: {keys_dir: /etc/pquantproxy/trust/corp}
+trust: {secretName: pquantproxy-trust}
+sidecar:
+  enabled: true
+  namespace: shop
+  port: 8443
+  upstream: http://127.0.0.1:8080
+  tlsSecretName: storefront-tls
+guard:
+  hpa: {enabled: false}
+  replicas: 2
+  topologySpread: hostname
