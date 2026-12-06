@@ -1,8 +1,8 @@
-homepage: "https://github.com/sullom101/pqproxy"
+homepage: "https://github.com/sullom101/pquantproxy"
 language: go
 primary_contact: "security@example.invalid" # TODO(owner): the security address from SECURITY.md
 auto_ccs: []
-main_repo: "https://github.com/sullom101/pqproxy"
+main_repo: "https://github.com/sullom101/pquantproxy"
 fuzzing_engines:
   - libfuzzer
 sanitizers:

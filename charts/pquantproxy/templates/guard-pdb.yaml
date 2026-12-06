@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}-guard
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: guard
+spec:
+  minAvailable: {{ .Values.guard.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "pquantproxy.selectorLabels" (dict "root" . "component" "guard") | nindent 6 }}

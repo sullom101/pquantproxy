@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Real roots must be SLH-DSA, whose signing takes seconds under the race

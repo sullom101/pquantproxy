@@ -59,7 +59,7 @@ func TestExpositionGolden(t *testing.T) {
 	}
 }
 
-func TestPQProxySetGolden(t *testing.T) {
+func TestPQuantProxySetGolden(t *testing.T) {
 	s := NewSet(NewRegistry())
 	s.Decisions.Inc("billing", "okta-staff", "oidc", "deny", "missing", "none")
 	s.Decisions.Inc("billing", "okta-staff", "oidc", "allow", "ok_countersig", "countersig")
@@ -70,7 +70,7 @@ func TestPQProxySetGolden(t *testing.T) {
 	if err := s.Registry.Write(&b); err != nil {
 		t.Fatal(err)
 	}
-	golden(t, "pqproxy.golden", b.String())
+	golden(t, "pquantproxy.golden", b.String())
 	promtool(t, b.Bytes())
 }
 
@@ -90,7 +90,7 @@ func TestOverflowFoldsIntoOther(t *testing.T) {
 	var b bytes.Buffer
 	_ = r.Write(&b)
 	out := b.String()
-	if !strings.Contains(out, `pqproxy_metrics_label_overflow_total{metric="test_clients_total"} 2`) {
+	if !strings.Contains(out, `pquantproxy_metrics_label_overflow_total{metric="test_clients_total"} 2`) {
 		t.Fatalf("overflow not counted:\n%s", out)
 	}
 	if strings.Contains(out, `client_id="d"`) || strings.Contains(out, `client_id="e"`) {
@@ -169,7 +169,7 @@ func TestBuildInfo(t *testing.T) {
 	s.SetBuildInfo("1.2.3", "deadbeef")
 	var b bytes.Buffer
 	_ = s.Registry.Write(&b)
-	if !strings.Contains(b.String(), `pqproxy_build_info{version="1.2.3",commit="deadbeef"`) {
+	if !strings.Contains(b.String(), `pquantproxy_build_info{version="1.2.3",commit="deadbeef"`) {
 		t.Fatal(b.String())
 	}
 }

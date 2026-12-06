@@ -2,7 +2,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/**", "charts/pqproxy/values.yaml"]
+    paths: ["site/**", "docs/**", "charts/pquantproxy/values.yaml"]
   workflow_dispatch:
 permissions:
   contents: read

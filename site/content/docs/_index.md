@@ -3,7 +3,7 @@ title: "Documentation"
 weight: 1
 ---
 
-pqproxy adds post-quantum protection to logins across all the identity
+pquantproxy adds post-quantum protection to logins across all the identity
 providers (IdPs) you run, without changing the IdPs or your apps. An
 **edge** runs next to each IdP and adds an ML-DSA **countersignature** to
 the tokens and SAML or WS-Federation responses the IdP issues. A **guard**
@@ -13,17 +13,17 @@ route, protocol and client, each rule in **monitor** (log only) or
 **enforce** (block). An **egress** signs outbound SCIM calls. The edge
 publishes its public keys in a key set signed by an offline SLH-DSA root.
 Every decision goes to a decision log and to metrics, which
-`pqproxy coverage` and `pqproxy report` turn into **evidence**.
+`pquantproxy coverage` and `pquantproxy report` turn into **evidence**.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   client["Client or browser"]
-  edge["pqproxy edge"]
+  edge["pquantproxy edge"]
   idp["IdP<br/>(Keycloak, Entra, Okta, ...)"]
   gw["Gateway<br/>(Envoy, Istio, NGINX, Traefik, Caddy)"]
-  guard["pqproxy guard<br/>(2 or more copies)"]
+  guard["pquantproxy guard<br/>(2 or more copies)"]
   app["Your app or API<br/>(unchanged)"]
   log["Decision log + metrics"]
 
@@ -60,13 +60,13 @@ front of the app. See [Concepts](/docs/concepts/) for each part in detail.
 | [IdPs](/docs/idps/) | Keycloak, Entra ID, Okta, Auth0, ADFS, authentik, Authelia, Ping, Cognito, generic OIDC and SAML |
 | [Keys](/docs/keys/) | Local, AWS KMS, Vault Transit, Vault KV; rotation; the root ceremony; break-glass |
 | [Operations](/docs/operations/) | High availability, failures, metrics and alerts, sizing, upgrades, troubleshooting |
-| [Evidence](/docs/evidence/) | Decision log, `pqproxy report`, questionnaire mapping |
-| [Scan](/docs/scan/) | `pqproxy scan` and the cryptography bill of materials (CBOM) |
+| [Evidence](/docs/evidence/) | Decision log, `pquantproxy report`, questionnaire mapping |
+| [Scan](/docs/scan/) | `pquantproxy scan` and the cryptography bill of materials (CBOM) |
 | [Kubernetes](/docs/kubernetes/) | The Helm chart, its values, Istio and Envoy Gateway wiring |
 | [Security](/docs/security/) | Threat model, cryptography, verifying a release, reporting a vulnerability, FIPS |
 | [Reference](/docs/reference/) | Config, CLI, metrics, wire formats, headers, reason codes |
 | [FAQ](/docs/faq/) | Token size, latency, hosted IdPs, lattice doubts |
-| [Roadmap](/docs/roadmap/) | What pqproxy does not do, and what is planned |
+| [Roadmap](/docs/roadmap/) | What pquantproxy does not do, and what is planned |
 | [Glossary](/docs/glossary/) | Every term these docs use |
 
 ## What is tested

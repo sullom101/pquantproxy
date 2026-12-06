@@ -7,12 +7,12 @@ import (
 
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/policy"
-	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/proxy"
 )
 
 // BenchmarkCheck runs one ext_authz Check in-process (no network) for a

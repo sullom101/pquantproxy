@@ -4,10 +4,10 @@
 //
 //	itsetup gen -src deploy/compose/integration -out DIR
 //	    (on the host) makes keys, roots and the TLS certificate in DIR and
-//	    copies the pqproxy configs there, plus the variants tests switch to.
+//	    copies the pquantproxy configs there, plus the variants tests switch to.
 //	itsetup copy -from /src -to /it -uid 65532
 //	    (in the setup container, as root) copies DIR into the shared volume
-//	    and gives it to the user the pqproxy containers run as.
+//	    and gives it to the user the pquantproxy containers run as.
 //	itsetup install SRC DST
 //	    (in a running container) replaces DST with SRC atomically, so a
 //	    test can switch a guard's config and watch it reload.
@@ -23,10 +23,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 // Hosts is every name a client may use for a TLS service in the stack.
@@ -112,7 +112,7 @@ func Gen(src, out string) error {
 		},
 		func() error { return os.MkdirAll(filepath.Join(out, "logs"), 0o750) },
 		func() error { return os.MkdirAll(filepath.Join(out, "cache"), 0o750) },
-		func() error { return copyTree(filepath.Join(src, "pqproxy"), filepath.Join(out, "config")) },
+		func() error { return copyTree(filepath.Join(src, "pquantproxy"), filepath.Join(out, "config")) },
 		func() error { return strictVariant(filepath.Join(out, "config")) },
 		func() error { return guardCopies(filepath.Join(out, "config"), GuardAuthz...) },
 		func() error {
@@ -143,7 +143,7 @@ func exportPublic(from, to string) error {
 
 // root makes an SLH-DSA-SHAKE-128s root (the faster of the two; the stack
 // re-signs key sets on start and on rotation) and writes root.jwk next to
-// it, as pqproxy root init does.
+// it, as pquantproxy root init does.
 func root(dir string) error {
 	kid, err := local.Generate(dir, keys.SLHDSASHAKE128s)
 	if err != nil {
@@ -171,7 +171,7 @@ func strictVariant(dir string) error {
 }
 
 // guardCopies renders guard-authz.yaml.tmpl once per name and removes the
-// template, so every *.yaml left in dir is a config pqproxy can load.
+// template, so every *.yaml left in dir is a config pquantproxy can load.
 func guardCopies(dir string, names ...string) error {
 	tmpl := filepath.Join(dir, "guard-authz.yaml.tmpl")
 	b, err := os.ReadFile(filepath.Clean(tmpl))

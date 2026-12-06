@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // A real wrapped header over a 2 KiB token must fit the budget for every

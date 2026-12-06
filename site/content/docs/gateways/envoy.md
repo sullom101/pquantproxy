@@ -11,9 +11,9 @@ tested in CI against a real Envoy, for tokens and for SAML forms.
 ## 1. Generate the config
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle -app-host api.example.com
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy run -config pq-guard/pqproxy.yaml
+pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy check -config pq-guard/pquantproxy.yaml
+pquantproxy run -config pq-guard/pquantproxy.yaml
 ```
 
 The guard config listens for gRPC on loopback:
@@ -27,7 +27,7 @@ idps:
   - name: corp
     issuers: [https://login.example.com/realms/corp]
     countersigned_by:
-      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
       roots: [trust/corp/root.jwk]
       ca: trust/corp/edge-ca.pem
 routes:
@@ -47,7 +47,7 @@ before the router filter of the listener for your app.
 ```yaml
 static_resources:
   clusters:
-    - name: pqproxy
+    - name: pquantproxy
       type: STRICT_DNS
       connect_timeout: 1s
       typed_extension_protocol_options:
@@ -55,7 +55,7 @@ static_resources:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config: {http2_protocol_options: {}}
       load_assignment:
-        cluster_name: pqproxy
+        cluster_name: pquantproxy
         endpoints:
           - lb_endpoints:
               - endpoint: {address: {socket_address: {address: 127.0.0.1, port_value: 9191}}}
@@ -66,7 +66,7 @@ http_filters:
       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
       transport_api_version: V3
       grpc_service:
-        envoy_grpc: {cluster_name: pqproxy}
+        envoy_grpc: {cluster_name: pquantproxy}
         timeout: 0.5s
       failure_mode_allow: false
       with_request_body:            # needed to check SAML and WS-Federation forms
@@ -90,7 +90,7 @@ guard's gRPC health service (`grpc.health.v1`), which reports
 ```yaml
 grpc_service:
   envoy_grpc:
-    cluster_name: pqproxy-guards
+    cluster_name: pquantproxy-guards
     retry_policy:
       num_retries: 2
       retry_back_off: {base_interval: 0.01s, max_interval: 0.05s}
@@ -98,7 +98,7 @@ grpc_service:
 ```
 
 ```yaml
-- name: pqproxy-guards
+- name: pquantproxy-guards
   type: STRICT_DNS
   connect_timeout: 0.25s
   typed_extension_protocol_options:
@@ -113,7 +113,7 @@ grpc_service:
     base_ejection_time: 5s
     max_ejection_percent: 100
   load_assignment:
-    cluster_name: pqproxy-guards
+    cluster_name: pquantproxy-guards
     endpoints:
       - lb_endpoints:
           - endpoint: {address: {socket_address: {address: guard-1, port_value: 9191}}}
@@ -156,8 +156,8 @@ path.
 | Everything in monitor | `true` is allowed | Requests pass |
 | Any route or rule enforces | `false` | Requests are refused |
 
-`pqproxy check` says which one your config needs. Keep `false` unless you
-prefer traffic to flow while pqproxy is down and nothing enforces yet.
+`pquantproxy check` says which one your config needs. Keep `false` unless you
+prefer traffic to flow while pquantproxy is down and nothing enforces yet.
 
 ## Access logs and TLS coverage
 
@@ -165,7 +165,7 @@ The guard returns dynamic metadata on allows and denies. Add it to the
 access log format:
 
 ```text
-%DYNAMIC_METADATA(envoy.filters.http.ext_authz:pqproxy.idp)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pqproxy.decision)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pqproxy.reason)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pqproxy.rule)%
+%DYNAMIC_METADATA(envoy.filters.http.ext_authz:pquantproxy.idp)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pquantproxy.decision)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pquantproxy.reason)% %DYNAMIC_METADATA(envoy.filters.http.ext_authz:pquantproxy.rule)%
 ```
 
 Envoy has no header or log field for the key exchange group a client used.
@@ -191,7 +191,7 @@ Changing the `authz` section needs a restart, like moving any listener.
 
 ## What can go wrong
 
-- **Every request gets 403 with "No pqproxy route covers this host and
+- **Every request gets 403 with "No pquantproxy route covers this host and
   path".** The route's `match.host` does not equal the request's host. Fix:
   set `match.host` to the host clients use, or leave it empty to match any.
 - **Requests fail when the guard is busy.** Over `authz.max_in_flight`

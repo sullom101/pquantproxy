@@ -1,0 +1,21 @@
+version: 2
+admin: 127.0.0.1:9901
+listen: :443
+tls:
+  policy: pq-only
+  certificates:
+    - cert: /etc/pquantproxy/tls/fullchain.pem
+      key: /etc/pquantproxy/tls/privkey.pem
+signer:
+  local:
+    dir: /etc/pquantproxy/keys
+idps:
+  - name: migrated-1
+    countersigned_by:
+      keys_dir: /etc/pquantproxy/keys
+routes:
+  - name: route-1
+    role: edge
+    upstreams:
+      - http://127.0.0.1:8080
+    idp: migrated-1

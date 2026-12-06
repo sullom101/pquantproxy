@@ -21,7 +21,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
 )
 
 func main() {

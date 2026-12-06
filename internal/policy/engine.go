@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // Input is what a rule can match on.

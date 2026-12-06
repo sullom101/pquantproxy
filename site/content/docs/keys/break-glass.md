@@ -31,7 +31,7 @@ is down, see [failures and restarts](/docs/operations/failures-and-restarts/).
 ## 1. Add an SLH-DSA key to the egress
 
 ```sh
-pqproxy keys generate -dir keys -alg SLH-DSA-SHAKE-128s
+pquantproxy keys generate -dir keys -alg SLH-DSA-SHAKE-128s
 ```
 
 The folder already has an active ML-DSA key, so the new key does not
@@ -40,7 +40,7 @@ algorithm by itself.
 
 ## 2. Point the route at it
 
-From `deploy/compose/integration/pqproxy/egress.yaml`:
+From `deploy/compose/integration/pquantproxy/egress.yaml`:
 
 ```yaml
 signer: {type: local, local: {dir: keys}}
@@ -53,13 +53,13 @@ routes:
 ```
 
 If the folder has no SLH-DSA key, the proxy refuses to start and prints
-the `pqproxy keys generate ... -alg SLH-DSA-SHAKE-128s` command to run.
+the `pquantproxy keys generate ... -alg SLH-DSA-SHAKE-128s` command to run.
 
 ## 3. Allow it on the guard
 
 Guards accept only ML-DSA countersignatures by default. List SLH-DSA on the
 IdP entry for the egress. From
-`deploy/compose/integration/pqproxy/guard-inline.yaml`:
+`deploy/compose/integration/pquantproxy/guard-inline.yaml`:
 
 ```yaml
 idps:
@@ -72,7 +72,7 @@ idps:
 Copy the new public key to the guard:
 
 ```sh
-pqproxy keys export-public -dir keys -out pub
+pquantproxy keys export-public -dir keys -out pub
 ```
 
 Allow SLH-DSA only on the IdP entries that need it. Other entries keep
@@ -81,7 +81,7 @@ refusing it with `alg_not_allowed`.
 ## 4. Raise header limits
 
 Raise the request header limit on every gateway and load balancer on the
-path of these routes. `pqproxy scan -probe-headers` suggests at least 32k
+path of these routes. `pquantproxy scan -probe-headers` suggests at least 32k
 for SLH-DSA:
 
 ```nginx
@@ -92,7 +92,7 @@ For Envoy, set `max_request_headers_kb` on the HTTP connection manager
 high enough (Envoy's default of 60 KB is already enough). Then check:
 
 ```sh
-pqproxy check -config guard.yaml -gateway-limit 32k
+pquantproxy check -config guard.yaml -gateway-limit 32k
 ```
 
 ## What can go wrong
@@ -100,7 +100,7 @@ pqproxy check -config guard.yaml -gateway-limit 32k
 | Symptom | Fix |
 | --- | --- |
 | `SLH-DSA egress keys are only supported with signer.type local` | Use a `local` signer for the egress that has break-glass routes |
-| `the key folder keys has no SLH-DSA-SHAKE-128s private key` | `pqproxy keys generate -dir keys -alg SLH-DSA-SHAKE-128s` |
+| `the key folder keys has no SLH-DSA-SHAKE-128s private key` | `pquantproxy keys generate -dir keys -alg SLH-DSA-SHAKE-128s` |
 | Guard denies with `alg_not_allowed` | Add `SLH-DSA-SHAKE-128s` to `countersigned_by.algorithms` for that IdP |
 | Guard denies with `unknown_kid` | The guard lacks the SLH-DSA public key. Run `keys export-public` and copy it |
-| 431 or 400 from a gateway before pqproxy sees the request | Header limit. Raise it as in step 4 |
+| 431 or 400 from a gateway before pquantproxy sees the request | Header limit. Raise it as in step 4 |

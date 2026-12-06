@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}-config
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+data:
+  guard.yaml: |
+    {{- include "pquantproxy.guardConfig" . | nindent 4 }}
+  {{- if .Values.edge.enabled }}
+  edge.yaml: |
+    {{- include "pquantproxy.edgeConfig" . | nindent 4 }}
+  {{- end }}

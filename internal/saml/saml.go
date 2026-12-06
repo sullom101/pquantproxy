@@ -1,7 +1,7 @@
 // Package saml finds, countersigns and strips the browser-posted login
 // forms of SAML 2.0 and WS-Federation, and reads who issued an assertion.
 //
-// Rule: the assertion is never modified. pqproxy adds a separate form
+// Rule: the assertion is never modified. pquantproxy adds a separate form
 // field next to it and removes only that field again.
 //
 // What it trusts: nothing. Pages and bodies come from the network. XML is

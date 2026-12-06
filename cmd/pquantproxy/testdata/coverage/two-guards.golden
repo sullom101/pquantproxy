@@ -1,0 +1,14 @@
+Coverage over the last 24 hours, from 2 guards (<guard-1>, <guard-2>).
+
+IDP   ROUTE    PROTOCOL  CHECKED  PQ-SIGNED  MONITOR PASSES  DENIED  COVERAGE  READY TO ENFORCE?
+corp  billing  oidc      143      140        3               0       97.9%     no: 3 requests had no valid post-quantum signature
+corp  portal   saml      110      110        0               0       100.0%    yes
+okta  admin    oidc      31       30         0               1       96.8%     no: only 31 requests seen; wait for 100
+
+Clients still sending requests without a valid post-quantum signature:
+  corp / billing: nightly-batch (3)
+Route these clients through a pquantproxy edge, or give them post-quantum tokens, before you enforce.
+
+Denied, by reason: bad_signature 1.
+
+1 route is ready to enforce: pquantproxy enforce -config FILE -route NAME

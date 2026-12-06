@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/coverage"
-	"github.com/sullom101/pqproxy/internal/report"
+	"github.com/sullom101/pquantproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/report"
 )
 
 // collectLogs copies the decision logs out of the stack's volume.
@@ -69,7 +69,7 @@ func TestDecisionLogAndReport(t *testing.T) {
 	// Lines are written in the background; give the last ones a moment.
 	waitFor(t, "the report to match the guard's counts", 20*time.Second, func() bool {
 		files = collectLogs(t, filepath.Join(dir, "logs"))
-		out, err = pqproxyCLI(t, nil, "report", "-logs", files[0], "-config", conf, "-since", "1d", "-format", "json")
+		out, err = pquantproxyCLI(t, nil, "report", "-logs", files[0], "-config", conf, "-since", "1d", "-format", "json")
 		if err != nil {
 			t.Fatalf("report: %v\n%s", err, out)
 		}

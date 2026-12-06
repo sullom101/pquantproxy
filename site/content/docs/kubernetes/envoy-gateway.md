@@ -4,7 +4,7 @@ weight: 20
 ---
 
 With Envoy Gateway, a `SecurityPolicy` attached to an `HTTPRoute` makes
-Envoy ask the pqproxy guards about each request on that route, over gRPC
+Envoy ask the pquantproxy guards about each request on that route, over gRPC
 (`extAuth`). With `envoyGateway.enabled: true`, the chart renders one
 SecurityPolicy per entry in `policies`, plus a `ReferenceGrant` so policies
 in other namespaces may reach the guard Service.
@@ -20,8 +20,8 @@ chart's SecurityPolicy is created in a real cluster.
 idps:
   - name: corp
     issuers: ["https://login.example.com"]
-    countersigned_by: {keys_dir: /etc/pqproxy/trust/corp}
-trust: {secretName: pqproxy-trust}
+    countersigned_by: {keys_dir: /etc/pquantproxy/trust/corp}
+trust: {secretName: pquantproxy-trust}
 envoyGateway: {enabled: true}
 policies:
   - name: storefront
@@ -50,7 +50,7 @@ the second check sees the token after the first guard removed its
 countersignature, so it fails once you enforce.
 
 ```sh
-helm install pqproxy ./charts/pqproxy -n pqproxy --create-namespace -f my-values.yaml
+helm install pquantproxy ./charts/pquantproxy -n pquantproxy --create-namespace -f my-values.yaml
 ```
 
 ## What the chart renders
@@ -61,7 +61,7 @@ A SecurityPolicy in the route's namespace:
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: pqproxy-storefront
+  name: pquantproxy-storefront
   namespace: shop
 spec:
   targetRefs:
@@ -70,8 +70,8 @@ spec:
     failOpen: true          # from failureModeAllow: false once any rule enforces
     grpc:
       backendRefs:
-        - name: pqproxy-guard
-          namespace: pqproxy
+        - name: pquantproxy-guard
+          namespace: pquantproxy
           port: 9191
 ```
 
@@ -82,13 +82,13 @@ release namespace:
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: pqproxy-from-shop
-  namespace: pqproxy
+  name: pquantproxy-from-shop
+  namespace: pquantproxy
 spec:
   from:
     - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: shop}
   to:
-    - {group: "", kind: Service, name: pqproxy-guard}
+    - {group: "", kind: Service, name: pquantproxy-guard}
 ```
 
 One ReferenceGrant is rendered per namespace that holds a SecurityPolicy,
@@ -103,7 +103,7 @@ sets it for you. With `failureModeAllow: auto` (default), `failOpen` is
 same upgrade:
 
 ```sh
-helm upgrade pqproxy ./charts/pqproxy -n pqproxy --reuse-values --set policy.default.mode=enforce
+helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy --reuse-values --set policy.default.mode=enforce
 ```
 
 ## SAML and WS-Federation forms
@@ -155,5 +155,5 @@ networkPolicy:
   and `failOpen` is false. Fix: check the ReferenceGrant exists in the
   release namespace, and that a NetworkPolicy does not block the Envoy pods.
 - **The SecurityPolicy shows as not accepted.** Fix:
-  `kubectl -n shop describe securitypolicy pqproxy-storefront` and read its
+  `kubectl -n shop describe securitypolicy pquantproxy-storefront` and read its
   status conditions.

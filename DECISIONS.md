@@ -7,12 +7,12 @@ written. Newest at the bottom. Each entry says what was decided and why.
 
 - **Source of PLAN.md.** The prompt pointed at a claude.ai project link that this
   session could not open. The same plan (with the same prompt text) was found in
-  the owner's artifact "pqproxy implementation plan" and copied into PLAN.md.
+  the owner's artifact "pquantproxy implementation plan" and copied into PLAN.md.
 - **Import path.** No `pq-auth-proxy.bundle` was available, so the zip import
   route from PLAN.md 0.2 was used: `git init`, commit "import v0.2".
 - **v1 countersignature context string.** Renaming the module also renamed the
   v0.2 ML-DSA context string from `pq-auth-proxy/countersig/v1` to
-  `pqproxy/countersig/v1`, so the acceptance grep finds no old name. The v1
+  `pquantproxy/countersig/v1`, so the acceptance grep finds no old name. The v1
   format is removed in Phase 2 anyway (guards reject `pqv1.` values), so no
   deployed v0.2 edge can rely on it.
 - **Go toolchain.** `go 1.27` with `toolchain go1.27.4`, the newest 1.27.x patch
@@ -54,7 +54,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   soon as each exists.
 - **Tests added in Phase 0** so `make check` passes on the imported code:
   `internal/pqtls` (policies and real handshakes), `internal/selfsigned`,
-  `internal/keyring`, and `cmd/pqproxy` (the serve loop: admin endpoints,
+  `internal/keyring`, and `cmd/pquantproxy` (the serve loop: admin endpoints,
   SIGHUP reload with a bad and a good file, SIGTERM drain order).
 
 ## Phase 1
@@ -85,7 +85,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   `authz.max_request_body` ≤ 1 MiB (the PLAN body limit), `decision_log.max_size`
   ≥ 1 MiB, IdP name `unknown` reserved (policy uses it for unregistered IdPs).
 - **Migration.** The v0.2 reader lives on in `internal/config/v1` only for
-  `pqproxy config migrate`; the v0.2 example files are kept as test data in
+  `pquantproxy config migrate`; the v0.2 example files are kept as test data in
   `internal/config/testdata/v1`. A tenant's key folder becomes the IdP entry
   `migrated-1` for both its edges (the `idp` they name) and its guards (the
   public keys they trust). v0.2 guards enforced by default, so migrated guard
@@ -102,17 +102,17 @@ written. Newest at the bottom. Each entry says what was decided and why.
   build yet" and exit 1 until Phases 2, 5 and 7. The decision log is a simple
   synchronous JSON-lines writer of `policy_change` events until Task 3.4.
 - **CLI conventions.** `-h` prints to standard output and exits 0. `pqkeygen`
-  is gone: `pqproxy keys generate|rotate|list|export-public|verify` replace
-  it, and `keys generate -tls DIR` replaces `pqkeygen -tls`. `pqproxy init`
-  now writes `pqproxy.yaml` and copies trusted public keys into `trust/`.
-  Single-route container mode keeps `PQPROXY_<FLAG>` variables; a flag given
+  is gone: `pquantproxy keys generate|rotate|list|export-public|verify` replace
+  it, and `keys generate -tls DIR` replaces `pqkeygen -tls`. `pquantproxy init`
+  now writes `pquantproxy.yaml` and copies trusted public keys into `trust/`.
+  Single-route container mode keeps `PQUANTPROXY_<FLAG>` variables; a flag given
   on the command line wins over the variable.
 - **Admin.** Default address `127.0.0.1:9090` (PLAN) instead of v0.2's
   `127.0.0.1:9901`. `/debug/vars` (expvar) is no longer served; metrics are
   at `/metrics`. The v0.2 guard counters move to the metrics package with the
   guard refactor in Phase 4.
 - **Reload limits.** A reload that adds, removes or moves `listen`, `admin`,
-  `tls`, `tls.policy` or a tunnel is refused with "restart pqproxy to apply
+  `tls`, `tls.policy` or a tunnel is refused with "restart pquantproxy to apply
   that change"; the running config stays.
 - **Metric overflow.** When a metric reaches its series cap, the whole new
   label set is folded into one series whose labels are all `other`, so the
@@ -125,7 +125,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   v1.6.5 (the newest release). The package exists at that version and passes
   the ACVP keyGen, sigGen and sigVer vectors for SHAKE-128s and SHAKE-256s.
   circl brings `golang.org/x/crypto` v0.54.0 and `golang.org/x/sys` v0.47.0
-  as indirect dependencies; nothing in pqproxy imports them directly.
+  as indirect dependencies; nothing in pquantproxy imports them directly.
 - **ML-DSA private keys** are stored as the 32-byte FIPS 204 seed; SLH-DSA
   private keys as the FIPS 205 private key encoding (64 or 128 bytes),
   because FIPS 205 has no shorter seed form that circl accepts.
@@ -138,7 +138,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   know which config uses it. The first key generated in a folder becomes
   active; later `keys generate` calls add keys without switching (switching
   is what `rotate` is for). Seed files with any group or other permission
-  bit are refused (`0400` and `0600` load). Key folders from pqproxy 0.2 (an
+  bit are refused (`0400` and `0600` load). Key folders from pq-auth-proxy 0.2 (an
   `alg` file and date-based key names) are refused with a message to create
   new keys: 0.2 countersignatures stop working anyway (see migration), so
   guards must receive new public keys in either case. Publishing staged keys
@@ -168,7 +168,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   about 40 KB encoded), 4 KiB header, 1 MiB JWK set, JSON depth 16. Unknown
   header members are ignored except `crit` and `b64`, which are refused. A
   JWK with any private member (`priv`, `d`, ...) fails the whole set. AKP
-  JWKs may carry the IdP's own `kid`; only keys from pqproxy key sets must
+  JWKs may carry the IdP's own `kid`; only keys from pquantproxy key sets must
   carry the derived KID.
 - **`pkg/verify` API.** Own exported types (no internal types leak):
   `NewKeySet`, `LoadDir`, `Verify`, `Unwrap`, `Reason`, `IsWrapped`. Zero
@@ -186,10 +186,10 @@ written. Newest at the bottom. Each entry says what was decided and why.
   (expanded private keys, caller-supplied `rnd`, HashML-DSA, the internal
   interface on raw messages, external-mu verification) and circl does not
   expose the SLH-DSA internal interface. 57 of 83 groups (69 %) cannot run,
-  none of them used by pqproxy. Closest safe alternative, enforced by
+  none of them used by pquantproxy. Closest safe alternative, enforced by
   `TestVectorsACVP`: every skip must come from the fixed list of
   unsupported interfaces in `test/vectors/support.go` and is logged with its
-  reason; any group of an interface pqproxy relies on (keyGen, pure external
+  reason; any group of an interface pquantproxy relies on (keyGen, pure external
   signing with seed keys, pure external verification) must run, for every
   supported parameter set and mode; a runnable group with no tests fails.
   Groups that cannot run are kept with an empty test list so the record of
@@ -214,7 +214,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Route `mode: off` is a real mode.** 0.2 treated `off` as monitor. The
   engine now passes such requests unchanged with outcome `off`
   (`policy_off`), still unwrapping valid countersignatures; `RouteMode`
-  and `pqproxy check` report it as off.
+  and `pquantproxy check` report it as off.
 - **A key only speaks for its own IdP.** A guard trusts each key folder for
   one IdP. A countersignature whose `idp` names a different IdP than the
   one whose folder holds the key fails as `unknown_kid`, so one edge's key
@@ -234,7 +234,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   log stays open for the life of the process.
 - **Old expvar guard counters removed.** `pq_tokens_verified`,
   `pq_assertions_verified`, `pq_rejected_by_reason` and
-  `pq_passed_in_monitor_mode` are replaced by `pqproxy_decisions_total`.
+  `pq_passed_in_monitor_mode` are replaced by `pquantproxy_decisions_total`.
 
 ## Phase 4
 
@@ -249,7 +249,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   `github.com/envoyproxy/protoc-gen-validate`, `cel.dev/expr`,
   `github.com/planetscale/vtprotobuf` and `google.golang.org/genproto/googleapis/{api,rpc}`.
   They are needed by the generated Envoy types and cannot be left out
-  without hand-writing the ext_authz protobufs. pqproxy code imports only
+  without hand-writing the ext_authz protobufs. pquantproxy code imports only
   `genproto/googleapis/rpc/status` (the type of `CheckResponse.status`).
 - **GuardRequest has a Route field.** The plan's `Request` has none, but
   the gateway front doors serve many routes on one listener, so the front
@@ -257,7 +257,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   name in.
 - **No route means 403.** A gateway asking about a host and path that no
   authz route covers gets a deny with reason `idp_forbidden` and the
-  message "No pqproxy route covers this host and path", so a gap in the
+  message "No pquantproxy route covers this host and path", so a gap in the
   config never lets traffic through.
 - **Off still unwraps.** With mode `off`, a valid wrapped token is still
   replaced by the original (as the plan's table says for inline), so the
@@ -268,7 +268,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   `ssl.curves.*` statistics instead.
 - **Dynamic metadata** is returned on `CheckResponse.dynamic_metadata`
   (the field on `OkHttpResponse` is deprecated), on allows and denies,
-  with `pqproxy.idp`, `pqproxy.reason`, `pqproxy.decision` and `pqproxy.rule`.
+  with `pquantproxy.idp`, `pquantproxy.reason`, `pquantproxy.decision` and `pquantproxy.rule`.
 - **Partial bodies count as too large.** If Envoy's `Content-Length` is
   larger than the body it sent, the form is treated as too large to check.
 - **Forward-auth also reads a body** when a gateway sends one (within
@@ -296,7 +296,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **JWKS cache file** is `<cache_dir>/<idp>.jwks.json`, written atomically.
 - **`proxy.Build` takes `Hooks`** (decision and JWKS-fetch callbacks)
   instead of a single decision callback, so the runtime can count
-  `pqproxy_native_jwks_fetch_total` and set `pqproxy_keyset_age_seconds`.
+  `pquantproxy_native_jwks_fetch_total` and set `pquantproxy_keyset_age_seconds`.
 - **The guard strips the countersignature field byte for byte.** 0.2
   re-encoded the whole form (`url.Values.Encode`), which could reorder
   fields and change how the assertion was escaped. `saml.Strip` removes
@@ -320,7 +320,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   actually signs.
 - **Old expvar counters removed from edge and egress.**
   `pq_tokens_countersigned`, `pq_assertions_countersigned` and
-  `pq_sign_errors` are replaced by `pqproxy_countersign_total{route, kind,
+  `pq_sign_errors` are replaced by `pquantproxy_countersign_total{route, kind,
   result}`, where `kind` is the countersignature use.
 - **Egress `idp`.** Egress countersignatures carried no `idp`, so Phase 4
   guards (which check that the key is trusted for the named IdP) refused
@@ -334,8 +334,8 @@ written. Newest at the bottom. Each entry says what was decided and why.
   the lowest KID in the same folder. No second folder setting is needed.
 - **0.2 values.** `pqv1.` values (wrapped bearer, detached header or form
   field) map to `countersign.ErrV1`, which is `malformed`; the guard log line
-  carries `hint="this is a pqproxy 0.2 countersignature; upgrade the edge"`.
-- **Key set roots.** `pqproxy root init` makes an ordinary key folder
+  carries `hint="this is a pq-auth-proxy 0.2 countersignature; upgrade the edge"`.
+- **Key set roots.** `pquantproxy root init` makes an ordinary key folder
   holding one SLH-DSA key, plus `root.jwk` (an AKP JWK) for guards. It is
   not `root.pub` because key folders read `*.pub` files as keys named by KID.
   Pinned roots must be SLH-DSA. Tests use ML-DSA-44 roots (by widening
@@ -343,7 +343,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   the race detector; `TestSLHDSARoot` checks the production rule with a real
   SLH-DSA root.
 - **Offline root file.** `keyset.publish.root.file` (new field) serves a set
-  signed by `pqproxy root sign`. `root sign -keys DIR -idp NAME` builds the
+  signed by `pquantproxy root sign`. `root sign -keys DIR -idp NAME` builds the
   set from a key folder, so no separate "unsigned" step is needed; `-keyset-in`
   adds a signature to an existing file (root rotation).
 - **Seq.** `seq = max(last + 1, now in seconds)`, with the last value kept in
@@ -365,9 +365,9 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **One IdP per published set.** `keyset.publish` requires the edge routes
   in that process to front exactly one IdP.
 - **countersigned_by.ca** (new field) for edges with an internal CA. Default
-  `cache_dir` is `/var/lib/pqproxy` when it exists and is writable, else
+  `cache_dir` is `/var/lib/pquantproxy` when it exists and is writable, else
   `./cache`.
-- **`pqproxy check` builds the runtime**, so with an online root it signs a
+- **`pquantproxy check` builds the runtime**, so with an online root it signs a
   key set and advances `keyset-seq`. Harmless (seq only grows).
 
 ## Phase 6: Key storage backends
@@ -390,7 +390,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   ml-dsa` with `parameter_set` 44/65/87; SLH-DSA by type name
   (`slh-dsa-shake-128s`, `slh-dsa-shake-256s`). The docs mark these
   Enterprise and experimental and do not pin the `public_key` encoding, so
-  pqproxy accepts PEM SubjectPublicKeyInfo, base64 DER SubjectPublicKeyInfo,
+  pquantproxy accepts PEM SubjectPublicKeyInfo, base64 DER SubjectPublicKeyInfo,
   or base64 raw FIPS 204/205 bytes. Every new version is checked with a test
   signature before use. Signing pins `key_version` so a signature always
   matches the KID in the header.
@@ -407,7 +407,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   Vault answers 403. Vault must be https except to localhost.
 - **`keys generate -vault-kv`** reads `VAULT_ADDR`, `VAULT_TOKEN` and
   `VAULT_CACERT` (the standard Vault CLI variables) instead of new flags.
-- **Local-key warning.** `pqproxy check` warns whenever a config with an edge
+- **Local-key warning.** `pquantproxy check` warns whenever a config with an edge
   route signs with a `local` key. The edge cannot see whether guards enforce,
   so it warns for every edge (simplest safe reading of "edge in front of an
   enforced IdP").
@@ -423,7 +423,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
 
 ## Phase 7: Operator experience
 
-- **init v2 replaces the 0.2 flag form.** `pqproxy init -idp/-app/-client`
+- **init v2 replaces the 0.2 flag form.** `pquantproxy init -idp/-app/-client`
   is gone; `init edge|guard|egress|quickstart` replace it (0.3 is a breaking
   release; the demo script, compose file and README use the new form).
 - **Trust bundles** are a folder with `idp.json` (the IdP registry entry,
@@ -476,7 +476,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **trusted_proxies too broad** means an IPv4 prefix shorter than /8 or an
   IPv6 prefix shorter than /16 (0.0.0.0/0 and ::/0 included).
 - **Header limit** comes from `-gateway-limit` or from
-  `large_client_header_buffers` in `nginx-pqproxy.conf` next to the config
+  `large_client_header_buffers` in `nginx-pquantproxy.conf` next to the config
   (written by `init guard -gateway nginx`), and is compared with the
   largest header an accepted countersignature algorithm needs.
 - **Coverage before enforce** (`check -admin`) uses the 24 h window of
@@ -525,7 +525,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   PQ-SIGNED ÷ CHECKED. "Ready to enforce?" is yes when there were no
   monitor passes in the window and at least `-min` (default 100) checked
   requests. Denials do not block readiness: they are already blocked.
-- **coverage: merging.** `pqproxy coverage` sums the rows of every guard.
+- **coverage: merging.** `pquantproxy coverage` sums the rows of every guard.
   Client lists merge each guard's top 5, so a client that is in no guard's
   top list is not named. The command exits 1 if any guard could not be
   read, after printing what the others reported.
@@ -551,7 +551,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   answered. "No traffic" also refuses: without data nobody can say who
   would be blocked.
 - **enforce/monitor: follow-up.** Both print `kill -HUP $(pgrep -x
-  pqproxy)` and `helm upgrade pqproxy deploy/helm/pqproxy --reuse-values
+  pquantproxy)` and `helm upgrade pquantproxy deploy/helm/pquantproxy --reuse-values
   --set-file config=FILE`. Phase 10's chart takes the config through a
   `config` value so this command works as printed.
 - **report: questionnaire source.** The ASD/CISA/NSA document
@@ -597,7 +597,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   a real Envoy.
 - **When may a gateway fail open?** `config.FailOpenSafe()` is true only
   when no guard route, policy default or policy rule enforces. The Helm
-  chart (Phase 10) sets `failure_mode_allow` from it, and `pqproxy check`
+  chart (Phase 10) sets `failure_mode_allow` from it, and `pquantproxy check`
   prints which way the gateway should fail and the break-glass step
   (switch rules to monitor and redeploy).
 - **KMS outage in tests.** The edge's signer is wrapped so its Sign calls
@@ -607,11 +607,11 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Stale key sets.** A fetched key set is stale when it was last
   confirmed current more than one hour ago (`keyset.StaleAfter`). It is
   still used; `/status` shows `"stale": true` and the alert (Phase 10)
-  fires on `pqproxy_keyset_age_seconds > 3600`. A 304 answer now updates
+  fires on `pquantproxy_keyset_age_seconds > 3600`. A 304 answer now updates
   the cache file's time, so the age survives a restart.
 - **Full disk.** A failed decision-log write no longer only records the
   first error: each lost line counts in
-  `pqproxy_decision_log_dropped_total` (with its outcome), and a warning
+  `pquantproxy_decision_log_dropped_total` (with its outcome), and a warning
   is logged at most once a minute. Deciding never waits for the log. The
   queue size is now an option (`decision.Options.QueueSize`), so tests
   can fill it.
@@ -621,8 +621,8 @@ written. Newest at the bottom. Each entry says what was decided and why.
   when rejected. The tests assert this behaviour as it is.
 - **Test fixture restarts.** Each `fixture.start` now has its own result
   channel, so a test can stop and start the same guard.
-- **Load generator.** `pqproxy bench-authz` lives in
-  `cmd/pqproxy/loadtest` and is a hidden command: it runs when typed and
+- **Load generator.** `pquantproxy bench-authz` lives in
+  `cmd/pquantproxy/loadtest` and is a hidden command: it runs when typed and
   has `-h`, but is not in the command list or in "did you mean"
   suggestions (new `cli.Command.Hidden`). It sends at a fixed rate
   (open loop) and measures each check from when it was due, so a slow
@@ -635,11 +635,11 @@ written. Newest at the bottom. Each entry says what was decided and why.
   down several times. `make check` still runs it, in the coverage step,
   which runs without `-race`.
 - **Help printed twice.** Found while adding the hidden command: on `-h`
-  the flag package printed the help to stderr and pqproxy printed it
+  the flag package printed the help to stderr and pquantproxy printed it
   again to stdout. Help now goes to stdout once for `-h`, and to stderr
   only after a flag error.
 - **SIGTERM test uses a real signal.** `TestSIGTERMDrainsAndFlushes`
-  runs `pqproxy run` in-process and sends SIGTERM to the test process after
+  runs `pquantproxy run` in-process and sends SIGTERM to the test process after
   readiness (by then the handler is installed). It checks readiness fails
   first, a check during `drain_delay` is answered, the exit code is 0,
   and every decision (including the one during the drain) is in the log.
@@ -651,18 +651,18 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **GOMEMLIMIT from the chart.** A Kubernetes `resourceFieldRef` can only
   write a plain number (for example `512` with divisor `1Mi`), and
   `GOMEMLIMIT=512` would mean 512 bytes. So the chart sets
-  `PQPROXY_MEMORY_LIMIT_MIB` from `resources.limits.memory`, and
-  `pqproxy run` sets the Go soft memory limit to 90% of it, unless
+  `PQUANTPROXY_MEMORY_LIMIT_MIB` from `resources.limits.memory`, and
+  `pquantproxy run` sets the Go soft memory limit to 90% of it, unless
   `GOMEMLIMIT` is set, which wins. A bad value stops the start with
   exit 2.
 - **Phase 10 chart checklist (from Phase 8).** The chart must: run 3
   replicas with a PodDisruptionBudget and topology spread; add a `preStop`
-  sleep (5s) before SIGTERM; set `PQPROXY_MEMORY_LIMIT_MIB` from
+  sleep (5s) before SIGTERM; set `PQUANTPROXY_MEMORY_LIMIT_MIB` from
   `limits.memory`; set Envoy/Istio `failure_mode_allow` from
   `FailOpenSafe` (true only when nothing enforces); accept
-  `--set-file config=`; ship the alert `pqproxy_keyset_age_seconds >
-  3600`. `helm-lint.sh` looks for `charts/pqproxy` while `pqproxy
-  enforce` prints `deploy/helm/pqproxy`: settle on PLAN's path then.
+  `--set-file config=`; ship the alert `pquantproxy_keyset_age_seconds >
+  3600`. `helm-lint.sh` looks for `charts/pquantproxy` while `pquantproxy
+  enforce` prints `deploy/helm/pquantproxy`: settle on PLAN's path then.
 
 ## Phase 9
 
@@ -674,7 +674,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
     code, now part of `make lint`;
   - `docker compose config -q`, which checks the compose file without a
     daemon;
-  - `TestGenAndLoad`, which builds a run folder and loads every pqproxy
+  - `TestGenAndLoad`, which builds a run folder and loads every pquantproxy
     config of the stack with `config.Load`.
   Run `make integration` and then `make e2e` once Docker is started. Until
   they pass, Tasks 9.1–9.3 are written but not proven, and PROGRESS says
@@ -687,19 +687,19 @@ written. Newest at the bottom. Each entry says what was decided and why.
   TLS certificate, the edge keys, three SLH-DSA-SHAKE-128s roots (edge,
   edge-vault and a rogue one) and the egress keys in
   `deploy/compose/integration/.run/` (git-ignored). A one-shot `setup`
-  service copies them into the shared volume, owned by the uid pqproxy
+  service copies them into the shared volume, owned by the uid pquantproxy
   runs as. Nothing secret is committed. The test-only Vault token, Keycloak
   password and client secret are in `test-credentials.env` and the realm
   file, both under `deploy/compose/`.
 - **SLH-DSA-SHAKE-128s roots in the stack.** They make key-set signing
   fast enough for tests that re-sign after rotation. Production
-  `pqproxy root init` still defaults to SLH-DSA-SHAKE-256s.
+  `pquantproxy root init` still defaults to SLH-DSA-SHAKE-256s.
 - **Extra service: `egress`.** PLAN's service list has no egress, but
   tests 21 and 22 need one. It listens on 0.0.0.0 inside its container
   (published on 127.0.0.1 only), because the test client is on the host.
 - **edge-vault shares Vault's network** (`network_mode: service:vault`).
   That puts Vault on `http://127.0.0.1:8200`, the only plain-HTTP Vault
-  address pqproxy accepts. Its ports are published on the vault service,
+  address pquantproxy accepts. Its ports are published on the vault service,
   which carries the network alias `edge-vault`.
 - **Two copies of the authz guard from one template.**
   `guard-authz.yaml.tmpl` is rendered into `guard-authz-1.yaml` and
@@ -713,7 +713,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   the signature can stop it).
 - **TLS options on the demo programs.** `demo-idp` gained `-cert` and
   `-key`, and its discovery document says https when it is served over
-  TLS. pqproxy accepts native JWKS only over HTTPS, unless the address is
+  TLS. pquantproxy accepts native JWKS only over HTTPS, unless the address is
   loopback.
 - **Test order.** The test files are named `a_` to `z_` so Go runs them in
   plan order. The decision log and report test (16) runs last. It checks
@@ -722,12 +722,12 @@ written. Newest at the bottom. Each entry says what was decided and why.
   also checks that no token, and no token signature, appears in any log or
   in the report.
 - **Config switches inside containers.** Tests 17 and 22 change
-  guard-inline's config with `pqproxy enforce/monitor` and
+  guard-inline's config with `pquantproxy enforce/monitor` and
   `itsetup install`, both through `docker compose exec`, and put the
   original back afterwards. Key-set fetches are sped up with SIGHUP
   (`docker compose kill -s HUP`), at most every 10 seconds.
 - **The `watch-demo-native` rule matches only the IdP**, so
-  `pqproxy enforce -idp demo-native` edits that rule rather than adding a
+  `pquantproxy enforce -idp demo-native` edits that rule rather than adding a
   later rule that the earlier one would hide.
 - **e2e pins.**
   - The kind node image is v0.33.0's default:
@@ -747,9 +747,9 @@ written. Newest at the bottom. Each entry says what was decided and why.
   - `edge.tls.secretName`
   - `signer.local.secretName`
   - `keyset.rootSecretName`
-  - `trust.secretName`, mounted at `/etc/pqproxy/trust`
-  - the Service names `pqproxy-guard` (gRPC 9191, admin 9090) and
-    `pqproxy-edge` (8443)
+  - `trust.secretName`, mounted at `/etc/pquantproxy/trust`
+  - the Service names `pquantproxy-guard` (gRPC 9191, admin 9090) and
+    `pquantproxy-edge` (8443)
   - the label `app.kubernetes.io/component=guard`
 - **Container limits test.** compose gives guard-inline 2 CPUs and
   256 MiB, the way the chart sets limits. `TestContainerLimits` checks
@@ -758,17 +758,17 @@ written. Newest at the bottom. Each entry says what was decided and why.
 
 ## Phase 10
 
-- **Chart path is `charts/pqproxy`** (PLAN's path). `pqproxy enforce` now
-  prints `helm upgrade pqproxy charts/pqproxy ...`; the old
-  `deploy/helm/pqproxy` text is gone.
+- **Chart path is `charts/pquantproxy`** (PLAN's path). `pquantproxy enforce` now
+  prints `helm upgrade pquantproxy charts/pquantproxy ...`; the old
+  `deploy/helm/pquantproxy` text is gone.
 - **Local keys from a Secret are copied first.** Kubernetes mounts Secrets
-  readable by a group (with `fsGroup`) and through symlinks, and pqproxy
+  readable by a group (with `fsGroup`) and through symlinks, and pquantproxy
   rightly refuses private key files that others can read. So the edge pod
-  runs an init container with the new `pqproxy keys copy -from DIR -dir DIR`
+  runs an init container with the new `pquantproxy keys copy -from DIR -dir DIR`
   command. It copies the folder into a memory-backed `emptyDir` with files
-  readable only by the pqproxy user, and checks that the copy loads. The
+  readable only by the pquantproxy user, and checks that the copy loads. The
   same is done for an online root folder.
-- **Hidden `pqproxy probe -url URL`.** The image has no shell or curl, so
+- **Hidden `pquantproxy probe -url URL`.** The image has no shell or curl, so
   the Helm test pod uses it to call the guard's `/readyz`. It can also serve
   a Docker `HEALTHCHECK`.
 - **Restart only on shape changes.** The pod annotation
@@ -792,7 +792,7 @@ written. Newest at the bottom. Each entry says what was decided and why.
   ReadWriteOnce volume. Without persistence, logs go to stdout.
 - **preStop sleep only on Kubernetes 1.30 and later.** The `sleep` action
   is not on by default before 1.30 and the image has no `sleep` binary. On
-  1.29 the chart relies on pqproxy's own `drain_delay` (5s).
+  1.29 the chart relies on pquantproxy's own `drain_delay` (5s).
 - **NetworkPolicy is off by default.** Turned on with no gateway namespaces
   listed, it would block every check. The istio CI value set turns it on
   with `istio-system`.
@@ -801,13 +801,13 @@ written. Newest at the bottom. Each entry says what was decided and why.
   contacts a cluster in this Helm version, so the comment is what
   `helm-lint` can test offline.
 - **kubeconform runs offline.** It uses vendored schemas
-  (`charts/pqproxy/test/schemas`, with sources and commits in
+  (`charts/pquantproxy/test/schemas`, with sources and commits in
   `SOURCES.md`): Kubernetes 1.29 strict schemas for the kinds the chart
   renders, plus the Istio, Envoy Gateway, Gateway API and Prometheus
   Operator CRDs. Goldens are rendered with `--kube-version 1.31.0`.
-- **Rendered configs are loaded.** `charts/pqproxy/test/configcheck` reads
-  `helm template` output and runs `config.Parse` on every pqproxy config in
-  the ConfigMap, so a chart change cannot produce a config pqproxy refuses.
+- **Rendered configs are loaded.** `charts/pquantproxy/test/configcheck` reads
+  `helm template` output and runs `config.Parse` on every pquantproxy config in
+  the ConfigMap, so a chart change cannot produce a config pquantproxy refuses.
 - **Envoy Gateway cross-namespace access.** A ReferenceGrant in the release
   namespace is rendered for each namespace that holds a SecurityPolicy, so
   those SecurityPolicies may send checks to the guard Service.
@@ -819,15 +819,15 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Code of Conduct by reference.** `CODE_OF_CONDUCT.md` adopts the Contributor Covenant 2.1 by link and summary instead of copying its full text, so the file stays short and always points at the canonical wording. Contact addresses are `TODO(owner)` placeholders, like the security address.
 - **Threat model test names.** Every STRIDE row names tests that exist today (unit tests, or integration tests marked "(integration)", which need Docker). Phase 15 re-checks each name.
 - **Workflows that should stay off.** actionlint rejects `if: false`, so jobs the owner must turn on are gated on repository variables instead (`vars.PUSH_CHART_OCI == 'true'`). Unset variables keep them off.
-- **License check scope.** `scripts/licenses.sh` reports on `./cmd/pqproxy` built for linux/amd64 (the shipped binary), so the file doesn't change with the machine it runs on. It fails on go-licenses' `forbidden` and `restricted` types, which include GPL, AGPL and LGPL: stricter than "GPL/AGPL", and the simplest safe rule.
+- **License check scope.** `scripts/licenses.sh` reports on `./cmd/pquantproxy` built for linux/amd64 (the shipped binary), so the file doesn't change with the machine it runs on. It fails on go-licenses' `forbidden` and `restricted` types, which include GPL, AGPL and LGPL: stricter than "GPL/AGPL", and the simplest safe rule.
 - **Local signing never touches a transparency log.** cosign v3 uploads to Rekor by default. `make release-snapshot` passes `scripts/release/offline-signing-config.json` (no CA, no log, no timestamp service) and verifies with `--insecure-ignore-tlog`, so nothing is published. CI uses normal keyless signing.
 - **Local image signing needs Docker.** cosign signs images in a registry. When Docker is running, `scripts/release-local.sh` builds the linux image, pushes it to a throwaway `registry:3.0.0` on 127.0.0.1 and signs and verifies it there. When Docker is down (as on this machine now), it says so and skips only that step; archives, SBOMs and the signed checksum file are still made and verified. GoReleaser's own image build (`dockers_v2`) runs only in CI.
 - **Image SBOM attestations.** `dockers_v2 sbom: true` attaches BuildKit SBOMs; `release.yml` also attests an SPDX SBOM made by syft with `cosign attest`, so `cosign verify-attestation --type spdxjson` works.
 - **Release notes.** GoReleaser's changelog is off; release notes come from `CHANGELOG.md` (Phase 14). Releases are created as drafts so the owner reviews them before they go public.
 - **OSS-Fuzz base image** is pinned by digest (looked up from gcr.io on 2026-12-05); Dependabot watches it.
-- **FIPS builds fall back to P-256.** FIPS 140-3 mode doesn't allow X25519 on its own, so in the `pqproxy-fips` build the `pq-preferred` classical fallback is P-256 instead of X25519 (`pqtls.ClassicalFallback`). Hybrid ML-KEM groups are unchanged. Found by running the test suite with `GOFIPS140=v1.26.0`.
+- **FIPS builds fall back to P-256.** FIPS 140-3 mode doesn't allow X25519 on its own, so in the `pquantproxy-fips` build the `pq-preferred` classical fallback is P-256 instead of X25519 (`pqtls.ClassicalFallback`). Hybrid ML-KEM groups are unchanged. Found by running the test suite with `GOFIPS140=v1.26.0`.
 - **`make deps`** (`go mod verify` plus the license check) is part of `make check` and `make ci`.
-- **`pqproxy scan` in FIPS builds.** FIPS mode refuses X25519, so the FIPS build can't probe it. The scan skips that probe and says so in an INFO row (tested with `TestTLSGroupsFIPSMode`). The full test suite run with `GOFIPS140=v1.26.0` passes except the tests that probe X25519-only servers (`TestTLSGroups`, `TestScanCLI`), which can't pass in FIPS mode by design. CI runs the suite in the standard build; scans should use the standard build.
+- **`pquantproxy scan` in FIPS builds.** FIPS mode refuses X25519, so the FIPS build can't probe it. The scan skips that probe and says so in an INFO row (tested with `TestTLSGroupsFIPSMode`). The full test suite run with `GOFIPS140=v1.26.0` passes except the tests that probe X25519-only servers (`TestTLSGroups`, `TestScanCLI`), which can't pass in FIPS mode by design. CI runs the suite in the standard build; scans should use the standard build.
 
 ## Phase 12
 
@@ -845,28 +845,28 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Quickstart walkthrough is a small Go program** (`test/quickstart/walkthrough`), not a shell script, so it is tested with `go test` (`TestSetupAndWalk`) without Docker and prints plain-words output for each step. Its demo secret is obviously fake and lives only under `deploy/compose/`.
 - **No published ports in the quickstart stack.** Everything runs inside the compose network, so it can't clash with the integration stack or anything else on the reader's machine.
 - **Quickstart test not run here.** `test/integration/quickstart_test.go` needs Docker, which is unavailable on this machine (Docker Desktop is waiting for its licence to be accepted, which we must not do for the user). CI runs it in the integration workflow.
-- **Docs site served from `baseURL: /` with `relativeURLs: true`.** A subpath `baseURL` broke root-relative links in htmltest; relative URLs make the built site work both on GitHub Pages under `/pqproxy/` and opened locally.
-- **CLI reference is generated** by a hidden `pqproxy gen-docs` command from each command's `-h` output, and `make docs-gen-check` fails when the page is stale. It sits at weight 15, after the config reference.
+- **Docs site served from `baseURL: /` with `relativeURLs: true`.** A subpath `baseURL` broke root-relative links in htmltest; relative URLs make the built site work both on GitHub Pages under `/pquantproxy/` and opened locally.
+- **CLI reference is generated** by a hidden `pquantproxy gen-docs` command from each command's `-h` output, and `make docs-gen-check` fails when the page is stale. It sits at weight 15, after the config reference.
 - **Chart `policies[].forms`.** The docs showed that SAML and WS-Federation forms behind the chart's Istio and Envoy Gateway policies were never checked, because no body reached the guard. Rather than document a hand-written workaround, a policy entry can set `forms: true`: Envoy Gateway gets `bodyToExtAuth` (64 KiB), Istio gets a second provider `<name>-forms` that the notes print with `includeRequestBodyInCheck`. Only login paths should set it, since larger bodies get 413.
 - **Bug fixed: Helm separator.** A right-trim in the SecurityPolicy template glued `---` to the previous line when policies spanned namespaces; found with the new forms CI values.
 - **Bug fixed: guard availability alert.** The PrometheusRule counted edges as well as guards in `up`, so it could miss losing guards; it now sums `up{job="<fullname>-guard"}` only.
 
 ## Phase 14
 
-- **Positioning patch not available.** Task 14.1 says to adapt the Enforce · Policy · Evidence text from `pqproxy-positioning/README-positioning.patch` in the project files. No such file exists on this machine, so the section was written from the PLAN's one-line positioning and the v0.3 features.
+- **Positioning patch not available.** Task 14.1 says to adapt the Enforce · Policy · Evidence text from `pquantproxy-positioning/README-positioning.patch` in the project files. No such file exists on this machine, so the section was written from the PLAN's one-line positioning and the v0.3 features.
 - **README quickstart uses `compose run`, not `compose up`.** The quickstart page and its test use `docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client` (see Phase 13: `up` would stop when the one-shot setup service exits, and `run` returns the client's exit code). The README shows the same tested command.
 - **"Tested in CI" in the README** means a test in the repository's CI workflows (unit, integration or nightly e2e). The Docker-based ones have not run on this machine (Docker unavailable); they are written and wired into `integration.yml` and `e2e.yml`. AWS KMS and Vault Transit are tested against API fakes, which the README says.
-- **Badges** point at the real GitHub, pkg.go.dev and Scorecard URLs for `sullom101/pqproxy`, with a comment that they go live when the repository is public. Nothing was published to make them work.
-- **`deploy/` layout.** One folder per gateway with exactly the files `pqproxy init guard -gateway X` writes (keys and certificates aside), shown as if created with `-dir pq-guard`, plus a short README. `TestDeployConfigsMatchInit` regenerates them with `UPDATE_GOLDEN=1` and fails on drift or on stale extra files. The `none` gateway lives in `deploy/systemd/guard`, shown with its installed path `/etc/pqproxy/guard`, next to a template unit `pqproxy@.service` (one instance per folder, so the same unit runs an edge or a guard); `TestDeploySystemdUnit` checks its ExecStart and hardening settings.
-- **Generated files link to the docs pages on GitHub** (`https://github.com/sullom101/pqproxy/blob/main/site/content/docs/...`) instead of the removed v0.2 `docs/*.md`. No docs domain is chosen yet (see LAUNCH_CHECKLIST.md), and the GitHub source links work as soon as the repository is public.
-- **Stale v0.2 files removed:** `docs/{CONFIG,GATEWAYS,KEYS,OPERATIONS,PROTOCOLS}.md` (replaced by the docs site), `examples/` (v0.2 JSON configs; replaced by `deploy/`, the chart and `pqproxy init`; copies remain in `internal/config/testdata/v1` as migration test input) and the root `docker-compose.yml` (replaced by the quickstart stack). `docs/security/crypto.md` stays.
+- **Badges** point at the real GitHub, pkg.go.dev and Scorecard URLs for `sullom101/pquantproxy`, with a comment that they go live when the repository is public. Nothing was published to make them work.
+- **`deploy/` layout.** One folder per gateway with exactly the files `pquantproxy init guard -gateway X` writes (keys and certificates aside), shown as if created with `-dir pq-guard`, plus a short README. `TestDeployConfigsMatchInit` regenerates them with `UPDATE_GOLDEN=1` and fails on drift or on stale extra files. The `none` gateway lives in `deploy/systemd/guard`, shown with its installed path `/etc/pquantproxy/guard`, next to a template unit `pquantproxy@.service` (one instance per folder, so the same unit runs an edge or a guard); `TestDeploySystemdUnit` checks its ExecStart and hardening settings.
+- **Generated files link to the docs pages on GitHub** (`https://github.com/sullom101/pquantproxy/blob/main/site/content/docs/...`) instead of the removed v0.2 `docs/*.md`. No docs domain is chosen yet (see LAUNCH_CHECKLIST.md), and the GitHub source links work as soon as the repository is public.
+- **Stale v0.2 files removed:** `docs/{CONFIG,GATEWAYS,KEYS,OPERATIONS,PROTOCOLS}.md` (replaced by the docs site), `examples/` (v0.2 JSON configs; replaced by `deploy/`, the chart and `pquantproxy init`; copies remain in `internal/config/testdata/v1` as migration test input) and the root `docker-compose.yml` (replaced by the quickstart stack). `docs/security/crypto.md` stays.
 - **Demo shows a native ML-DSA IdP end to end.** The demo app only verified RS256, so a native token allowed by the guard was then refused by the app. `demo-api -native-idp URL` now also accepts ML-DSA tokens from that IdP's JWKS (`demo.VerifyNative`, tested), standing in for an app that already understands them. `pqclient -token-from URL` makes one call with a token straight from an IdP, because the guard only accepts ML-KEM TLS, which curl on most machines can't do.
-- **Demo policy.** The guard registers the legacy IdP's issuer and SAML entity ID (`init guard` can't know them from a trust bundle), so its unsigned logins are attributed to it and its rule can be switched alone. The demo shows `pqproxy enforce` refusing (one guard copy, a monitor pass seen) before going ahead with `-force`.
+- **Demo policy.** The guard registers the legacy IdP's issuer and SAML entity ID (`init guard` can't know them from a trust bundle), so its unsigned logins are attributed to it and its rule can be switched alone. The demo shows `pquantproxy enforce` refusing (one guard copy, a monitor pass seen) before going ahead with `-force`.
 - **Markdown link check.** `test/mdlinks` checks every relative link and `#anchor` in the Markdown files GitHub renders (README, CHANGELOG, deploy/, chart README, .github, oss-fuzz). It runs with `make test`; shown to fail on a planted broken link and a planted bad anchor.
 
 ## Phase 15
 
-- **Fresh clone in the session scratchpad, not `/tmp/pqproxy-verify`.** Same steps (`git clone <local path>`, `make tools`, then the checks); only the folder differs, because temporary files for this work go in the session scratchpad. The clone's `origin` remote points at the local repository path; the project repository itself still has no remote.
+- **Fresh clone in the session scratchpad, not `/tmp/pquantproxy-verify`.** Same steps (`git clone <local path>`, `make tools`, then the checks); only the folder differs, because temporary files for this work go in the session scratchpad. The clone's `origin` remote points at the local repository path; the project repository itself still has no remote.
 - **`make release-check` split into its parts.** It runs `ci integration e2e release-snapshot repro-check`. `integration` and `e2e` need Docker, which is unavailable here (Docker Desktop waits for its licence to be accepted, and we must not accept it for the user), so `make integration` stops at once with "Docker is not running". On the fresh clone we ran `make tools`, `make ci`, `make release-snapshot` and `make repro-check` instead. The Docker-based checks are the first item in LAUNCH_CHECKLIST.md.
 - **STRIDE walk-through.** All 78 tests named in the threat model exist. The 67 that run without Docker were run by name and pass with no skips; the 11 integration tests (Keycloak/Envoy/NGINX/Traefik stack) compile (`go vet -tags integration`) but could not run.
 - **Plain-words review fixes.** File errors from `enforce`, `monitor`, `keyset show -file`, `scan -ca` and `config migrate` were raw Go errors ("open x: no such file or directory"); they now say "cannot read the config file x: it does not exist" (or "permission denied (check who owns it...)") through one helper, `readProblem`. `keyset show -url` says "could not fetch the key set from URL: connection refused". `init` no longer prints an interactive prompt when stdin is `/dev/null`, which is a character device too (CI and scripts often run with it). Tested in `plainwords_test.go`.
@@ -876,14 +876,14 @@ written. Newest at the bottom. Each entry says what was decided and why.
 ## After Phase 15: running the container suites with Podman
 
 - **Podman instead of Docker Desktop.** Docker Desktop on the build machine waits for its licence to be accepted, which we must not do for the owner. Podman 5.8 was installed, and the owner approved using it. The scripts only run the `docker` command, so they run unchanged against a Podman machine with `DOCKER_HOST` set to its socket. The kind test needs `KIND_EXPERIMENTAL_PROVIDER=podman` and a rootful machine (`podman machine set --rootful`), because kind's node containers are privileged. CONTRIBUTING.md and the quickstart page say Podman works.
-- **`docker build --load`.** Against Podman, the `docker` command builds with a BuildKit container, and without `--load` the image stays in that builder and never reaches the engine (kind then reported `image "pqproxy:dev" not present locally`). With Docker's default builder `--load` changes nothing, so it is added to the builds in `scripts/e2e.sh`, `scripts/release-local.sh` and `make image`.
+- **`docker build --load`.** Against Podman, the `docker` command builds with a BuildKit container, and without `--load` the image stays in that builder and never reaches the engine (kind then reported `image "pquantproxy:dev" not present locally`). With Docker's default builder `--load` changes nothing, so it is added to the builds in `scripts/e2e.sh`, `scripts/release-local.sh` and `make image`.
 - **Disk space.** The build machine had about 4 GB free. Podman's VM disk grows as images and build cache are written and does not shrink by itself; `podman machine ssh sudo fstrim -a` returns freed space to macOS, and `docker buildx prune -af` drops the build cache (about 10 GB after one integration build). Go's build cache was cleared with `go clean -cache`.
 - **Bug fixed: Envoy dropped the guard's headers.** The gRPC ext_authz answer set `PQ-Verified-KID`, `PQ-Verified-By` and `PQ-IdP` and also listed them in `headers_to_remove` (to strip client copies). Envoy removes after it sets, so apps behind Envoy or Istio never received them. Headers the guard sets are now left out of the remove list; the set already overwrites a client's copy (`OVERWRITE_IF_EXISTS_OR_ADD`). Unit test in `extauthz_test.go`; `TestEnvoyExtAuthz` now checks the headers reach the app.
 - **Bug fixed: NGINX refused to start with the generated config.** Raising `proxy_buffer_size` to 16k without `proxy_buffers` breaks NGINX's rule that busy buffers fit in the buffer pool. `init guard -gateway nginx`, `deploy/nginx`, the integration config and the docs now set `proxy_buffers 8 <size>k` too.
 - **Bug fixed: images ran as a named user.** All three Dockerfiles said `USER nonroot`. Kubernetes cannot check a name against `runAsNonRoot: true` (the chart's default), so every chart pod failed with `CreateContainerConfigError`. The images now use `USER 65532:65532` (the same distroless user), the chart sets `runAsUser`/`runAsGroup: 65532`, and `test/images` fails on a named `USER`.
-- **Kubernetes mode switches are not instant.** After `helm upgrade --set policy.default.mode=enforce`, each guard reloads when the kubelet updates its mounted ConfigMap, often a minute or more later and pod by pod; the e2e test saw 35 of 94 unsigned requests still pass right after the first 401. The guards behave correctly; the chart README and the Kubernetes page now say to wait until `pqproxy coverage` shows no monitor passes, and the test waits until a burst across all guards is refused every time.
-- **Integration test fixes (the tests were wrong, not the code).** `send()` used `t.Context()`, which Go cancels before Cleanup functions run, so cleanups that restore the stack always failed; it now uses a 30-second background context. `collectLogs` creates its folder (`docker compose cp` does not). `TestPerIdPPolicy` expected `PQ-IdP` on a monitor pass, but PLAN's header table says it is set on allow only (the IdP name of an unverified token must not reach the app); the test now checks the header is absent and that the demo-native monitor decision was counted. `TestKeysetRootPinning` raced with the key rotation in the previous test; it now starts once the guard holds the edge's current key. The `guard-inline` policy rule is block style, because `pqproxy enforce` deliberately leaves `{...}` flow style alone. The e2e coverage check read one pod through `port-forward` after only a few denials; a burst of unsigned requests now reaches every pod first.
-- **Release image step under Podman.** `scripts/release-local.sh` pushes the snapshot image to a throwaway registry on `127.0.0.1:5005` before signing it. Docker allows plain HTTP to `127.0.0.1` registries by default; Podman does not, so the Podman machine got a drop-in `/etc/containers/registries.conf.d/50-pqproxy-release-local.conf` marking only that address insecure (CONTRIBUTING.md shows it). The script also took the digest from the engine's `RepoDigests`, but Podman re-encodes images when it pushes, so cosign asked for a manifest the registry did not have; the script now reads the digest from the registry (`Docker-Content-Digest`), which is right for both engines.
+- **Kubernetes mode switches are not instant.** After `helm upgrade --set policy.default.mode=enforce`, each guard reloads when the kubelet updates its mounted ConfigMap, often a minute or more later and pod by pod; the e2e test saw 35 of 94 unsigned requests still pass right after the first 401. The guards behave correctly; the chart README and the Kubernetes page now say to wait until `pquantproxy coverage` shows no monitor passes, and the test waits until a burst across all guards is refused every time.
+- **Integration test fixes (the tests were wrong, not the code).** `send()` used `t.Context()`, which Go cancels before Cleanup functions run, so cleanups that restore the stack always failed; it now uses a 30-second background context. `collectLogs` creates its folder (`docker compose cp` does not). `TestPerIdPPolicy` expected `PQ-IdP` on a monitor pass, but PLAN's header table says it is set on allow only (the IdP name of an unverified token must not reach the app); the test now checks the header is absent and that the demo-native monitor decision was counted. `TestKeysetRootPinning` raced with the key rotation in the previous test; it now starts once the guard holds the edge's current key. The `guard-inline` policy rule is block style, because `pquantproxy enforce` deliberately leaves `{...}` flow style alone. The e2e coverage check read one pod through `port-forward` after only a few denials; a burst of unsigned requests now reaches every pod first.
+- **Release image step under Podman.** `scripts/release-local.sh` pushes the snapshot image to a throwaway registry on `127.0.0.1:5005` before signing it. Docker allows plain HTTP to `127.0.0.1` registries by default; Podman does not, so the Podman machine got a drop-in `/etc/containers/registries.conf.d/50-pquantproxy-release-local.conf` marking only that address insecure (CONTRIBUTING.md shows it). The script also took the digest from the engine's `RepoDigests`, but Podman re-encodes images when it pushes, so cosign asked for a manifest the registry did not have; the script now reads the digest from the registry (`Docker-Content-Digest`), which is right for both engines.
 - **`release-check` run in two parts.** One `make release-check` run passed `ci`, `integration` and `e2e`, then stopped in the image step above. After the two fixes (which touch only `scripts/release-local.sh` and the VM's registry config), `make release-snapshot repro-check` was run instead of repeating the 40-minute run; both exit 0.
 - **`make check` does not include `docs-gen-check`.** The first `release-check` attempt stopped because the chart change made `site/content/docs/kubernetes/values.md` stale; `make check` (PLAN's per-phase gate) does not run that step, `make ci` does. Regenerated with `make docs-gen`.
 
@@ -893,3 +893,11 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Bug fixed: Istio and Envoy Gateway could not be on together.** With both `istio.enabled` and `envoyGateway.enabled`, every `policies` entry got both an AuthorizationPolicy and a SecurityPolicy, and the SecurityPolicy template required `targetRefs` on every entry. A mesh app (selector only) next to an edge route (targetRefs only) made `helm upgrade` fail; the first variant run stopped there. Now, with both on, an entry with `targetRefs` and no `selector` gets only the SecurityPolicy, and an entry without `targetRefs` only the AuthorizationPolicy; an entry with both gets both. With Envoy Gateway alone, `targetRefs` is still required on every entry. New CI values `istio-envoy-gateway-values.yaml` (with a golden) and two `helm-lint.sh` checks cover this; the old templates fail them.
 - **The variant now drives traffic.** It used to check only that a SecurityPolicy existed. `test/e2e/envoy-gateway.yaml` adds a GatewayClass, a Gateway, an HTTPRoute and a second echo app `echo-eg` in namespace `e2e-eg`, outside the mesh, so only Envoy Gateway asks the guards about it (a route under both gateways would be checked twice, and the second check would see the token after the first guard removed its countersignature). `test/e2e/values-envoy-gateway.yaml` gives the chart the `echo-eg` policy with `targetRefs`. After the main test switches to enforce, `TestEnvoyGateway` checks through the gateway: countersigned tokens get 200, unsigned tokens 401, and a request with no token reaches the app (it is not a login; see "Requests that carry nothing to check").
 - **Not added to helm-lint's golden sets.** `values-envoy-gateway.yaml` only makes sense on top of `values.yaml`, and the script renders one file per set; the mixed case is covered by the new CI values instead.
+
+## Rename to pquantproxy
+
+- **The owner renamed the product to pquantproxy on 2026-12-06** and chose a full rename. Nothing has been released, so no user is broken. The command, Go module (`github.com/sullom101/pquantproxy`), Helm chart, container image, metrics (`pquantproxy_*`), environment variables (`PQUANTPROXY_*`), config folder (`/etc/pquantproxy`), key-set URL (`/.well-known/pquantproxy/keyset`), the key-set signing label (`pquantproxy-keyset-v1.`), the planned repository (`sullom101/pquantproxy`) and docs domain (`pquantproxy.dev`) all changed. Every file and folder with the old name in its path was moved.
+- **PLAN.md is left as written.** It is the original spec; read its `pqproxy` as `pquantproxy`.
+- **The 0.2 release keeps its own name.** Messages about upgrading from 0.2 say "pq-auth-proxy 0.2", which is what that release was called (see NOTICE), not the new name.
+- **No test vectors changed.** The key-set signing label is not in any vector file; the key-set tests compute it from the constant. The countersignature format (`pqw2.`) and the `PQ-*` headers never contained the name.
+- **Rename proof:** `git grep -i pqproxy` finds only PLAN.md and the two notes that name the old name on purpose (this section and NOTICE); `make ci`, `make integration` and `make e2e` pass after the rename.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // JWK is a public JSON Web Key. Only "AKP" keys can become verification

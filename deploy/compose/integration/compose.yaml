@@ -5,11 +5,11 @@
 #
 # Keys, roots and the TLS certificate are made fresh for each run by
 # `itsetup gen` into .run/ (not committed); the setup service copies them
-# into the shared volume `it`, owned by the user pqproxy runs as.
-name: pqproxy-it
+# into the shared volume `it`, owned by the user pquantproxy runs as.
+name: pquantproxy-it
 
 x-test-image: &test-image
-  image: pqproxy-test:dev
+  image: pquantproxy-test:dev
   volumes: [it:/it]
   restart: "no"
   depends_on:
@@ -26,7 +26,7 @@ volumes:
 
 services:
   setup:
-    image: pqproxy-test:dev
+    image: pquantproxy-test:dev
     build: {context: ../../.., dockerfile: Dockerfile.test}
     user: "0:0"
     command: [itsetup, copy, -from, /src, -to, /it, -uid, "65532"]
@@ -41,7 +41,7 @@ services:
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
-    volumes: ["./keycloak/realm-pqproxy.json:/opt/keycloak/data/import/realm-pqproxy.json:ro"]
+    volumes: ["./keycloak/realm-pquantproxy.json:/opt/keycloak/data/import/realm-pquantproxy.json:ro"]
     ports: ["127.0.0.1:18080:8080"]
     networks: [backend]
     healthcheck:
@@ -52,7 +52,7 @@ services:
 
   edge:
     <<: *test-image
-    command: [pqproxy, run, -config, /it/config/edge.yaml]
+    command: [pquantproxy, run, -config, /it/config/edge.yaml]
     ports: ["127.0.0.1:8443:8443", "127.0.0.1:19090:9090"]
     networks:
       backend: {aliases: [edge-detached, edge-short]}
@@ -60,24 +60,24 @@ services:
   echo-api:
     <<: *test-image
     command: [echoapi, -listen, ":8080", -tls-listen, ":8443", -cert, /it/tls/cert.pem, -key, /it/tls/key.pem,
-              -keyset-url, "https://edge:8443/.well-known/pqproxy/keyset", -ca, /it/tls/cert.pem, -rogue-root, /it/rogue-root]
+              -keyset-url, "https://edge:8443/.well-known/pquantproxy/keyset", -ca, /it/tls/cert.pem, -rogue-root, /it/rogue-root]
     ports: ["127.0.0.1:18082:8080"]
     networks: [backend, gateways]
 
   guard-inline:
     <<: *test-image
-    command: [pqproxy, run, -config, /it/config/guard-inline.yaml]
+    command: [pquantproxy, run, -config, /it/config/guard-inline.yaml]
     ports: ["127.0.0.1:9443:9443", "127.0.0.1:19093:9090"]
     networks: [backend]
     # Limits as the Helm chart sets them; TestContainerLimits checks
-    # pqproxy follows both.
+    # pquantproxy follows both.
     cpus: 2
     mem_limit: 256m
-    environment: {PQPROXY_MEMORY_LIMIT_MIB: "256"}
+    environment: {PQUANTPROXY_MEMORY_LIMIT_MIB: "256"}
 
   guard-authz-1:
     <<: *test-image
-    command: [pqproxy, run, -config, /it/config/guard-authz-1.yaml]
+    command: [pquantproxy, run, -config, /it/config/guard-authz-1.yaml]
     ports: ["127.0.0.1:19091:9090", "127.0.0.1:18081:8080"]
     networks:
       backend: {}
@@ -85,7 +85,7 @@ services:
 
   guard-authz-2:
     <<: *test-image
-    command: [pqproxy, run, -config, /it/config/guard-authz-2.yaml]
+    command: [pquantproxy, run, -config, /it/config/guard-authz-2.yaml]
     ports: ["127.0.0.1:19092:9090"]
     networks:
       backend: {}
@@ -138,8 +138,8 @@ services:
       backend: {aliases: [edge-vault]}
 
   edge-vault:
-    image: pqproxy-test:dev
-    command: [pqproxy, run, -config, /it/config/edge-vault.yaml]
+    image: pquantproxy-test:dev
+    command: [pquantproxy, run, -config, /it/config/edge-vault.yaml]
     volumes: [it:/it]
     network_mode: service:vault
     depends_on:
@@ -148,6 +148,6 @@ services:
 
   egress:
     <<: *test-image
-    command: [pqproxy, run, -config, /it/config/egress.yaml]
+    command: [pquantproxy, run, -config, /it/config/egress.yaml]
     ports: ["127.0.0.1:18480:8480", "127.0.0.1:19095:9090"]
     networks: [backend]

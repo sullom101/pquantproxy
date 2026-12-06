@@ -1,4 +1,4 @@
-// Package cli is the subcommand dispatcher of the pqproxy binary and the
+// Package cli is the subcommand dispatcher of the pquantproxy binary and the
 // output helpers every subcommand shares.
 //
 // It uses only the standard flag package. Every command has a usage line,
@@ -69,7 +69,7 @@ type App struct {
 	Summary  string
 	Commands []*Command
 	// Default runs when the first argument is a flag (for example
-	// "pqproxy -config x.yaml" runs "pqproxy run -config x.yaml").
+	// "pquantproxy -config x.yaml" runs "pquantproxy run -config x.yaml").
 	Default string
 }
 

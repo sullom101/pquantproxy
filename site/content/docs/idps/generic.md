@@ -13,7 +13,7 @@ Run a scan. It reads the IdP's discovery document and SAML metadata and
 reports which algorithms it signs with today:
 
 ```sh
-pqproxy scan -issuer https://login.example.com -saml-metadata https://login.example.com/saml/metadata
+pquantproxy scan -issuer https://login.example.com -saml-metadata https://login.example.com/saml/metadata
 ```
 
 See [scan](/docs/scan/) for the output. Then decide:
@@ -35,7 +35,7 @@ curl -s https://login.example.com/.well-known/openid-configuration | jq -r .toke
 Create an edge folder and set the path:
 
 ```sh
-pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 \
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 \
   -idp-name corp -idp-host login.example.com -issuer https://login.example.com
 ```
 
@@ -55,12 +55,12 @@ For a quick trial without a config file, single-route mode takes the same
 settings as flags:
 
 ```sh
-pqproxy run -role edge -upstream http://127.0.0.1:8080 -idp corp \
+pquantproxy run -role edge -upstream http://127.0.0.1:8080 -idp corp \
   -token-paths /connect/token -keys ./keys -cert tls/cert.pem -key tls/key.pem
 ```
 
-Check the result with `pqproxy check -config pq-edge/pqproxy.yaml`, then
-copy `pq-edge/trust-bundle` to each guard and run `pqproxy init guard -trust`.
+Check the result with `pquantproxy check -config pq-edge/pquantproxy.yaml`, then
+copy `pq-edge/trust-bundle` to each guard and run `pquantproxy init guard -trust`.
 
 ### SAML
 
@@ -87,7 +87,7 @@ idps:
       audiences: [api://orders]            # required
       # jwks_url: https://login.example.com/jwks   # optional; discovery otherwise
       # ca: trust/idp-ca.pem                       # if the IdP's certificate is private
-      cache_dir: /var/lib/pqproxy
+      cache_dir: /var/lib/pquantproxy
 ```
 
 The guard checks the ML-DSA signature, `iss`, `aud` and `exp`. Classical
@@ -95,10 +95,10 @@ tokens from the same IdP are not native; they need a countersignature.
 
 ## 4. Roll out
 
-1. Guards in monitor mode. Watch `pqproxy coverage -admin http://guard:9090`.
+1. Guards in monitor mode. Watch `pquantproxy coverage -admin http://guard:9090`.
 2. Fix what shows up as `missing`: clients that bypass the edge, token
    paths that are not listed.
-3. `pqproxy enforce -config pqproxy.yaml -idp corp`.
+3. `pquantproxy enforce -config pquantproxy.yaml -idp corp`.
 
 See [rollout](/docs/rollout/) for the full sequence.
 
@@ -108,7 +108,7 @@ See [rollout](/docs/rollout/) for the full sequence.
   match it. Fix: set `token_paths` to the full path.
 - **Token responses that are not `application/json`, not 200, or larger
   than 1 MiB** pass through without a countersignature. Fix: none in
-  pqproxy; they appear as `missing` at the guard.
+  pquantproxy; they appear as `missing` at the guard.
 - **SAML artifact or redirect binding.** Not countersigned. Fix: use the
   POST binding.
 - **Non-HTTP protocols** (LDAP, RADIUS, Kerberos) get no signatures. Fix:

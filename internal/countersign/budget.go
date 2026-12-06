@@ -1,6 +1,6 @@
 package countersign
 
-import "github.com/sullom101/pqproxy/internal/keys"
+import "github.com/sullom101/pquantproxy/internal/keys"
 
 // budgetToken is the token size HeaderBudget plans for: most ID and access
 // tokens are under 2 KiB.

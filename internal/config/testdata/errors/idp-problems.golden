@@ -6,7 +6,7 @@ config has 14 problems:
   - idps[3].name: the IdP name "dup" is used twice
     Fix: give each IdP its own name
   - idps[3]: IdP "dup" has no way to be verified
-    Fix: add countersigned_by (a pqproxy edge signs for it) or native (it signs ML-DSA itself), or both
+    Fix: add countersigned_by (a pquantproxy edge signs for it) or native (it signs ML-DSA itself), or both
   - idps[4].countersigned_by: needs keyset_url with roots, or keys_dir
     Fix: set keys_dir to the folder of public keys copied from the edge, or keyset_url and roots
   - idps[5].countersigned_by: set keyset_url or keys_dir, not both
@@ -14,7 +14,7 @@ config has 14 problems:
   - idps[6].countersigned_by.roots: a key set from keyset_url must be checked against a pinned root
     Fix: copy the edge's root public key here and list it: roots: [trust/root.jwk]
   - idps[7].countersigned_by.keyset_url: "not a url" is not a URL
-    Fix: write it like https://edge.internal/.well-known/pqproxy/keyset
+    Fix: write it like https://edge.internal/.well-known/pquantproxy/keyset
   - idps[7].countersigned_by.algorithms[0]: "RSA" is not a countersignature algorithm
     Fix: use ML-DSA-44, ML-DSA-65, ML-DSA-87 or SLH-DSA-SHAKE-128s
   - idps[8].issuers: native verification needs the IdP's issuer
@@ -26,4 +26,4 @@ config has 14 problems:
   - idps[8].native.algorithms[0]: "ES256" is not a native token algorithm
     Fix: use ML-DSA-44, ML-DSA-65 or ML-DSA-87
   - tls: route "app" accepts client connections, so the listener needs TLS
-    Fix: add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pqproxy init
+    Fix: add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pquantproxy init

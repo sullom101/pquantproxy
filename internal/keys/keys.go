@@ -1,4 +1,4 @@
-// Package keys defines the post-quantum signature algorithms pqproxy
+// Package keys defines the post-quantum signature algorithms pquantproxy
 // supports, the public-key type every component shares, and the Signer and
 // Verifier interfaces that key storage backends implement.
 package keys
@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/slhdsa"
+	"github.com/sullom101/pquantproxy/internal/slhdsa"
 )
 
 // Algorithm is a signature algorithm name as written in config files and
@@ -108,7 +108,7 @@ func (a Algorithm) SignatureSize() int {
 	return slhdsa.SignatureSize(slhdsa.Param(a))
 }
 
-// PrivateKeySize returns the size of the private material pqproxy stores:
+// PrivateKeySize returns the size of the private material pquantproxy stores:
 // a 32-byte seed for ML-DSA, the FIPS 205 private key for SLH-DSA.
 func (a Algorithm) PrivateKeySize() int {
 	if a.IsMLDSA() {

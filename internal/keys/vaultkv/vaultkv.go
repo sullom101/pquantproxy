@@ -3,7 +3,7 @@
 //
 //	{"alg": "ML-DSA-65", "seed": "<base64>", "kid": "ml-dsa-65-..."}
 //
-// pqproxy re-reads it every minute, so writing a new version (pqproxy keys
+// pquantproxy re-reads it every minute, so writing a new version (pquantproxy keys
 // generate -vault-kv mount/path) rolls the key out without restarts.
 package vaultkv
 
@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
 )
 
 // Poll is how often the secret is checked for a new version.

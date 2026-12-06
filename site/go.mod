@@ -1,4 +1,4 @@
-module github.com/sullom101/pqproxy/site
+module github.com/sullom101/pquantproxy/site
 
 go 1.27.4
 

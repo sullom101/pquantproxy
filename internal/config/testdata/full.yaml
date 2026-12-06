@@ -25,7 +25,7 @@ signer:
 
 keyset:
   publish:
-    path: /.well-known/pqproxy/keyset
+    path: /.well-known/pquantproxy/keyset
     validity: 168h
     root: { type: local, dir: root }
 
@@ -34,7 +34,7 @@ idps:
     issuers: ["https://corp.okta.com/oauth2/default"]
     saml_entity_ids: []
     countersigned_by:
-      keyset_url: https://edge-okta.internal/.well-known/pqproxy/keyset
+      keyset_url: https://edge-okta.internal/.well-known/pquantproxy/keyset
       roots: [trust/okta-root.pub]
     native:
       jwks_url: ""

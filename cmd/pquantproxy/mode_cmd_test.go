@@ -1,0 +1,87 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sullom101/pquantproxy/internal/cli"
+	"github.com/sullom101/pquantproxy/internal/decision"
+)
+
+func TestEnforceAndMonitor(t *testing.T) {
+	signed := decision.Decision{IDP: "corp", Route: "billing", Protocol: "oidc", ClientID: "web", Outcome: decision.Allow, Reason: decision.OKCountersig}
+	unsigned := decision.Decision{IDP: "corp", Route: "billing", Protocol: "oidc", ClientID: "nightly-batch", Outcome: decision.MonitorPass, Reason: decision.Missing}
+	clean1 := fakeGuard(t, many(80, signed)...)
+	clean2 := fakeGuard(t, many(70, signed)...)
+	dirty := fakeGuard(t, append(many(40, signed), many(4, unsigned)...)...)
+	fixture := readGuardFixture(t)
+
+	run := func(t *testing.T, args ...string) (int, string, string, string) {
+		t.Helper()
+		path := setupModeDir(t, fixture)
+		code, out, errOut := runCLI(t, nil, append([]string{args[0], "-config", path}, args[1:]...)...)
+		b, err := os.ReadFile(path) //nolint:gosec // test temp file
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := strings.NewReplacer(path, "<config>", clean1, "<guard-1>", clean2, "<guard-2>", dirty, "<guard-dirty>", filepath.Dir(path), "<dir>")
+		return code, r.Replace(out), r.Replace(errOut), string(b)
+	}
+
+	for _, c := range []struct {
+		name    string
+		args    []string
+		code    int
+		changed bool
+	}{
+		{"enforce-ok", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + clean2}, cli.OK, true},
+		{"enforce-monitor-passes", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty}, cli.Problem, false},
+		{"enforce-one-replica", []string{"enforce", "-route", "billing", "-admin", clean1}, cli.Problem, false},
+		{"enforce-replicas-flag", []string{"enforce", "-route", "billing", "-admin", clean1, "-replicas", "3"}, cli.OK, true},
+		{"enforce-guard-down", []string{"enforce", "-route", "billing", "-admin", clean1 + ",http://127.0.0.1:1"}, cli.Problem, false},
+		{"enforce-no-traffic", []string{"enforce", "-route", "reports", "-admin", clean1 + "," + clean2}, cli.Problem, false},
+		{"enforce-force", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty, "-force"}, cli.OK, true},
+		{"enforce-idp", []string{"enforce", "-idp", "corp", "-admin", clean1 + "," + clean2}, cli.OK, true},
+		{"monitor-rule", []string{"monitor", "-rule", "okta-users"}, cli.OK, false},
+		{"monitor-route", []string{"monitor", "-route", "reports"}, cli.OK, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, out, errOut, after := run(t, c.args...)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d\n%s%s", code, c.code, out, errOut)
+			}
+			if changed := after != fixture; changed != c.changed {
+				t.Errorf("config changed: %v, want %v", changed, c.changed)
+			}
+			golden(t, "testdata/mode/cli-"+c.name+".golden", out+errOut)
+		})
+	}
+
+	// Helm values give the replica count.
+	values := filepath.Join(t.TempDir(), "values.yaml")
+	if err := os.WriteFile(values, []byte("replicaCount: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut, _ := run(t, "enforce", "-route", "billing", "-admin", clean1+","+clean2, "-helm-values", values); code != cli.Problem || !strings.Contains(errOut, "Only 1 guard copy runs (replicaCount in ") {
+		t.Errorf("helm values: %d %s", code, errOut)
+	}
+
+	for _, args := range [][]string{
+		{"enforce"},
+		{"enforce", "-route", "a", "-idp", "b"},
+		{"monitor", "-config", "pquantproxy.toml", "-route", "a"},
+	} {
+		if code, _, _ := runCLI(t, nil, args...); code != cli.Usage {
+			t.Errorf("%v: exit %d", args, code)
+		}
+	}
+	if code, _, errOut := runCLI(t, nil, "monitor", "-config", filepath.Join(t.TempDir(), "missing.yaml"), "-route", "a"); code != cli.Problem {
+		t.Errorf("missing file: %d %s", code, errOut)
+	}
+	broken := setupModeDir(t, "version: 2\nroutes: [{role: nonsense}]\n")
+	if code, _, errOut := runCLI(t, nil, "monitor", "-config", broken, "-route", "route-1"); code != cli.Problem || !strings.Contains(errOut, "fix them first") {
+		t.Errorf("broken config: %d %s", code, errOut)
+	}
+}

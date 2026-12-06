@@ -1,19 +1,19 @@
-# GoReleaser config for pqproxy releases.
+# GoReleaser config for pquantproxy releases.
 #   CI (release.yml, on a v* tag): goreleaser release --clean
 #   Locally:                       make release-snapshot (scripts/release-local.sh)
 # Builds are reproducible: fixed flags, no build ID, file times from the
 # commit. scripts/repro-check.sh proves it for linux/amd64.
 version: 2
-project_name: pqproxy
+project_name: pquantproxy
 
 before:
   hooks:
     - go mod verify
 
 builds:
-  - id: pqproxy
-    main: ./cmd/pqproxy
-    binary: pqproxy
+  - id: pquantproxy
+    main: ./cmd/pquantproxy
+    binary: pquantproxy
     env:
       - CGO_ENABLED=0
     flags:
@@ -29,9 +29,9 @@ builds:
         goarch: arm64
   # FIPS 140-3 variant: uses the Go Cryptographic Module v1.26.0 and turns
   # FIPS mode on by default. See docs/security/crypto.md for what it covers.
-  - id: pqproxy-fips
-    main: ./cmd/pqproxy
-    binary: pqproxy
+  - id: pquantproxy-fips
+    main: ./cmd/pquantproxy
+    binary: pquantproxy
     env:
       - CGO_ENABLED=0
       - GOFIPS140=v1.26.0
@@ -45,9 +45,9 @@ builds:
     goarch: [amd64, arm64]
 
 archives:
-  - id: pqproxy
-    ids: [pqproxy]
-    name_template: "pqproxy_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: pquantproxy
+    ids: [pquantproxy]
+    name_template: "pquantproxy_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -56,9 +56,9 @@ archives:
       - LICENSE
       - NOTICE
       - README.md
-  - id: pqproxy-fips
-    ids: [pqproxy-fips]
-    name_template: "pqproxy-fips_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: pquantproxy-fips
+    ids: [pquantproxy-fips]
+    name_template: "pquantproxy-fips_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     files:
       - LICENSE
@@ -98,11 +98,11 @@ signs:
       - ${artifact}
 
 dockers_v2:
-  - id: pqproxy
-    ids: [pqproxy]
+  - id: pquantproxy
+    ids: [pquantproxy]
     dockerfile: Dockerfile.release
     images:
-      - ghcr.io/sullom101/pqproxy
+      - ghcr.io/sullom101/pquantproxy
     tags:
       - "{{ .Version }}"
     platforms:
@@ -110,19 +110,19 @@ dockers_v2:
       - linux/arm64
     sbom: true
     labels:
-      org.opencontainers.image.title: pqproxy
+      org.opencontainers.image.title: pquantproxy
       org.opencontainers.image.description: One post-quantum login policy across every identity provider you run
-      org.opencontainers.image.source: https://github.com/sullom101/pqproxy
-      org.opencontainers.image.url: https://github.com/sullom101/pqproxy
+      org.opencontainers.image.source: https://github.com/sullom101/pquantproxy
+      org.opencontainers.image.url: https://github.com/sullom101/pquantproxy
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
       org.opencontainers.image.licenses: Apache-2.0
-  - id: pqproxy-fips
-    ids: [pqproxy-fips]
+  - id: pquantproxy-fips
+    ids: [pquantproxy-fips]
     dockerfile: Dockerfile.release
     images:
-      - ghcr.io/sullom101/pqproxy-fips
+      - ghcr.io/sullom101/pquantproxy-fips
     tags:
       - "{{ .Version }}"
     platforms:
@@ -130,9 +130,9 @@ dockers_v2:
       - linux/arm64
     sbom: true
     labels:
-      org.opencontainers.image.title: pqproxy-fips
-      org.opencontainers.image.description: pqproxy built with the Go Cryptographic Module (FIPS 140-3)
-      org.opencontainers.image.source: https://github.com/sullom101/pqproxy
+      org.opencontainers.image.title: pquantproxy-fips
+      org.opencontainers.image.description: pquantproxy built with the Go Cryptographic Module (FIPS 140-3)
+      org.opencontainers.image.source: https://github.com/sullom101/pquantproxy
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
@@ -154,7 +154,7 @@ release:
   # Set explicitly: the local clone has no git remote.
   github:
     owner: sullom101
-    name: pqproxy
+    name: pquantproxy
   draft: true
   prerelease: auto
 

@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
 )
 
 func do(t *testing.T, h http.Handler, method, path, ctype, body string, hdr map[string]string) (int, Echo) {

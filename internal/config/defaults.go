@@ -90,7 +90,7 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Keyset != nil && c.Keyset.Publish != nil {
 		p := c.Keyset.Publish
-		setStr(&p.Path, "/.well-known/pqproxy/keyset")
+		setStr(&p.Path, "/.well-known/pquantproxy/keyset")
 		setDur(&p.Validity, 168*time.Hour)
 		setStr(&p.Root.Type, SignerLocal)
 		if p.Root.Transit != nil {

@@ -19,7 +19,7 @@ Transit against a real server.
 
 ```sh
 vault secrets enable transit
-vault write transit/keys/pqproxy-edge type=ml-dsa parameter_set=65
+vault write transit/keys/pquantproxy-edge type=ml-dsa parameter_set=65
 ```
 
 Use `parameter_set=87` for `profile: cnsa2`. The key's algorithm must match
@@ -28,10 +28,10 @@ Use `parameter_set=87` for `profile: cnsa2`. The key's algorithm must match
 ## Give the proxy access
 
 ```hcl
-path "transit/keys/pqproxy-edge" {
+path "transit/keys/pquantproxy-edge" {
   capabilities = ["read"]
 }
-path "transit/sign/pqproxy-edge" {
+path "transit/sign/pquantproxy-edge" {
   capabilities = ["update"]
 }
 ```
@@ -44,11 +44,11 @@ signer:
   vault:
     address: https://vault.internal:8200
     ca: trust/vault-ca.pem                 # if Vault's certificate is not publicly trusted
-    auth: {method: kubernetes, role: pqproxy}
-    transit: {key: pqproxy-edge}           # mount defaults to transit
+    auth: {method: kubernetes, role: pquantproxy}
+    transit: {key: pquantproxy-edge}           # mount defaults to transit
 ```
 
-`pqproxy init edge -signer vault-transit -vault-addr https://vault.internal:8200 -vault-key pqproxy-edge`
+`pquantproxy init edge -signer vault-transit -vault-addr https://vault.internal:8200 -vault-key pquantproxy-edge`
 writes this with `token_file: vault-token`. With the Helm chart, set
 `signer.type: vault-transit`, `signer.vault.address`,
 `signer.vault.authRole` and `signer.vault.transitKey`.
@@ -79,7 +79,7 @@ must be reached over https; plain http is allowed only to localhost.
 ## Rotation
 
 ```sh
-vault write -f transit/keys/pqproxy-edge/rotate
+vault write -f transit/keys/pquantproxy-edge/rotate
 ```
 
 There is no staging step with Transit: the edge signs with the new version
@@ -94,13 +94,13 @@ Transit can also hold the SLH-DSA root that signs the key set. It uses
 `signer.vault` for the address and login:
 
 ```sh
-vault write transit/keys/pqproxy-root type=slh-dsa-shake-256s
+vault write transit/keys/pquantproxy-root type=slh-dsa-shake-256s
 ```
 
 ```yaml
 keyset:
   publish:
-    root: {type: vault-transit, transit: {key: pqproxy-root}}
+    root: {type: vault-transit, transit: {key: pquantproxy-root}}
 ```
 
 The proxy refuses a root key that is not SLH-DSA. For a root nobody can
@@ -116,5 +116,5 @@ use from a running proxy, see the [root ceremony](/docs/keys/root-ceremony/).
 | `unknown_kid` right after a rotation | Guards had not fetched the new key set yet. It clears within a minute or two |
 | Old tokens get `unknown_kid` after the edge restarted | Retired versions are only remembered since the process started. Avoid restarting the edge within `max_ttl` (default 1h) after a rotation |
 
-`pqproxy check -config pqproxy.yaml -offline` checks everything else
+`pquantproxy check -config pquantproxy.yaml -offline` checks everything else
 without contacting Vault.

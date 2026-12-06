@@ -3,7 +3,7 @@ title: "Threat model"
 weight: 10
 ---
 
-This page says what pqproxy protects, from whom, and what it leaves to
+This page says what pquantproxy protects, from whom, and what it leaves to
 you. Each mitigation names the test that proves it, so you can run the
 test yourself instead of taking our word for it.
 
@@ -26,9 +26,9 @@ wire formats or the trust boundaries change.
 flowchart LR
   client["Client or browser"]
   gw["Gateway<br/>(Envoy, Istio, NGINX, Traefik)"]
-  guard["pqproxy guard"]
+  guard["pquantproxy guard"]
   app["App"]
-  edge["pqproxy edge"]
+  edge["pquantproxy edge"]
   idp["Identity provider"]
   ksurl["Key set URL"]
   kms["KMS or Vault"]
@@ -63,9 +63,9 @@ flowchart LR
   browser or device.
 - **E. Malicious key set server.** Controls the key set URL or the network
   path to it, and serves its own keys or an older key set.
-- **F. Insider with config access.** Can change pqproxy config or Helm values.
+- **F. Insider with config access.** Can change pquantproxy config or Helm values.
 
-## What pqproxy protects
+## What pquantproxy protects
 
 **Forged tokens and SAML responses are rejected.** At an enforced guard, a
 token or SAML response is accepted only if it carries either:
@@ -91,7 +91,7 @@ are outside profile B.
 
 Other protections:
 
-- Traffic between clients and pqproxy can't be decrypted later (A): the
+- Traffic between clients and pquantproxy can't be decrypted later (A): the
   handshake uses ML-KEM, and `pq-only` refuses classical-only clients.
 - Spoofed `PQ-Verified-*` headers from clients are removed before the app
   sees them (C).
@@ -100,19 +100,19 @@ Other protections:
   the last good set on disk.
 - A countersignature can't be reused for a different token, use or IdP, and
   stops working when it expires.
-- The decision log and `pqproxy report` never contain tokens. Subjects are
+- The decision log and `pquantproxy report` never contain tokens. Subjects are
   written only as HMAC-SHA256 values, and only when you set a subject key.
 - A signing key from one IdP's key set is never accepted for another IdP.
 
-## What pqproxy does not protect
+## What pquantproxy does not protect
 
 Be honest with your auditors about these:
 
-- **Traffic recorded before you deployed pqproxy.** Nothing can fix that.
+- **Traffic recorded before you deployed pquantproxy.** Nothing can fix that.
 - **Requests the guard never sees.** A gateway only asks the guard about
   the routes you wire up, and only sends the body when you ask it to. SAML
   and WS-Federation forms on a route without `forms: true` (Kubernetes) or
-  body forwarding (other gateways) pass unchecked. `pqproxy coverage` shows
+  body forwarding (other gateways) pass unchecked. `pquantproxy coverage` shows
   which routes the guard has seen.
 - **Classical hops.** Edge to IdP, and gateway or guard to app, are classical
   unless they stay on one pod or host. If they cross a network, they can be
@@ -132,10 +132,10 @@ Be honest with your auditors about these:
   Only the POST binding is countersigned. The others get TLS protection only.
 - **Apps that don't check the classical signature against the token's
   issuer.** Per-IdP policy assumes the app still verifies the IdP's own
-  signature and issuer. pqproxy adds a check; it doesn't replace the app's.
+  signature and issuer. pquantproxy adds a check; it doesn't replace the app's.
 - **Insiders with config access (F)** can switch an IdP to `monitor` or
   `off`. Every policy change is written to the decision log, and
-  `pqproxy report` shows it, but nothing stops it.
+  `pquantproxy report` shows it, but nothing stops it.
 
 ## STRIDE by component
 
@@ -201,7 +201,7 @@ D: denial of service, E: elevation of privilege.
 | T: typo silently disables a check | Unknown fields are errors with a suggestion | `TestUnknownFieldSuggestion`, `TestErrorGolden` |
 | T: bad config pushed at runtime | Reload keeps the old config on failure | `TestReloadFailureKeepsOldConfig`, `TestFailureBadConfig` |
 | R: policy changed without trace | Policy changes written to the decision log | `TestPolicyChangeLines`, `TestReloadSuccessAndPolicyChange` |
-| E: gateway set to fail open in front of an enforced guard | `pqproxy check`, the Helm chart and `init` set fail-closed whenever any route enforces | `TestEnforcesAndFailOpenSafe`, `TestCheckExplainsGatewayFailureMode` |
+| E: gateway set to fail open in front of an enforced guard | `pquantproxy check`, the Helm chart and `init` set fail-closed whenever any route enforces | `TestEnforcesAndFailOpenSafe`, `TestCheckExplainsGatewayFailureMode` |
 
 ## Assumptions
 
@@ -211,7 +211,7 @@ D: denial of service, E: elevation of privilege.
 - The SLH-DSA root private key is kept offline or in a KMS, and only the
   people who run the key ceremony can use it.
 - Clocks are within the configured skew (default 60 seconds).
-- Go's `crypto/mldsa`, `crypto/tls` and circl's SLH-DSA are correct. pqproxy
+- Go's `crypto/mldsa`, `crypto/tls` and circl's SLH-DSA are correct. pquantproxy
   checks them against NIST ACVP and Wycheproof vectors (`make vectors`).
 
 ## Residual risks
@@ -219,9 +219,9 @@ D: denial of service, E: elevation of privilege.
 - ML-DSA is new. If a weakness in lattice signatures appears, switch the
   signing algorithm to SLH-DSA (hash-based) for affected routes. The key set
   root is SLH-DSA already.
-- pqproxy has **not had an external security audit yet**.
+- pquantproxy has **not had an external security audit yet**.
 - Hosted IdPs may change token endpoint paths or response shapes; a change
   shows up as `missing` in monitor mode before it breaks
   enforcement.
 
-Report a vulnerability: see [SECURITY.md](https://github.com/sullom101/pqproxy/blob/main/SECURITY.md).
+Report a vulnerability: see [SECURITY.md](https://github.com/sullom101/pquantproxy/blob/main/SECURITY.md).

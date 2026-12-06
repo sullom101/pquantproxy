@@ -31,7 +31,7 @@ func ParseSPKI(der []byte) ([]byte, Algorithm, error) {
 	}
 	alg, ok := algByOID[s.Algorithm.Algorithm.String()]
 	if !ok {
-		return nil, "", fmt.Errorf("the public key has algorithm %s, which pqproxy does not support", s.Algorithm.Algorithm)
+		return nil, "", fmt.Errorf("the public key has algorithm %s, which pquantproxy does not support", s.Algorithm.Algorithm)
 	}
 	if len(s.Algorithm.Parameters.FullBytes) != 0 {
 		return nil, "", errors.New("post-quantum public keys must have no algorithm parameters")

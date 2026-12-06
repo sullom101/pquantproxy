@@ -5,18 +5,18 @@ weight: 10
 
 Every guard writes one JSON line for each decision it makes, each policy
 rule whose mode changes, and each key set it starts using. The decision
-log is the record `pqproxy report` reads, and the first place to look when
+log is the record `pquantproxy report` reads, and the first place to look when
 a login is blocked.
 
 ## Turn it on
 
 ```yaml
 decision_log:
-  path: /var/log/pqproxy/decisions.jsonl   # default: stdout
+  path: /var/log/pquantproxy/decisions.jsonl   # default: stdout
   max_size: 100MiB                         # rotate at this size (default 100MiB, at least 1MiB)
   max_files: 10                            # rotated files kept (default 10)
   sample_allowed: 1                        # share of allowed decisions written (default 1)
-  subject_hmac_key_file: /etc/pqproxy/subject.key   # optional
+  subject_hmac_key_file: /etc/pquantproxy/subject.key   # optional
 ```
 
 | Setting | Default | What it does |
@@ -28,7 +28,7 @@ decision_log:
 | `subject_hmac_key_file` | none | If set, subjects are written as HMAC-SHA256 with this key. Otherwise subjects are left out |
 
 Changing `decision_log` needs a restart: the log stays open for the life
-of the process. `pqproxy check` warns (`decision-log-stdout`) when a
+of the process. `pquantproxy check` warns (`decision-log-stdout`) when a
 production-looking guard logs to stdout.
 
 ## Line types
@@ -66,7 +66,7 @@ Empty fields are left out.
 
 ### `policy_change`
 
-Written when a rule's mode changes, for example after `pqproxy enforce`
+Written when a rule's mode changes, for example after `pquantproxy enforce`
 and a reload. `old_mode` is empty for a new rule; `new_mode` is empty for
 a removed one.
 
@@ -103,8 +103,8 @@ one user across lines without storing who they are. Only someone with the
 key can check whether a given user appears.
 
 ```sh
-head -c 32 /dev/urandom | base64 > /etc/pqproxy/subject.key
-chmod 600 /etc/pqproxy/subject.key
+head -c 32 /dev/urandom | base64 > /etc/pquantproxy/subject.key
+chmod 600 /etc/pquantproxy/subject.key
 ```
 
 The key file must hold at least 32 bytes (a trailing newline is ignored).
@@ -114,17 +114,17 @@ different guards.
 
 ## Rotation
 
-When the next line would take the file past `max_size`, pqproxy renames
+When the next line would take the file past `max_size`, pquantproxy renames
 `decisions.jsonl` to `decisions.jsonl.1`, shifts older files up
 (`.1` to `.2` and so on), deletes the one past `max_files`, and starts a
-new file. pqproxy does not compress rotated files. If you compress them
-with another tool, `pqproxy report` still reads them: it detects gzip by
+new file. pquantproxy does not compress rotated files. If you compress them
+with another tool, `pquantproxy report` still reads them: it detects gzip by
 content, whatever the file name.
 
 Use a glob that catches the rotated files:
 
 ```sh
-pqproxy report -logs '/var/log/pqproxy/decisions.jsonl*' -config pqproxy.yaml
+pquantproxy report -logs '/var/log/pquantproxy/decisions.jsonl*' -config pquantproxy.yaml
 ```
 
 ## Sampling
@@ -147,12 +147,12 @@ Up to 10,000 lines can wait. When the queue is full:
 4. denies and policy changes are always queued.
 
 A failed write (for example, a full disk) loses only that line. Each lost
-line counts in `pqproxy_decision_log_dropped_total{outcome}`, and a
-warning is logged at most once a minute. The `PqproxyDecisionLogDropping`
+line counts in `pquantproxy_decision_log_dropped_total{outcome}`, and a
+warning is logged at most once a minute. The `PquantproxyDecisionLogDropping`
 alert fires after 10 minutes of drops. Fix: free disk space or give the
 log its own volume.
 
-On SIGTERM, pqproxy writes every queued line before it exits.
+On SIGTERM, pquantproxy writes every queued line before it exits.
 
 ## Reading it by hand
 
@@ -164,4 +164,4 @@ jq -r 'select(.type=="decision" and .outcome=="deny") | .reason' decisions.jsonl
 jq -r 'select(.outcome=="monitor_pass") | "\(.idp) \(.route) \(.client_id)"' decisions.jsonl | sort | uniq -c
 ```
 
-For anything longer, use [`pqproxy report`](/docs/evidence/report/).
+For anything longer, use [`pquantproxy report`](/docs/evidence/report/).

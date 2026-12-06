@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // BenchmarkEvaluate decides with 20 rules where only the last matches,

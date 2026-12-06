@@ -100,10 +100,10 @@ func TestRelativeLinks(t *testing.T) {
 
 func TestSlug(t *testing.T) {
 	for in, want := range map[string]string{
-		"Can signatures wait?":            "can-signatures-wait",
-		"Enforce · Policy · Evidence":     "enforce--policy--evidence",
-		"OAuth 2.0 and OpenID Connect":    "oauth-20-and-openid-connect",
-		"`pqproxy check` looks like this": "pqproxy-check-looks-like-this",
+		"Can signatures wait?":                "can-signatures-wait",
+		"Enforce · Policy · Evidence":         "enforce--policy--evidence",
+		"OAuth 2.0 and OpenID Connect":        "oauth-20-and-openid-connect",
+		"`pquantproxy check` looks like this": "pquantproxy-check-looks-like-this",
 	} {
 		if got := slug(strings.ReplaceAll(in, "`", "")); got != want {
 			t.Errorf("slug(%q) = %q, want %q", in, got, want)

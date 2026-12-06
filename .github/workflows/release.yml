@@ -47,7 +47,7 @@ jobs:
       - name: Attest image SBOMs
         run: |
           set -euo pipefail
-          for image in pqproxy pqproxy-fips; do
+          for image in pquantproxy pquantproxy-fips; do
             ref="ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}:${GITHUB_REF_NAME#v}"
             digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')
             syft "ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}@${digest}" -o spdx-json="sbom-${image}.spdx.json" --quiet
@@ -91,7 +91,7 @@ jobs:
         with:
           cosign-release: v3.1.6
       - name: Package
-        run: helm package charts/pqproxy --destination dist-chart
+        run: helm package charts/pquantproxy --destination dist-chart
       - name: Sign
         run: |
           set -euo pipefail

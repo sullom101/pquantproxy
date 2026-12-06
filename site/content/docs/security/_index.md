@@ -3,19 +3,19 @@ title: "Security"
 weight: 80
 ---
 
-pqproxy sits on the login path, so you should be able to check what it
+pquantproxy sits on the login path, so you should be able to check what it
 protects, how, and what it leaves to you. This section has the details.
-pqproxy has **not had an external security audit yet**; every mitigation in
+pquantproxy has **not had an external security audit yet**; every mitigation in
 the threat model names the test that proves it, so you can run them
 yourself.
 
 | Page | What it covers |
 | --- | --- |
-| [Threat model](/docs/security/threat-model/) | Assets, trust boundaries, attacker profiles, what pqproxy protects and what it doesn't, STRIDE tables with test names |
-| [Cryptography](/docs/security/crypto/) | Every algorithm, parameter and encoding pqproxy uses, and why |
+| [Threat model](/docs/security/threat-model/) | Assets, trust boundaries, attacker profiles, what pquantproxy protects and what it doesn't, STRIDE tables with test names |
+| [Cryptography](/docs/security/crypto/) | Every algorithm, parameter and encoding pquantproxy uses, and why |
 | [Verify a release](/docs/security/verify-release/) | Check signatures, checksums, SBOMs and SLSA provenance before you run a binary or image |
 | [Report a vulnerability](/docs/security/reporting/) | How to report privately, what to expect, scope and safe harbor |
-| [FIPS build](/docs/security/fips/) | The `pqproxy-fips` variant built with the Go Cryptographic Module, and what it changes |
+| [FIPS build](/docs/security/fips/) | The `pquantproxy-fips` variant built with the Go Cryptographic Module, and what it changes |
 
 ## In short
 

@@ -12,9 +12,9 @@ against a real NGINX with two guards.
 ## 1. Generate the config
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy run -config pq-guard/pqproxy.yaml
+pquantproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy check -config pq-guard/pquantproxy.yaml
+pquantproxy run -config pq-guard/pquantproxy.yaml
 ```
 
 The guard listens for forward-auth on loopback:
@@ -24,7 +24,7 @@ authz:
   http_listen: 127.0.0.1:8080
 ```
 
-## 2. Merge `nginx-pqproxy.conf`
+## 2. Merge `nginx-pquantproxy.conf`
 
 The `map` goes in the `http` block; the rest goes in the `server` block for
 your app. Replace `http://app` with your app's address.
@@ -37,7 +37,7 @@ map $pq_auth $pq_auth_or_original { "" $http_authorization; default $pq_auth; }
 # Post-quantum tokens make large headers; NGINX's default buffers (8k) are too small.
 large_client_header_buffers 4 16k;
 
-location = /_pqproxy {
+location = /_pquantproxy {
     internal;
     proxy_pass http://127.0.0.1:8080/authz;
     proxy_pass_request_body off;
@@ -45,12 +45,12 @@ location = /_pqproxy {
     proxy_set_header X-Original-Method $request_method;
     proxy_set_header X-Original-URI $request_uri;
     proxy_set_header X-Original-Host $host;
-    proxy_buffer_size 16k;   # pqproxy answers with the unwrapped token
+    proxy_buffer_size 16k;   # pquantproxy answers with the unwrapped token
     proxy_buffers 8 16k;     # NGINX refuses to start if these are smaller than proxy_buffer_size
 }
 
 location / {
-    auth_request /_pqproxy;
+    auth_request /_pquantproxy;
     auth_request_set $pq_auth $upstream_http_x_pq_authorization;
     auth_request_set $pq_kid  $upstream_http_pq_verified_kid;
     auth_request_set $pq_by   $upstream_http_pq_verified_by;
@@ -88,12 +88,12 @@ your guard accepts: 16k for ML-DSA, 32k when SLH-DSA is accepted. Two
 settings matter:
 
 - `large_client_header_buffers` for the request from the client. Too small,
-  and NGINX refuses the request before pqproxy sees it.
-- `proxy_buffer_size` on the `/_pqproxy` location, because the guard's
+  and NGINX refuses the request before pquantproxy sees it.
+- `proxy_buffer_size` on the `/_pquantproxy` location, because the guard's
   answer carries the unwrapped token.
 
-`pqproxy check` reads `large_client_header_buffers` from
-`nginx-pqproxy.conf` next to the config and warns if it is too small. Fix:
+`pquantproxy check` reads `large_client_header_buffers` from
+`nginx-pquantproxy.conf` next to the config and warns if it is too small. Fix:
 
 ```nginx
 large_client_header_buffers 4 32k;
@@ -105,14 +105,14 @@ The CI setup uses an `upstream` with two guards and moves to the next one
 on errors:
 
 ```nginx
-upstream pqproxy_guards {
+upstream pquantproxy_guards {
     server 10.0.12.21:8080 max_fails=1 fail_timeout=5s;
     server 10.0.12.22:8080 max_fails=1 fail_timeout=5s;
 }
 
-location = /_pqproxy {
+location = /_pquantproxy {
     internal;
-    proxy_pass http://pqproxy_guards/authz;
+    proxy_pass http://pquantproxy_guards/authz;
     # ... the same proxy_set_header lines as above ...
     proxy_next_upstream error timeout;
 }
@@ -134,7 +134,7 @@ request fails. That is the right behavior once anything enforces. In
 monitor mode, it means a guard outage still stops traffic, so run at least
 two guards.
 
-On a deny, NGINX answers 401 or 403 itself. To send pqproxy's JSON body to
+On a deny, NGINX answers 401 or 403 itself. To send pquantproxy's JSON body to
 clients, add `error_page 401 403 = @pq_denied` and a named location that
 returns it.
 
@@ -145,7 +145,7 @@ NGINX. They pass with no decision, even in enforce mode. If the app takes
 SAML logins, send its ACS path to an inline guard instead:
 
 ```sh
-pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
+pquantproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
   -app-host app.example.com -app-url http://127.0.0.1:3000 -listen 127.0.0.1:8443
 ```
 

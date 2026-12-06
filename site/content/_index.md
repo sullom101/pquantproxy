@@ -1,12 +1,12 @@
 ---
-title: "pqproxy"
+title: "pquantproxy"
 ---
 
-# pqproxy
+# pquantproxy
 
 **One post-quantum login policy across every identity provider you run, and the evidence to prove it is enforced.**
 
-pqproxy puts post-quantum signatures on your logins without changing your
+pquantproxy puts post-quantum signatures on your logins without changing your
 identity providers (IdPs) or your apps. An **edge** next to each IdP
 countersigns the tokens and SAML responses it issues. A **guard** in front
 of your APIs checks them. You decide, per IdP and per route, whether a
@@ -17,9 +17,9 @@ Envoy, a guard and a test API on your laptop with Docker Compose.
 
 ## Enforce
 
-APIs behind a pqproxy guard accept a login (an OIDC or OAuth token, a SAML
+APIs behind a pquantproxy guard accept a login (an OIDC or OAuth token, a SAML
 or WS-Federation response, or a SCIM call) only if it carries a valid
-post-quantum signature. That is either a pqproxy countersignature from the
+post-quantum signature. That is either a pquantproxy countersignature from the
 edge, or a native ML-DSA token signed by the IdP itself. The guard plugs
 into Envoy and Istio (ext_authz), NGINX, Traefik and Caddy (forward-auth),
 or runs as a reverse proxy on a plain VM.
@@ -29,14 +29,14 @@ or runs as a reverse proxy on a plain VM.
 One policy covers every IdP you run. For example: enforce for your staff
 IdP, monitor a partner's SAML, enforce SCIM everywhere. Rules match on IdP,
 route, protocol, client, host and path. Start everything in monitor, then
-switch one IdP or route at a time with `pqproxy enforce`. Changes apply
-without a restart, and `pqproxy monitor` undoes them.
+switch one IdP or route at a time with `pquantproxy enforce`. Changes apply
+without a restart, and `pquantproxy monitor` undoes them.
 
 ## Evidence
 
 Every decision goes to a decision log and to Prometheus metrics.
-`pqproxy coverage` shows live, per IdP and route, how much traffic is
-post-quantum signed and whether it is ready to enforce. `pqproxy report`
+`pquantproxy coverage` shows live, per IdP and route, how much traffic is
+post-quantum signed and whether it is ready to enforce. `pquantproxy report`
 turns the decision logs into a dated evidence report for buyers, auditors
 and the CNSA 2.0 vendor questionnaire.
 
@@ -51,5 +51,5 @@ and the CNSA 2.0 vendor questionnaire.
 | Check what it protects and what it doesn't | [Threat model](/docs/security/threat-model/) |
 | Get quick answers | [FAQ](/docs/faq/) |
 
-pqproxy is open source under the Apache-2.0 license. It has not had an
+pquantproxy is open source under the Apache-2.0 license. It has not had an
 external security audit yet.

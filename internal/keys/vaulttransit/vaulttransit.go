@@ -21,8 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
 )
 
 // Poll is how often the key is re-read to pick up a new latest version.
@@ -73,7 +73,7 @@ type keyResp struct {
 	} `json:"data"`
 }
 
-// algorithm maps a Transit key type to a pqproxy algorithm.
+// algorithm maps a Transit key type to a pquantproxy algorithm.
 func algorithm(typ, paramSet string) (keys.Algorithm, error) {
 	switch strings.ToLower(typ) {
 	case "ml-dsa":
@@ -153,7 +153,7 @@ func (s *Signer) Refresh(ctx context.Context) error {
 		return fmt.Errorf("transit key %s/%s version %d: %w", s.mount, s.key, n, err)
 	}
 	v := &version{s: s, n: n, pub: pk}
-	probe := []byte("pqproxy startup probe")
+	probe := []byte("pquantproxy startup probe")
 	sig, err := v.Sign(ctx, probe)
 	if err != nil {
 		return fmt.Errorf("test signature with Transit key %s/%s failed: %w", s.mount, s.key, err)

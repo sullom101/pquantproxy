@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 root=$(pwd)
 dir=deploy/compose/integration
 run="$dir/.run"
-compose=(docker compose -p pqproxy-it -f "$dir/compose.yaml" --env-file "$dir/test-credentials.env")
+compose=(docker compose -p pquantproxy-it -f "$dir/compose.yaml" --env-file "$dir/test-credentials.env")
 
 if ! docker info >/dev/null 2>&1; then
   echo "integration: Docker is not running. Start Docker and try again." >&2
@@ -40,7 +40,7 @@ trap cleanup EXIT INT TERM
 
 echo "integration: making keys, roots and certificates"
 mkdir -p "$run/bin"
-go build -o "$run/bin/" ./cmd/pqproxy ./test/integration/itsetup
+go build -o "$run/bin/" ./cmd/pquantproxy ./test/integration/itsetup
 "$run/bin/itsetup" gen -src "$dir" -out "$run/files"
 
 echo "integration: building the test image"
@@ -50,12 +50,12 @@ echo "integration: starting Vault and storing the edge-vault signing seed"
 "${compose[@]}" up -d --wait vault
 VAULT_TOKEN=$(sed -n 's/^VAULT_DEV_ROOT_TOKEN=//p' "$dir/test-credentials.env")
 VAULT_ADDR=http://127.0.0.1:18200 VAULT_TOKEN="$VAULT_TOKEN" \
-  "$run/bin/pqproxy" keys generate -vault-kv secret/pqproxy/edge-vault
+  "$run/bin/pquantproxy" keys generate -vault-kv secret/pquantproxy/edge-vault
 
 echo "integration: starting the rest of the stack"
 "${compose[@]}" up -d --wait --wait-timeout 300 keycloak
 "${compose[@]}" up -d
 
 echo "integration: running the tests"
-IT_ROOT="$root" IT_PQPROXY="$root/$run/bin/pqproxy" \
+IT_ROOT="$root" IT_PQUANTPROXY="$root/$run/bin/pquantproxy" \
   go test -tags integration -count=1 -timeout 13m -run "${IT_RUN:-.}" -v ./test/integration/

@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Wire constants.
@@ -78,17 +78,17 @@ var (
 	ErrNotYetValid     = errors.New("not_yet_valid")
 	ErrLifetimeTooLong = errors.New("lifetime_too_long")
 
-	// ErrV1 is a pqproxy 0.2 value. It counts as malformed.
+	// ErrV1 is a pq-auth-proxy 0.2 value. It counts as malformed.
 	ErrV1 = fmt.Errorf("%w: %s", ErrMalformed, V1Hint)
 )
 
-// V1Prefix starts every pqproxy 0.2 countersignature and wrapped token.
+// V1Prefix starts every pq-auth-proxy 0.2 countersignature and wrapped token.
 const V1Prefix = "pqv1."
 
-// V1Hint is logged when a pqproxy 0.2 value arrives.
-const V1Hint = "this is a pqproxy 0.2 countersignature; upgrade the edge"
+// V1Hint is logged when a pq-auth-proxy 0.2 value arrives.
+const V1Hint = "this is a pq-auth-proxy 0.2 countersignature; upgrade the edge"
 
-// IsV1 reports whether v is a pqproxy 0.2 countersignature or wrapped token.
+// IsV1 reports whether v is a pq-auth-proxy 0.2 countersignature or wrapped token.
 func IsV1(v string) bool { return strings.HasPrefix(v, V1Prefix) }
 
 var reasons = []error{ErrMalformed, ErrAlgNotAllowed, ErrUnknownKID, ErrBadSignature, ErrTokenMismatch, ErrWrongUse, ErrExpired, ErrNotYetValid, ErrLifetimeTooLong}

@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/slhdsa"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/slhdsa"
 )
 
 // The wire-format vectors live with the other known-answer vectors so that
 // pkg/verify (and other implementations) can test against the same file.
-var vectorsPath = filepath.Join("..", "..", "test", "vectors", "pqproxy", "countersig-v2.json")
+var vectorsPath = filepath.Join("..", "..", "test", "vectors", "pquantproxy", "countersig-v2.json")
 
 // VectorFile is the layout of countersig-v2.json.
 type VectorFile struct {
@@ -149,7 +149,7 @@ func generateVectors(t *testing.T) VectorFile {
 		{Name: "lifetime too long", Value: vecToken, Countersig: sign(ml65, vecToken, short), Expect: bearer, Result: "lifetime_too_long"},
 	}
 	return VectorFile{
-		Description: "pqproxy countersignature v2 wire-format vectors. Each case gives a value and its countersignature (or the wrapped form), the verifier settings, and the expected result: \"ok\" or the decision reason.",
+		Description: "pquantproxy countersignature v2 wire-format vectors. Each case gives a value and its countersignature (or the wrapped form), the verifier settings, and the expected result: \"ok\" or the decision reason.",
 		Keys: []VectorKey{
 			{KID: ml65.KID(), Alg: string(ml65.Algorithm()), Pub: base64.RawURLEncoding.EncodeToString(ml65.Public().Raw)},
 			{KID: ml87.KID(), Alg: string(ml87.Algorithm()), Pub: base64.RawURLEncoding.EncodeToString(ml87.Public().Raw)},

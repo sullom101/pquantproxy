@@ -1,0 +1,17 @@
+What this proxy will do
+
+  Signs with key <kid> (ML-DSA-65), kept in AWS KMS as alias/pquantproxy-edge.
+  Listens on 127.0.0.1:8443. Clients must use post-quantum key exchange (ML-KEM); others are refused.
+  - Route login (login.test/): identity provider okta at <idp-a> or <idp-b>.
+      Adds a post-quantum countersignature to every token and SAML login it issues.
+
+Problems that stop it from starting
+
+  None.
+
+Things to look at
+
+  1. <dir>/tls/cert.pem is the self-signed test certificate. Browsers and clients will not trust it.
+     Fix: Replace cert and key under tls.certificates with a real certificate before going live.
+
+OK  It will start. 1 thing(s) to look at.

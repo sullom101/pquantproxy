@@ -1,5 +1,5 @@
-// Package v1 reads pqproxy 0.2 (version 1) configuration files. It exists
-// only so "pqproxy config migrate" can convert them to version 2; nothing
+// Package v1 reads pq-auth-proxy 0.2 (version 1) configuration files. It exists
+// only so "pquantproxy config migrate" can convert them to version 2; nothing
 // runs from a version 1 config any more.
 //
 // Original description of the format:

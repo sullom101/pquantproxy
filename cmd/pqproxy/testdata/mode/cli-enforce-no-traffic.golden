@@ -1,3 +1,0 @@
-Not switching route reports to enforce:
-  - The guards checked no requests for route reports in the last 24 hours, so pqproxy cannot tell who would be blocked.
-Fix these first, or run again with -force if you accept the risk. Nothing was changed.

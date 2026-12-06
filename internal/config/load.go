@@ -78,11 +78,11 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("cannot read the config file: %w", err)
 	}
 	if len(data) > MaxFileSize {
-		return nil, &Error{File: path, Problems: []Problem{{Problem: "the file is larger than 1 MiB", Fix: "a pqproxy config is a few kilobytes; check that this is the right file"}}}
+		return nil, &Error{File: path, Problems: []Problem{{Problem: "the file is larger than 1 MiB", Fix: "a pquantproxy config is a few kilobytes; check that this is the right file"}}}
 	}
 	format, err := FormatOf(path)
 	if err != nil {
-		return nil, &Error{File: path, Problems: []Problem{{Problem: err.Error(), Fix: "name the file pqproxy.yaml or pqproxy.json"}}}
+		return nil, &Error{File: path, Problems: []Problem{{Problem: err.Error(), Fix: "name the file pquantproxy.yaml or pquantproxy.json"}}}
 	}
 	dir, _ := filepath.Abs(filepath.Dir(path))
 	c, err := Parse(data, format, dir, os.LookupEnv)
@@ -117,7 +117,7 @@ func Parse(data []byte, format, dir string, lookup func(string) (string, bool)) 
 		return nil, &Error{Problems: []Problem{{Problem: err.Error(), Fix: "fix the " + strings.ToUpper(format) + " syntax at the place shown"}}}
 	}
 	if raw == nil {
-		return nil, &Error{Problems: []Problem{{Problem: "the file is empty", Fix: "start from: pqproxy config print-defaults"}}}
+		return nil, &Error{Problems: []Problem{{Problem: "the file is empty", Fix: "start from: pquantproxy config print-defaults"}}}
 	}
 	var probs []Problem
 	checkShape(raw, reflect.TypeFor[Config](), "", &probs)
@@ -138,7 +138,7 @@ func Parse(data []byte, format, dir string, lookup func(string) (string, bool)) 
 		if tags.secret {
 			v, missing := expand(*s, lookup)
 			for _, m := range missing {
-				probs = append(probs, Problem{field, fmt.Sprintf("environment variable %s is not set", m), fmt.Sprintf("export %s=<value> before starting pqproxy, or write the value here directly", m)})
+				probs = append(probs, Problem{field, fmt.Sprintf("environment variable %s is not set", m), fmt.Sprintf("export %s=<value> before starting pquantproxy, or write the value here directly", m)})
 			}
 			*s = v
 		} else if strings.Contains(*s, "${") {

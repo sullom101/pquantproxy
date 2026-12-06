@@ -1,4 +1,4 @@
-# pqproxy developer targets. Works with GNU make 3.81+ on Linux and macOS.
+# pquantproxy developer targets. Works with GNU make 3.81+ on Linux and macOS.
 # Run `make help` for a short list.
 
 SHELL := /usr/bin/env bash
@@ -18,7 +18,7 @@ LDFLAGS  := -s -w -buildid= -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 FUZZTIME ?= 10m
 SMOKETIME ?= 20s
 COMPOSE  ?= docker compose
-IMAGE    ?= pqproxy:dev
+IMAGE    ?= pquantproxy:dev
 
 .PHONY: help
 help: ## Show this list
@@ -106,7 +106,7 @@ docs-serve: ## Serve the docs site locally
 check: lint deps vuln test vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
 
 .PHONY: image
-image: ## Build the local image pqproxy:dev
+image: ## Build the local image pquantproxy:dev
 	docker build --load -t $(IMAGE) .
 
 .PHONY: integration

@@ -3,33 +3,33 @@ title: "Rollout"
 weight: 5
 ---
 
-A safe rollout never blocks a login you didn't expect to block. pqproxy is
+A safe rollout never blocks a login you didn't expect to block. pquantproxy is
 built for that order: look first, then watch, then enforce one IdP or
 route at a time, and keep the evidence.
 
 ```mermaid
 flowchart LR
-  scan["Day 0<br/>pqproxy scan"] --> mon["Deploy in monitor<br/>pqproxy init"]
-  mon --> cov["Watch coverage<br/>pqproxy coverage"]
+  scan["Day 0<br/>pquantproxy scan"] --> mon["Deploy in monitor<br/>pquantproxy init"]
+  mon --> cov["Watch coverage<br/>pquantproxy coverage"]
   cov --> fix["Fix the clients<br/>that pass unsigned"]
   fix --> cov
-  cov --> enf["Enforce per IdP or route<br/>pqproxy enforce"]
-  enf --> rep["Evidence<br/>pqproxy report"]
-  enf -. "rollback" .-> back["pqproxy monitor"]
+  cov --> enf["Enforce per IdP or route<br/>pquantproxy enforce"]
+  enf --> rep["Evidence<br/>pquantproxy report"]
+  enf -. "rollback" .-> back["pquantproxy monitor"]
 ```
 
 ## Day 0: scan
 
-See what is classical today. `pqproxy scan` is read-only and never sends
+See what is classical today. `pquantproxy scan` is read-only and never sends
 credentials.
 
 ```bash
-pqproxy scan -issuer https://login.example.com/realms/corp \
+pquantproxy scan -issuer https://login.example.com/realms/corp \
   -endpoint https://api.example.com -cbom crypto.cdx.json
 ```
 
 It reports how your IdP signs tokens, which TLS key exchange each endpoint
-accepts, and a "What a pqproxy rollout here needs" list. Add
+accepts, and a "What a pquantproxy rollout here needs" list. Add
 `-probe-headers` to find each endpoint's request header limit (this sends
 a few test requests). Countersignatures need headers of about 8 KB; the
 scan tells you which proxies to raise. See [Scan](/docs/scan/).
@@ -41,14 +41,14 @@ start in **monitor** by default: nothing is blocked, every decision is
 logged.
 
 ```bash
-pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
-pqproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle
-pqproxy check -config pq-guard/pqproxy.yaml
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
+pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle
+pquantproxy check -config pq-guard/pquantproxy.yaml
 ```
 
 `init edge` writes a `trust-bundle/` folder to copy to the guards. `init
 guard` writes the gateway snippet next to the config. Fix every item
-`pqproxy check` lists before you go on. Run at least two guards (the Helm
+`pquantproxy check` lists before you go on. Run at least two guards (the Helm
 chart runs three). Gateway-specific steps: [Gateways](/docs/gateways/);
 IdP-specific steps: [IdPs](/docs/idps/).
 
@@ -58,7 +58,7 @@ Send real traffic through for a while (a full business cycle, including
 nightly and monthly jobs, is a good minimum). Then:
 
 ```bash
-pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090
 ```
 
 ```text
@@ -81,7 +81,7 @@ Each monitor pass is a client that would be blocked. Common causes:
 | What you see | Usual cause | Fix |
 | --- | --- | --- |
 | A client logs in without going through the edge | It calls the IdP directly | Point it at the edge's address instead of the IdP's |
-| A batch or SCIM job | Long-lived token, no edge in the path | Put an egress beside it: `pqproxy init egress -dir pq-out -target https://api.example.com` |
+| A batch or SCIM job | Long-lived token, no edge in the path | Put an egress beside it: `pquantproxy init egress -dir pq-out -target https://api.example.com` |
 | A whole IdP is unsigned | Its edge is missing or its token paths differ | Check the edge's `token_paths` on the [IdP page](/docs/idps/) |
 | Reason `unknown_kid` | The guard doesn't have the edge's current key | Check the key set URL and pinned roots; see [rotation](/docs/keys/rotation/) |
 
@@ -99,11 +99,11 @@ policy:
 ## Step 4: enforce, one IdP or route at a time
 
 ```bash
-pqproxy enforce -config pqproxy.yaml -idp corp \
+pquantproxy enforce -config pquantproxy.yaml -idp corp \
   -admin http://guard-1:9090,http://guard-2:9090
 ```
 
-`pqproxy enforce` edits the config in place (comments and layout are kept)
+`pquantproxy enforce` edits the config in place (comments and layout are kept)
 and refuses, without changing anything, when:
 
 - a guard's `/coverage` can't be read, or no admin address is known;
@@ -118,23 +118,23 @@ Use `-force` only if you accept that risk. You can target `-route NAME`,
 route mode or an earlier rule still wins for some requests, the command
 prints a note.
 
-The command prints how to apply the change. A running pqproxy re-reads the
+The command prints how to apply the change. A running pquantproxy re-reads the
 file within `reload_interval` (default 30s); to apply it at once:
 
 ```bash
-kill -HUP $(pgrep -x pqproxy)
+kill -HUP $(pgrep -x pquantproxy)
 # On Kubernetes:
-helm upgrade pqproxy charts/pqproxy --reuse-values --set-file config=pqproxy.yaml
+helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=pquantproxy.yaml
 ```
 
 When any rule enforces, the gateway must fail closed when no guard answers.
-`pqproxy check` tells you, and the Helm chart sets it with
+`pquantproxy check` tells you, and the Helm chart sets it with
 `failureModeAllow: auto`.
 
 ## Step 5: report
 
 ```bash
-pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pqproxy.yaml -out report.html
+pquantproxy report -logs '/var/log/pquantproxy/*.jsonl*' -config pquantproxy.yaml -out report.html
 ```
 
 The report covers the last 30 days by default (`-since`): coverage per IdP,
@@ -144,11 +144,11 @@ the cryptography inventory and the questionnaire mapping. See
 
 ## Rollback
 
-`pqproxy monitor` always works. It needs no coverage data and no replicas:
+`pquantproxy monitor` always works. It needs no coverage data and no replicas:
 
 ```bash
-pqproxy monitor -config pqproxy.yaml -idp corp
-kill -HUP $(pgrep -x pqproxy)
+pquantproxy monitor -config pquantproxy.yaml -idp corp
+kill -HUP $(pgrep -x pquantproxy)
 ```
 
 From then on, requests without a valid post-quantum signature pass and are
@@ -161,16 +161,16 @@ and redeploy. See [failures and restarts](/docs/operations/failures-and-restarts
 
 ## Checklist
 
-- [ ] `pqproxy scan` run against each IdP and API; header limits raised to at least 8 KB (16k for NGINX)
+- [ ] `pquantproxy scan` run against each IdP and API; header limits raised to at least 8 KB (16k for NGINX)
 - [ ] One edge next to each IdP, on the same host or pod
 - [ ] Signing keys in KMS or Vault for production, not local files ([keys](/docs/keys/))
 - [ ] Every IdP in each guard's registry, each with its own issuers
-- [ ] At least 2 guards running; `pqproxy check` shows no problems
+- [ ] At least 2 guards running; `pquantproxy check` shows no problems
 - [ ] Decision log written to a file on a persistent volume, not stdout
 - [ ] Apps reachable only through the gateway and guard (network policy)
 - [ ] Coverage watched for a full business cycle; every monitor pass explained
 - [ ] Gateway set to fail closed once any rule enforces
 - [ ] Alerts on denies, key set age and dropped log lines ([metrics and alerts](/docs/operations/metrics-and-alerts/))
-- [ ] Enforced one IdP or route at a time with `pqproxy enforce`
+- [ ] Enforced one IdP or route at a time with `pquantproxy enforce`
 - [ ] Rollback command written down for the on-call team
-- [ ] First `pqproxy report` generated and stored
+- [ ] First `pquantproxy report` generated and stored

@@ -12,9 +12,9 @@ Traefik.
 ## 1. Generate the config
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway traefik -trust pq-edge/trust-bundle -app-host api.example.com
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy run -config pq-guard/pqproxy.yaml
+pquantproxy init guard -dir pq-guard -gateway traefik -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy check -config pq-guard/pquantproxy.yaml
+pquantproxy run -config pq-guard/pquantproxy.yaml
 ```
 
 The guard listens for forward-auth on loopback:
@@ -26,13 +26,13 @@ authz:
 
 ## 2. Add the middlewares
 
-Add `traefik-pqproxy.yaml` to Traefik's dynamic configuration (file
+Add `traefik-pquantproxy.yaml` to Traefik's dynamic configuration (file
 provider):
 
 ```yaml
 http:
   middlewares:
-    pqproxy:
+    pquantproxy:
       forwardAuth:
         address: http://127.0.0.1:8080/authz
         authResponseHeaders: [Authorization, PQ-Verified-KID, PQ-Verified-By, PQ-IdP, PQ-Monitor-Reason]
@@ -42,7 +42,7 @@ http:
           PQ-Countersig: ""
 ```
 
-Then list both on the router for your app, `pqproxy` first (it needs
+Then list both on the router for your app, `pquantproxy` first (it needs
 `PQ-Countersig`):
 
 ```yaml
@@ -50,7 +50,7 @@ http:
   routers:
     app:
       rule: Host(`api.example.com`)
-      middlewares: [pqproxy, strip-countersig]
+      middlewares: [pquantproxy, strip-countersig]
       service: app
 ```
 
@@ -93,7 +93,7 @@ A countersigned token is a large header: about 4.8 KB for ML-DSA-65 and
 check it with:
 
 ```sh
-pqproxy check -config pq-guard/pqproxy.yaml -gateway-limit 8k
+pquantproxy check -config pq-guard/pquantproxy.yaml -gateway-limit 8k
 ```
 
 ## SAML and WS-Federation forms
@@ -106,7 +106,7 @@ is not tested. If the app takes SAML logins, route its ACS path to an
 [inline guard](/docs/gateways/standalone-vm/):
 
 ```sh
-pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
+pquantproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
   -app-host app.example.com -app-url http://127.0.0.1:3000
 ```
 
@@ -118,5 +118,5 @@ pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
   reached `/authz` without `X-Forwarded-Uri`. Fix: make sure only Traefik's
   `forwardAuth` calls the guard, not a plain proxy route.
 - **The app still sees `PQ-Countersig`.** `strip-countersig` is missing or
-  runs first. Fix: `middlewares: [pqproxy, strip-countersig]`, in that
+  runs first. Fix: `middlewares: [pquantproxy, strip-countersig]`, in that
   order.

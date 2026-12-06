@@ -1,4 +1,4 @@
-# Maps the sections of the pqproxy evidence report to the themes of:
+# Maps the sections of the pquantproxy evidence report to the themes of:
 #   ASD's ACSC, CISA and NSA, "Post-quantum questions to ask your vendors"
 #   (November 2026), and NSA's CNSA 2.0 suite.
 # The document is referred to by title and date only; question numbers are
@@ -47,7 +47,7 @@ themes:
     sections: [2, 4, 5]
     evidence: >-
       Each identity provider and client by name, whether its logins are
-      countersigned by a pqproxy edge or signed natively with ML-DSA, and
+      countersigned by a pquantproxy edge or signed natively with ML-DSA, and
       which still send classical-only tokens.
   - theme: CNSA 2.0 alignment
     sections: [5, 8]

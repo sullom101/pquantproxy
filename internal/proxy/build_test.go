@@ -18,12 +18,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/pqtls"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 // managed builds one gateway process for one organisation: an edge in front
@@ -175,7 +175,7 @@ func TestBuildExplainsMissingSeed(t *testing.T) {
 	cfg, td := gatewayConfig(t, "acme", "http://127.0.0.1:1", "http://127.0.0.1:2")
 	cfg.Signer.Local.Dir = filepath.Join(td, "pub") // public keys only, but there is an edge route
 	_, err := Build(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), Hooks{})
-	if err == nil || !strings.Contains(err.Error(), "pqproxy keys generate") {
+	if err == nil || !strings.Contains(err.Error(), "pquantproxy keys generate") {
 		t.Fatalf("want an error that says how to create a key, got %v", err)
 	}
 	cfg.Signer.Type = "aws-kms"

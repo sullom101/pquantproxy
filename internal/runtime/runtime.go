@@ -1,4 +1,4 @@
-// Package runtime wires a pqproxy process together: it builds the request
+// Package runtime wires a pquantproxy process together: it builds the request
 // handlers from the config, opens the listeners, reloads on SIGHUP or when
 // files change, drains on shutdown, and serves the admin endpoints.
 //
@@ -29,14 +29,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/coverage"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/metrics"
-	"github.com/sullom101/pqproxy/internal/pqtls"
-	"github.com/sullom101/pqproxy/internal/proxy"
-	"github.com/sullom101/pqproxy/internal/tunnel"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/metrics"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/tunnel"
 )
 
 // ShutdownTimeout bounds how long in-flight requests may take to finish
@@ -69,7 +69,7 @@ type state struct {
 	at    time.Time
 }
 
-// Server is a running pqproxy process.
+// Server is a running pquantproxy process.
 type Server struct {
 	opts     Options
 	log      *slog.Logger
@@ -87,7 +87,7 @@ type Server struct {
 	authz     *authzServers
 }
 
-// Run starts pqproxy and blocks until ctx is cancelled and the drain
+// Run starts pquantproxy and blocks until ctx is cancelled and the drain
 // sequence has finished: /readyz fails, then after drain_delay the
 // listeners close, in-flight requests get up to 30 s, and the decision log
 // is flushed.
@@ -387,7 +387,7 @@ func openDecisionLog(c config.DecisionLog, m *metrics.Set, log *slog.Logger) (*d
 		OnWriteError: func(err error) {
 			now := time.Now().Unix()
 			if last := lastWarn.Load(); now-last >= 60 && lastWarn.CompareAndSwap(last, now) {
-				log.Warn("cannot write the decision log; decisions continue but their log lines are lost (see pqproxy_decision_log_dropped_total)", "path", c.Path, "err", err)
+				log.Warn("cannot write the decision log; decisions continue but their log lines are lost (see pquantproxy_decision_log_dropped_total)", "path", c.Path, "err", err)
 			}
 		},
 	}
@@ -463,23 +463,23 @@ func sameDecisionLog(a, b config.DecisionLog) bool {
 // decision log: those need a restart.
 func sameListeners(a, b *config.Config) error {
 	if !sameDecisionLog(a.DecisionLog, b.DecisionLog) {
-		return errors.New("decision_log changed; restart pqproxy to apply that change")
+		return errors.New("decision_log changed; restart pquantproxy to apply that change")
 	}
 	if a.Listen != b.Listen || a.Admin != b.Admin || (a.TLS == nil) != (b.TLS == nil) || a.HasInline() != b.HasInline() {
-		return errors.New("listen, admin or tls was added, removed or moved; restart pqproxy to apply that change")
+		return errors.New("listen, admin or tls was added, removed or moved; restart pquantproxy to apply that change")
 	}
 	if !sameAuthz(a.Authz, b.Authz) {
-		return errors.New("authz changed; restart pqproxy to apply that change")
+		return errors.New("authz changed; restart pquantproxy to apply that change")
 	}
 	if a.TLS != nil && a.TLS.Policy != b.TLS.Policy {
-		return errors.New("tls.policy changed; restart pqproxy to apply that change")
+		return errors.New("tls.policy changed; restart pquantproxy to apply that change")
 	}
 	if len(a.Tunnels) != len(b.Tunnels) {
-		return errors.New("tunnels changed; restart pqproxy to apply that change")
+		return errors.New("tunnels changed; restart pquantproxy to apply that change")
 	}
 	for i := range a.Tunnels {
 		if a.Tunnels[i] != b.Tunnels[i] {
-			return errors.New("tunnels changed; restart pqproxy to apply that change")
+			return errors.New("tunnels changed; restart pquantproxy to apply that change")
 		}
 	}
 	return nil

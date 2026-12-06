@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // File names inside a key folder.
@@ -112,12 +112,12 @@ func Stage(dir string, alg keys.Algorithm, now time.Time) (string, error) {
 		return "", err
 	}
 	if st.NextID != "" {
-		return "", fmt.Errorf("key %s is already staged; promote it first (pqproxy keys rotate --promote -dir %s) or delete the file %s", st.NextID, dir, filepath.Join(dir, NextFile))
+		return "", fmt.Errorf("key %s is already staged; promote it first (pquantproxy keys rotate --promote -dir %s) or delete the file %s", st.NextID, dir, filepath.Join(dir, NextFile))
 	}
 	if alg == "" {
 		pk, ok := st.Lookup(st.ActiveID)
 		if !ok {
-			return "", fmt.Errorf("the folder %s has no active key; create one with: pqproxy keys generate -dir %s", dir, dir)
+			return "", fmt.Errorf("the folder %s has no active key; create one with: pquantproxy keys generate -dir %s", dir, dir)
 		}
 		alg = pk.Alg
 	}
@@ -138,14 +138,14 @@ func Promote(dir string, maxTTL time.Duration, now time.Time, force bool) (oldKI
 		return "", "", err
 	}
 	if st.NextID == "" {
-		return "", "", fmt.Errorf("no key is staged in %s; stage one first with: pqproxy keys rotate --stage -dir %s", dir, dir)
+		return "", "", fmt.Errorf("no key is staged in %s; stage one first with: pquantproxy keys rotate --stage -dir %s", dir, dir)
 	}
 	if _, ok := st.signers[st.NextID]; !ok {
 		return "", "", fmt.Errorf("the staged key %s has no private key file in %s", st.NextID, dir)
 	}
 	if !force {
 		if st.StagedAt.IsZero() {
-			return "", "", fmt.Errorf("the staging time of key %s is unknown, so pqproxy cannot tell whether guards have it yet; add --force if you are sure every guard has the new public key", st.NextID)
+			return "", "", fmt.Errorf("the staging time of key %s is unknown, so pquantproxy cannot tell whether guards have it yet; add --force if you are sure every guard has the new public key", st.NextID)
 		}
 		if ready := st.StagedAt.Add(maxTTL); now.Before(ready) {
 			return "", "", fmt.Errorf("key %s was staged at %s; guards may not have it until %s (staging time + max_ttl %s). Try again after that, or add --force if you are sure every guard has the new public key", st.NextID, st.StagedAt.Format(time.RFC3339), ready.UTC().Format(time.RFC3339), maxTTL)
@@ -170,11 +170,11 @@ func Promote(dir string, maxTTL time.Duration, now time.Time, force bool) (oldKI
 func Load(dir string) (*Store, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read key folder: %w (create keys with: pqproxy keys generate -dir %s)", err, dir)
+		return nil, fmt.Errorf("cannot read key folder: %w (create keys with: pquantproxy keys generate -dir %s)", err, dir)
 	}
 	st := &Store{Dir: dir, signers: map[string]*keys.SoftSigner{}}
 	if _, err := os.Stat(filepath.Join(dir, "alg")); err == nil {
-		return nil, fmt.Errorf("the key folder %s uses the pqproxy 0.2 layout, which 0.3 does not read. Create new keys with: pqproxy keys generate -dir <new folder>, then give guards the new public keys (pqproxy keys export-public)", dir)
+		return nil, fmt.Errorf("the key folder %s uses the pq-auth-proxy 0.2 layout, which 0.3 does not read. Create new keys with: pquantproxy keys generate -dir <new folder>, then give guards the new public keys (pquantproxy keys export-public)", dir)
 	}
 	var pubs []keys.PublicKey
 	seen := map[string]bool{}
@@ -209,7 +209,7 @@ func Load(dir string) (*Store, error) {
 		}
 	}
 	if len(pubs) == 0 {
-		return nil, fmt.Errorf("%w in %s (create one with: pqproxy keys generate -dir %s)", ErrNoKeys, dir, dir)
+		return nil, fmt.Errorf("%w in %s (create one with: pquantproxy keys generate -dir %s)", ErrNoKeys, dir, dir)
 	}
 	if line, err := readLine(dir, ActiveFile); err == nil {
 		st.ActiveID = line
@@ -299,7 +299,7 @@ func loadPub(dir, name, kid string) (keys.PublicKey, error) {
 func algOf(kid string) (keys.Algorithm, error) {
 	i := strings.LastIndexByte(kid, '-')
 	if i < 0 {
-		return "", fmt.Errorf("%q is not a pqproxy key id", kid)
+		return "", fmt.Errorf("%q is not a pquantproxy key id", kid)
 	}
 	prefix := kid[:i]
 	for _, a := range keys.Algorithms() {
@@ -313,7 +313,7 @@ func algOf(kid string) (keys.Algorithm, error) {
 // Signer returns the signer for the active key.
 func (s *Store) Signer() (keys.Signer, error) {
 	if s.ActiveID == "" {
-		return nil, fmt.Errorf("the key folder %s has no active key (the file %q is missing); create one with: pqproxy keys generate -dir %s", s.Dir, ActiveFile, s.Dir)
+		return nil, fmt.Errorf("the key folder %s has no active key (the file %q is missing); create one with: pquantproxy keys generate -dir %s", s.Dir, ActiveFile, s.Dir)
 	}
 	sg, ok := s.signers[s.ActiveID]
 	if !ok {

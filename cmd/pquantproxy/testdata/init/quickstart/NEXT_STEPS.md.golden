@@ -1,0 +1,20 @@
+# Next steps
+
+1. Start the demo identity provider and API (from a pquantproxy source checkout; they only know classical RSA):
+
+    go run ./cmd/demo-idp -listen 127.0.0.1:9000 -issuer https://localhost:8443 &
+    go run ./cmd/demo-api -listen 127.0.0.1:9100 -idp http://127.0.0.1:9000 &
+
+2. Start the two proxies:
+
+    pquantproxy run -config <dir>/edge/pquantproxy.yaml &
+    pquantproxy run -config <dir>/guard/pquantproxy.yaml &
+
+3. Log in through the edge and call the API through the guard:
+
+    go run ./cmd/pqclient -edge https://localhost:8443 -guard https://localhost:9443 -ca <dir>/edge/tls/cert.pem,<dir>/guard/tls/cert.pem
+
+4. See what the guard decided: pquantproxy coverage -admin http://127.0.0.1:9902
+
+5. Switch the guard from monitor to enforce: pquantproxy enforce -config <dir>/guard/pquantproxy.yaml -route app, then kill -HUP the guard.
+

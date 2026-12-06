@@ -7,28 +7,28 @@ import (
 	"slices"
 	"strings"
 
-	v1 "github.com/sullom101/pqproxy/internal/config/v1"
+	v1 "github.com/sullom101/pquantproxy/internal/config/v1"
 )
 
 // ErrMultiTenant is returned when a version 1 file has several tenants and
 // no tenant was chosen.
-var ErrMultiTenant = errors.New("pqproxy 0.3 runs one tenant per process")
+var ErrMultiTenant = errors.New("pquantproxy 0.3 runs one tenant per process")
 
-// Migrate converts a pqproxy 0.2 (version 1) config file to version 2.
+// Migrate converts a pq-auth-proxy 0.2 (version 1) config file to version 2.
 // tenant picks one tenant from a multi-tenant file. mapPath rewrites each
 // path (relative to the old file) so it is right from the new file's folder.
 // It returns the new config and notes for the person running the migration.
 func Migrate(data []byte, tenant string, mapPath func(string) string) (*Config, []string, error) {
 	old, err := v1.Decode(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("this is not a valid pqproxy 0.2 config: %w", err)
+		return nil, nil, fmt.Errorf("this is not a valid pq-auth-proxy 0.2 config: %w", err)
 	}
 	// Validate a copy with the 0.2 rules, so a broken file is reported in
 	// 0.2 terms before it is converted.
 	var check v1.Config
 	_ = json.Unmarshal(data, &check)
 	if err := check.Finish(); err != nil {
-		return nil, nil, fmt.Errorf("this pqproxy 0.2 config was already invalid: %w", err)
+		return nil, nil, fmt.Errorf("this pq-auth-proxy 0.2 config was already invalid: %w", err)
 	}
 	if mapPath == nil {
 		mapPath = func(p string) string { return p }
@@ -58,7 +58,7 @@ func Migrate(data []byte, tenant string, mapPath func(string) string) (*Config, 
 		for i := range old.Tenants {
 			names = append(names, tenantName(old, i))
 		}
-		return nil, nil, fmt.Errorf("%w. This file has %d tenants (%s). Split it with: pqproxy config migrate -in old.json -tenant <name> -out <name>.yaml", ErrMultiTenant, len(old.Tenants), strings.Join(names, ", "))
+		return nil, nil, fmt.Errorf("%w. This file has %d tenants (%s). Split it with: pquantproxy config migrate -in old.json -tenant <name> -out <name>.yaml", ErrMultiTenant, len(old.Tenants), strings.Join(names, ", "))
 	case len(old.Tenants) == 1:
 		t = &old.Tenants[0]
 	}
@@ -70,7 +70,7 @@ func Migrate(data []byte, tenant string, mapPath func(string) string) (*Config, 
 		ReloadInterval: Duration(old.ReloadInterval),
 	}
 	notes := []string{
-		"Tokens countersigned by pqproxy 0.2 (values starting with pqv1.) are no longer accepted. Upgrade guards first (they accept the new format at once), then edges.",
+		"Tokens countersigned by pq-auth-proxy 0.2 (values starting with pqv1.) are no longer accepted. Upgrade guards first (they accept the new format at once), then edges.",
 	}
 	for _, tu := range old.Tunnels {
 		c.Tunnels = append(c.Tunnels, Tunnel{

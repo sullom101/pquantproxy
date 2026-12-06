@@ -1,2 +1,0 @@
-<dir>/keys (trusted for IdP corp) holds private signing keys, but this proxy only needs public keys there.
-Fix: Copy only the public keys: pqproxy keys export-public -dir <dir>/keys -out <folder>

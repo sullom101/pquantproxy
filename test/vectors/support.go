@@ -1,5 +1,5 @@
 // Package vectors runs known-answer tests from NIST ACVP and Project
-// Wycheproof against the signature code pqproxy uses: crypto/mldsa from the
+// Wycheproof against the signature code pquantproxy uses: crypto/mldsa from the
 // Go standard library and SLH-DSA from github.com/cloudflare/circl (through
 // internal/slhdsa).
 //
@@ -23,13 +23,13 @@ func (g Group) str(k string) string {
 	return ""
 }
 
-// ParameterSets lists the parameter sets pqproxy supports, per algorithm.
+// ParameterSets lists the parameter sets pquantproxy supports, per algorithm.
 var ParameterSets = map[string][]string{
 	"ML-DSA":  {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"},
 	"SLH-DSA": {"SLH-DSA-SHAKE-128s", "SLH-DSA-SHAKE-256s"},
 }
 
-// Wanted reports whether a group's parameter set is one pqproxy supports.
+// Wanted reports whether a group's parameter set is one pquantproxy supports.
 // Groups for other parameter sets are not kept at all.
 func Wanted(algorithm string, g Group) bool {
 	for _, p := range ParameterSets[algorithm] {
@@ -42,7 +42,7 @@ func Wanted(algorithm string, g Group) bool {
 
 // Support says whether a group can run against the library's public API,
 // and if not, why. Every reason here is an interface the library does not
-// expose; pqproxy does not use any of them.
+// expose; pquantproxy does not use any of them.
 func Support(algorithm, mode string, g Group) (ok bool, reason string) {
 	iface, pre := g.str("signatureInterface"), g.str("preHash")
 	switch algorithm + "/" + mode {
@@ -77,7 +77,7 @@ func Support(algorithm, mode string, g Group) (ok bool, reason string) {
 	return false, "unknown algorithm or mode"
 }
 
-// Required reports whether a group uses an interface pqproxy itself relies
+// Required reports whether a group uses an interface pquantproxy itself relies
 // on (pure signing and verification with seed keys). Such groups must never
 // be skipped.
 func Required(algorithm, mode string, g Group) bool {

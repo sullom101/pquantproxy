@@ -3,7 +3,7 @@ title: "Quickstart"
 weight: 1
 ---
 
-In about five minutes you'll run a complete pqproxy setup on your laptop
+In about five minutes you'll run a complete pquantproxy setup on your laptop
 and watch it allow, block and monitor requests, then print the evidence
 report you'd give an auditor.
 
@@ -12,10 +12,10 @@ What runs (all in Docker, nothing installed on your machine):
 ```mermaid
 flowchart LR
   client["client<br/>(the walkthrough)"]
-  edge["pqproxy edge"]
+  edge["pquantproxy edge"]
   kc["Keycloak<br/>(your IdP, unchanged)"]
   envoy["Envoy"]
-  guard["pqproxy guard"]
+  guard["pquantproxy guard"]
   api["echo API<br/>(your app, unchanged)"]
   client -- "post-quantum TLS" --> edge --> kc
   client -- "post-quantum TLS" --> envoy -- "ext_authz" --> guard
@@ -40,8 +40,8 @@ flowchart LR
 - A clone of this repository. Run every command from its root folder:
 
   ```bash
-  git clone https://github.com/sullom101/pqproxy.git
-  cd pqproxy
+  git clone https://github.com/sullom101/pquantproxy.git
+  cd pquantproxy
   ```
 
 ## Run it
@@ -71,7 +71,7 @@ expected.
 == 4. Call the /reports route (monitor mode) with the same unsigned token
    PASSED (monitor)  200  the app got the request; the guard logged reason "missing" so you can see it before you enforce.
 
-== 5. Evidence: pqproxy report
+== 5. Evidence: pquantproxy report
 # Post-quantum login evidence report
 ...
 quickstart: done. Allowed, blocked and monitor-mode requests all behaved as expected.
@@ -90,7 +90,7 @@ What happened:
    with a stolen or broken RSA key: it can't get a countersignature.
 4. In monitor mode the same request passes, and the decision log records
    that it would have been blocked. This is how you roll out safely.
-5. `pqproxy report` reads the guard's decision log and summarizes what was
+5. `pquantproxy report` reads the guard's decision log and summarizes what was
    allowed, blocked and monitored.
 
 ## Clean up
@@ -108,10 +108,10 @@ ask the guard how much traffic was signed:
 
 ```bash
 docker compose -f deploy/compose/quickstart/compose.yaml run --rm client
-docker compose -f deploy/compose/quickstart/compose.yaml exec guard pqproxy coverage -admin http://127.0.0.1:9090
+docker compose -f deploy/compose/quickstart/compose.yaml exec guard pquantproxy coverage -admin http://127.0.0.1:9090
 ```
 
-The configs are in `deploy/compose/quickstart/pqproxy/`. Try switching
+The configs are in `deploy/compose/quickstart/pquantproxy/`. Try switching
 `/reports` to `mode: enforce` in `guard.yaml`, restart the guard with
 `docker compose -f deploy/compose/quickstart/compose.yaml restart guard`, and
 run the client again: step 4 now fails, because the route blocks unsigned

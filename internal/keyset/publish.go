@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // SeqFile is the file in the signer's key folder that remembers the last
@@ -192,7 +192,7 @@ func (p *Publisher) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Static serves a key set signed offline (pqproxy root sign).
+// Static serves a key set signed offline (pquantproxy root sign).
 type Static struct {
 	Set *Set
 }

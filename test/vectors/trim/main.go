@@ -1,10 +1,10 @@
 // Command trim copies the parts of the upstream ACVP and Wycheproof vector
-// files that pqproxy tests into test/vectors, keeping the total small.
+// files that pquantproxy tests into test/vectors, keeping the total small.
 //
 // Usage: go run ./test/vectors/trim -acvp <ACVP-Server>/gen-val/json-files -wycheproof <wycheproof>/testvectors_v1 -out test/vectors
 //
 // Rules:
-//   - only parameter sets pqproxy supports;
+//   - only parameter sets pquantproxy supports;
 //   - groups that can run keep a few positive tests (shortest first) and,
 //     for sigVer, every negative test;
 //   - groups that cannot run (interfaces the library does not expose) are
@@ -21,7 +21,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/sullom101/pqproxy/test/vectors"
+	"github.com/sullom101/pquantproxy/test/vectors"
 )
 
 // ACVP directories read, and the file name each is written to.

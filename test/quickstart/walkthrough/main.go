@@ -4,10 +4,10 @@
 //	walkthrough setup -dir /qs -uid 65532
 //	    (setup container, as root) makes the TLS certificate, the edge's
 //	    signing key and key set root, and the log and cache folders, then
-//	    hands them to the user pqproxy runs as.
+//	    hands them to the user pquantproxy runs as.
 //	walkthrough run -dir /qs -edge URL -gateway URL -keycloak URL -guard-config FILE
 //	    (client container) shows an allowed, a blocked and a monitor-mode
-//	    request, then prints `pqproxy report`.
+//	    request, then prints `pquantproxy report`.
 package main
 
 import (
@@ -28,10 +28,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 // Hosts are the TLS names used inside the stack (and localhost for the
@@ -55,7 +55,7 @@ func main() {
 		fs.StringVar(&w.Edge, "edge", "https://edge:8443", "edge URL")
 		fs.StringVar(&w.Gateway, "gateway", "https://envoy:10000", "gateway URL")
 		fs.StringVar(&w.Keycloak, "keycloak", "http://keycloak:8080", "Keycloak, reached directly (skipping the edge)")
-		fs.StringVar(&w.GuardConfig, "guard-config", "/etc/pqproxy/guard.yaml", "the guard's config, for the report")
+		fs.StringVar(&w.GuardConfig, "guard-config", "/etc/pquantproxy/guard.yaml", "the guard's config, for the report")
 		_ = fs.Parse(os.Args[2:])
 		w.ClientID, w.Secret = os.Getenv("QS_CLIENT_ID"), os.Getenv("QS_CLIENT_SECRET")
 		err = w.Run(context.Background(), os.Stdout)
@@ -114,7 +114,7 @@ func Setup(dir string, uid int) error {
 	})
 }
 
-// root makes the SLH-DSA key set root, as `pqproxy root init` does, using
+// root makes the SLH-DSA key set root, as `pquantproxy root init` does, using
 // the faster SLH-DSA-SHAKE-128s so the demo starts quickly.
 func root(dir string) error {
 	kid, err := local.Generate(dir, keys.SLHDSASHAKE128s)
@@ -134,7 +134,7 @@ type Walk struct {
 	Dir, Edge, Gateway, Keycloak, GuardConfig string
 	ClientID, Secret                          string
 	// Report is the command that prints the report; the log and config
-	// flags are appended. Default: pqproxy report.
+	// flags are appended. Default: pquantproxy report.
 	Report []string
 	client *http.Client
 }
@@ -195,20 +195,20 @@ func (w *Walk) Run(ctx context.Context, out io.Writer) error {
 	}
 	sayf(out, "   PASSED (monitor)  %d  the app got the request; the guard logged reason %q so you can see it before you enforce.\n\n", r.Status, r.MonitorReason)
 
-	say(out, "== 5. Evidence: pqproxy report")
+	say(out, "== 5. Evidence: pquantproxy report")
 	logs := filepath.Join(w.Dir, "logs", "guard.jsonl")
 	if err := waitLines(ctx, logs, 3); err != nil {
 		return err
 	}
 	report := w.Report
 	if len(report) == 0 {
-		report = []string{"pqproxy", "report"}
+		report = []string{"pquantproxy", "report"}
 	}
 	args := append(append([]string{}, report[1:]...), "-logs", logs, "-config", w.GuardConfig, "-format", "md")
-	cmd := exec.CommandContext(ctx, report[0], args...) //nolint:gosec // demo tool: the program is pqproxy unless a test replaces it
+	cmd := exec.CommandContext(ctx, report[0], args...) //nolint:gosec // demo tool: the program is pquantproxy unless a test replaces it
 	cmd.Stdout, cmd.Stderr = out, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("pqproxy report: %w", err)
+		return fmt.Errorf("pquantproxy report: %w", err)
 	}
 	say(out, "\nquickstart: done. Allowed, blocked and monitor-mode requests all behaved as expected.")
 	return nil

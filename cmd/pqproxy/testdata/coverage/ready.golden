@@ -1,6 +1,0 @@
-Coverage over the last hour, from 1 guard (<guard>).
-
-IDP   ROUTE    PROTOCOL  CHECKED  PQ-SIGNED  MONITOR PASSES  DENIED  COVERAGE  READY TO ENFORCE?
-corp  billing  oidc      150      150        0               0       100.0%    yes
-
-Every route is ready to enforce: pqproxy enforce -config FILE -route NAME

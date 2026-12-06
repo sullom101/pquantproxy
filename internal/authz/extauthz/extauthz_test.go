@@ -21,13 +21,13 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/policy"
-	"github.com/sullom101/pqproxy/internal/proxy"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 type routes map[string]proxy.AuthzRoute // by path prefix, any host
@@ -143,7 +143,7 @@ func TestAllowSwapsToken(t *testing.T) {
 			t.Fatalf("%s is both set and removed; Envoy would drop it", rm)
 		}
 	}
-	if md := r.GetDynamicMetadata().AsMap(); md["pqproxy.idp"] != "idp" || md["pqproxy.reason"] != "ok_countersig" {
+	if md := r.GetDynamicMetadata().AsMap(); md["pquantproxy.idp"] != "idp" || md["pquantproxy.reason"] != "ok_countersig" {
 		t.Fatal(md)
 	}
 	d := <-f.got
@@ -187,7 +187,7 @@ func TestMonitorOffAndNothingToCheck(t *testing.T) {
 		t.Fatalf("%v", r)
 	}
 	r = check(t, f, "GET", "/off", map[string]string{"authorization": "Bearer classical"}, nil)
-	if len(okHeaders(r)) != 0 || r.GetStatus().GetCode() != 0 || r.GetDynamicMetadata().AsMap()["pqproxy.decision"] != "off" {
+	if len(okHeaders(r)) != 0 || r.GetStatus().GetCode() != 0 || r.GetDynamicMetadata().AsMap()["pquantproxy.decision"] != "off" {
 		t.Fatalf("%v", r)
 	}
 	r = check(t, f, "GET", "/enforce/static.css", nil, nil)
@@ -263,7 +263,7 @@ func FuzzExtAuthzCheck(f *testing.F) {
 
 func TestServerTLS(t *testing.T) {
 	dir := t.TempDir()
-	if err := selfsigned.Write(dir, []string{"pqproxy.test"}); err != nil {
+	if err := selfsigned.Write(dir, []string{"pquantproxy.test"}); err != nil {
 		t.Fatal(err)
 	}
 	cert, key := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")

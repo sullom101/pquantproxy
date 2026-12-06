@@ -8,7 +8,7 @@ the edge works and from Entra ID's standard endpoints. No test runs
 against Entra ID. Roll it out in monitor mode first.
 
 Entra ID signs tokens and SAML responses with classical keys today. Use the
-countersignature path: a pqproxy edge adds an ML-DSA countersignature to
+countersignature path: a pquantproxy edge adds an ML-DSA countersignature to
 what Entra ID returns, and guards in front of your apps check it.
 
 ## Where the edge can run
@@ -20,9 +20,9 @@ to that host name.
 
 ```mermaid
 flowchart LR
-  S[Your service or client] -- "token request" --> E["pqproxy edge<br/>login-pq.example.com"]
+  S[Your service or client] -- "token request" --> E["pquantproxy edge<br/>login-pq.example.com"]
   E -- "https" --> M[login.microsoftonline.com]
-  S --> G[pqproxy guard] --> A[Your API]
+  S --> G[pquantproxy guard] --> A[Your API]
 ```
 
 What this covers well:
@@ -58,7 +58,7 @@ listen: :8443
 tls: {certificates: [{hosts: [login-pq.example.com], cert: tls/cert.pem, key: tls/key.pem}]}
 signer:
   type: aws-kms
-  aws_kms: {key_id: arn:aws:kms:eu-west-1:111122223333:alias/pqproxy-edge}
+  aws_kms: {key_id: arn:aws:kms:eu-west-1:111122223333:alias/pquantproxy-edge}
 keyset:
   publish:
     root: {dir: root}
@@ -85,7 +85,7 @@ idps:
   - name: entra
     issuers: ["https://login.microsoftonline.com/<tenant-id>/v2.0"]
     countersigned_by:
-      keyset_url: https://login-pq.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login-pq.example.com/.well-known/pquantproxy/keyset
       roots: [trust/entra/root.jwk]
 policy:
   rules:

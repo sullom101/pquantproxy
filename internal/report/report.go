@@ -33,10 +33,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/policy"
 )
 
 //go:embed mapping.yaml
@@ -467,7 +467,7 @@ func (a *agg) fill(r *Report, o Options) {
 	for k, n := range a.remaining {
 		client := nonEmpty(k[2], "(no client ID)")
 		route := nonEmpty(k[1], "-")
-		fix := fmt.Sprintf("Send %s's logins through a pqproxy edge for %s, or have %s sign them with ML-DSA; when no monitor passes are left: pqproxy enforce -route %s", client, nonEmpty(k[0], "this IdP"), nonEmpty(k[0], "the IdP"), route)
+		fix := fmt.Sprintf("Send %s's logins through a pquantproxy edge for %s, or have %s sign them with ML-DSA; when no monitor passes are left: pquantproxy enforce -route %s", client, nonEmpty(k[0], "this IdP"), nonEmpty(k[0], "the IdP"), route)
 		r.Remaining = append(r.Remaining, Remaining{IDP: nonEmpty(k[0], "unknown"), Route: route, Client: client, Unsigned: n, Fix: fix})
 	}
 	slices.SortFunc(r.Remaining, func(x, y Remaining) int {
@@ -492,7 +492,7 @@ func (a *agg) fill(r *Report, o Options) {
 	}
 	inv.TLSPQShare = share(pq, all)
 	if all == 0 && (a.fronts[decision.FrontGRPC]+a.fronts[decision.FrontHTTP]) > 0 {
-		inv.TLSNote = "TLS is measured at the gateway, not by pqproxy, for routes checked through ext_authz or forward auth. Attach the gateway's key exchange statistics (for Envoy, the ssl.curves counters) as evidence."
+		inv.TLSNote = "TLS is measured at the gateway, not by pquantproxy, for routes checked through ext_authz or forward auth. Attach the gateway's key exchange statistics (for Envoy, the ssl.curves counters) as evidence."
 	}
 
 	for _, k := range slices.Sorted(maps.Keys(a.keysets)) {
@@ -615,10 +615,10 @@ func cnsa2(r *Report) []string {
 func limits(r *Report) []string {
 	l := []string{
 		"Counts come from the decision logs of the guards. Allowed decisions may be sampled (decision_log.sample_allowed); denials, monitor passes and policy changes are always written. Lines dropped when a disk was full are not counted.",
-		"\"PQ-verified\" means the request carried a valid post-quantum signature (an ML-DSA countersignature from a pqproxy edge, or a native ML-DSA token) of an accepted kind. Share = PQ-verified ÷ checked; requests on rules that are off are not checked.",
-		"pqproxy adds post-quantum signatures to logins. It does not make the identity provider's own classical signature quantum-safe, does not protect traffic that bypasses the guards, and does not cover systems with no guard in front.",
+		"\"PQ-verified\" means the request carried a valid post-quantum signature (an ML-DSA countersignature from a pquantproxy edge, or a native ML-DSA token) of an accepted kind. Share = PQ-verified ÷ checked; requests on rules that are off are not checked.",
+		"pquantproxy adds post-quantum signatures to logins. It does not make the identity provider's own classical signature quantum-safe, does not protect traffic that bypasses the guards, and does not cover systems with no guard in front.",
 		"A quantum computer that could forge the classical signature would still need a valid countersignature, which only the edge's ML-DSA key can make. The edge, its keys and the key-set roots must be protected accordingly.",
-		"TLS groups are counted only where pqproxy terminates TLS itself (inline routes).",
+		"TLS groups are counted only where pquantproxy terminates TLS itself (inline routes).",
 	}
 	if r.BadLines > 0 {
 		what := fmt.Sprintf("%d log lines could not be read and were", r.BadLines)

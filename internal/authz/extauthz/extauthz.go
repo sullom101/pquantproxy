@@ -36,9 +36,9 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/proxy"
 )
 
 // TLSGroupHeader is the header a gateway may set to the key exchange group
@@ -147,7 +147,7 @@ func (s *Server) Check(ctx context.Context, req *authv3.CheckRequest) (*authv3.C
 		defer func() { <-s.sem }()
 	default:
 		// Refuse quickly; Envoy applies failure_mode_allow as configured.
-		return nil, status.Error(codes.Unavailable, "pqproxy is handling too many checks at once")
+		return nil, status.Error(codes.Unavailable, "pquantproxy is handling too many checks at once")
 	}
 	h := req.GetAttributes().GetRequest().GetHttp()
 	gr, host, path := s.toRequest(h)
@@ -163,7 +163,7 @@ func (s *Server) Check(ctx context.Context, req *authv3.CheckRequest) (*authv3.C
 	if !ok {
 		// Fail closed: the gateway asked about a request no route covers.
 		d := decision.Decision{Time: time.Now(), RequestID: gr.RequestID, Outcome: decision.Deny, Reason: decision.IDPForbidden,
-			Front: decision.FrontGRPC, UserMessage: "No pqproxy route covers this host and path."}
+			Front: decision.FrontGRPC, UserMessage: "No pquantproxy route covers this host and path."}
 		if d.RequestID == "" {
 			d.RequestID = decision.RequestID("")
 		}
@@ -255,7 +255,7 @@ func toResponse(res proxy.GuardResult) *authv3.CheckResponse {
 		return slices.ContainsFunc(hs, func(o *corev3.HeaderValueOption) bool { return o.GetHeader().GetKey() == h })
 	})
 	md, _ := structpb.NewStruct(map[string]any{
-		"pqproxy.idp": d.IDP, "pqproxy.reason": string(d.Reason), "pqproxy.decision": string(d.Outcome), "pqproxy.rule": d.Rule,
+		"pquantproxy.idp": d.IDP, "pquantproxy.reason": string(d.Reason), "pquantproxy.decision": string(d.Outcome), "pquantproxy.rule": d.Rule,
 	})
 	return &authv3.CheckResponse{
 		Status:          &rpcstatus.Status{Code: int32(codes.OK)},
@@ -276,7 +276,7 @@ func denied(d decision.Decision) *authv3.CheckResponse {
 		code = codes.PermissionDenied
 	}
 	md, _ := structpb.NewStruct(map[string]any{
-		"pqproxy.idp": d.IDP, "pqproxy.reason": string(d.Reason), "pqproxy.decision": string(d.Outcome), "pqproxy.rule": d.Rule,
+		"pquantproxy.idp": d.IDP, "pquantproxy.reason": string(d.Reason), "pquantproxy.decision": string(d.Outcome), "pquantproxy.rule": d.Rule,
 	})
 	return &authv3.CheckResponse{
 		Status: &rpcstatus.Status{Code: int32(code), Message: "pq signature " + string(d.Reason)}, //nolint:gosec // gRPC codes are 0 to 16

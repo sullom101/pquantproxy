@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/cbom"
+	"github.com/sullom101/pquantproxy/internal/cbom"
 )
 
 // samlMeta is what the scan reads from SAML metadata.

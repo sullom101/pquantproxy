@@ -3,13 +3,13 @@ title: "Concepts"
 weight: 4
 ---
 
-This page explains the parts of pqproxy and how a login moves through
+This page explains the parts of pquantproxy and how a login moves through
 them. The words in **bold** are used the same way everywhere in these docs;
 the [glossary](/docs/glossary/) has short definitions.
 
 ## Roles: edge, guard, egress
 
-One `pqproxy` binary plays one or more roles. Each route in the config says
+One `pquantproxy` binary plays one or more roles. Each route in the config says
 which role it plays (`routes[].role`).
 
 | Role | Where it runs | What it does to traffic |
@@ -18,7 +18,7 @@ which role it plays (`routes[].role`).
 | **guard** | Behind a gateway (ext_authz gRPC or HTTP forward-auth), or inline as a reverse proxy | Checks each request for a valid post-quantum signature, applies the policy, allows or denies, and logs the decision. |
 | **egress** | Inline, beside a program that calls out (SCIM jobs, backend clients) | Adds a countersignature to the program's outbound bearer tokens and dials the far side over post-quantum TLS. |
 
-pqproxy also has **tunnels** (`tunnels:`) that carry LDAP, RADIUS or
+pquantproxy also has **tunnels** (`tunnels:`) that carry LDAP, RADIUS or
 Kerberos over post-quantum TLS. Tunnels add no signatures.
 
 ```mermaid
@@ -46,7 +46,7 @@ A guard route has a `front`:
   Istio use the ext_authz v3 gRPC server (`authz.grpc_listen`). NGINX
   `auth_request`, Traefik `ForwardAuth` and Caddy `forward_auth` use the
   HTTP server (`authz.http_listen`, `GET` or `POST /authz`).
-- `inline`: pqproxy is the reverse proxy in front of the app (`listen`,
+- `inline`: pquantproxy is the reverse proxy in front of the app (`listen`,
   `tls`, `routes[].upstreams`). Use it on VMs without a gateway.
 
 On allow, the guard removes the countersignature, gives the app the
@@ -61,7 +61,7 @@ list says which kinds count (default: both).
 
 | | Countersignature | Native token |
 | --- | --- | --- |
-| Who signs | The pqproxy edge (or egress), with ML-DSA-65 by default | The IdP itself, with ML-DSA (RFC 9964) |
+| Who signs | The pquantproxy edge (or egress), with ML-DSA-65 by default | The IdP itself, with ML-DSA (RFC 9964) |
 | Needs an edge? | Yes | No |
 | What changes at the IdP | Nothing | The IdP must support ML-DSA signing |
 | How it travels | `PQ-Countersig` header, a `PQCountersig` form field, or a wrapped bearer token `pqw2.<base64url(token)>.<signature>` | The token itself |
@@ -90,7 +90,7 @@ idps:
   - name: okta-staff
     issuers: ["https://corp.okta.com/oauth2/default"]
     countersigned_by:
-      keyset_url: https://edge-okta.internal/.well-known/pqproxy/keyset
+      keyset_url: https://edge-okta.internal/.well-known/pquantproxy/keyset
       roots: [trust/okta-root.pub]
   - name: partner-saml
     saml_entity_ids: ["https://idp.partner.example/saml"]
@@ -108,7 +108,7 @@ of a request in this order:
    mapped through the registry; otherwise `unknown`.
 
 Step 3 is safe only because your app still checks the IdP's own classical
-signature and issuer. Give each IdP its own issuers: `pqproxy check` warns
+signature and issuer. Give each IdP its own issuers: `pquantproxy check` warns
 when a monitor rule and an enforce rule target IdPs that share an issuer.
 
 ## Policy
@@ -166,7 +166,7 @@ policy:
 Match fields: `route`, `idp` (a registry name or `unknown`), `protocol`
 (`oidc`, `saml`, `wsfed` or `scim`), `client_id`, `path_prefix`, `host`.
 A route's `mode` beats every policy rule, so if you set
-`mode: monitor` on a route, `pqproxy enforce -idp` can't override it there
+`mode: monitor` on a route, `pquantproxy enforce -idp` can't override it there
 (the command prints a note when this happens).
 
 Policy changes apply on reload (every `reload_interval`, default 30s, or at
@@ -184,13 +184,13 @@ so on; see [reason codes](/docs/reference/reason-codes/)).
   counts for the last hour, the last 24 hours and since start, per IdP,
   route and protocol. Coverage = requests allowed with a valid post-quantum
   signature, divided by all checked requests (everything except `off`).
-  `pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090` merges
+  `pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090` merges
   guards and says, per route, whether it is ready to enforce: no monitor
   passes in the window and at least 100 checked requests (`-min`).
 - **Evidence** is the long-term record. The decision log is JSON lines, one
   per decision, policy change and key set loaded. It never holds tokens;
   subjects appear only as HMAC values when you set a subject key.
-  `pqproxy report` reads the logs and the config and writes a dated report
+  `pquantproxy report` reads the logs and the config and writes a dated report
   in Markdown, HTML or JSON: coverage per IdP, enforcement history,
   remaining classical paths, the cryptography inventory, key rotation, and
   a questionnaire mapping.

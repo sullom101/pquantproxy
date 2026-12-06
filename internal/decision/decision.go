@@ -149,7 +149,7 @@ func (d Decision) Body() DenyBody {
 		Error:  "pq_signature_required",
 		Reason: d.Reason,
 		Message: "This API requires a post-quantum signed login. " + msg +
-			" Send the request through the pqproxy edge or egress.",
+			" Send the request through the pquantproxy edge or egress.",
 		RequestID: d.RequestID,
 	}
 }

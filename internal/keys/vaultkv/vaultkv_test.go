@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/vault"
-	"github.com/sullom101/pqproxy/internal/keys/vault/vaulttest"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys/vault/vaulttest"
 )
 
 func client(t *testing.T, f *vaulttest.Server) *vault.Client {
@@ -27,11 +27,11 @@ func TestKVSigner(t *testing.T) {
 	f := vaulttest.New(t)
 	c := client(t, f)
 	ctx := context.Background()
-	kid1, v, err := Write(ctx, c, "secret", "pqproxy/edge", keys.MLDSA65)
+	kid1, v, err := Write(ctx, c, "secret", "pquantproxy/edge", keys.MLDSA65)
 	if err != nil || v != 1 {
 		t.Fatalf("%v %d", err, v)
 	}
-	s, err := New(ctx, c, "", "pqproxy/edge", nil)
+	s, err := New(ctx, c, "", "pquantproxy/edge", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestKVSigner(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := s.Snapshot()
-	kid2, v, _ := Write(ctx, c, "secret", "pqproxy/edge", keys.MLDSA65)
+	kid2, v, _ := Write(ctx, c, "secret", "pquantproxy/edge", keys.MLDSA65)
 	if err := s.Refresh(ctx); err != nil || s.KID() != kid2 || v != 2 || snap.KID() != kid1 {
 		t.Fatalf("rotation: %v", err)
 	}

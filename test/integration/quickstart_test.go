@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/test/quickstart/docblocks"
+	"github.com/sullom101/pquantproxy/test/quickstart/docblocks"
 )
 
 // TestQuickstart runs the quickstart page's commands verbatim (fenced

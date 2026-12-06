@@ -3,7 +3,7 @@ title: "Roadmap"
 weight: 95
 ---
 
-This page lists what pqproxy v0.3 deliberately does not do, the known
+This page lists what pquantproxy v0.3 deliberately does not do, the known
 limits of what it does, and what is tracked for later. Nothing here has a
 date. If one of these matters to you, open an issue and say why.
 
@@ -14,14 +14,14 @@ in progress.
 
 | Not built | What to do instead today |
 | --- | --- |
-| A managed, multi-tenant SaaS mode | Run your own edges and guards. The 0.2 `tenants` setting was removed; `pqproxy config migrate` and the [0.2 to 0.3 upgrade guide](/docs/operations/upgrade-0.2-to-0.3/) explain the move. |
+| A managed, multi-tenant SaaS mode | Run your own edges and guards. The 0.2 `tenants` setting was removed; `pquantproxy config migrate` and the [0.2 to 0.3 upgrade guide](/docs/operations/upgrade-0.2-to-0.3/) explain the move. |
 | A Kubernetes operator and CRDs | The [Helm chart](/docs/kubernetes/) renders the Istio and Envoy Gateway policies for you. |
 | A PKCS#11 HSM signer | It needs cgo, which the static binary avoids. Use AWS KMS or Vault Transit ([keys](/docs/keys/)). The signer interface is ready for an HSM backend. |
 | Composite (hybrid ML-DSA + ECDSA) JWTs | Tracked only. Use countersignatures, or native ML-DSA tokens. |
 | Post-quantum JWT-SVIDs (SPIFFE) | Tracked only. |
 | Native NGINX or Traefik plugins, and Wasm filters | Tracked only. Use forward-auth ([NGINX](/docs/gateways/nginx/), [Traefik](/docs/gateways/traefik/)) or ext_authz ([Envoy](/docs/gateways/envoy/)). |
 | Google Cloud KMS and Azure Key Vault signers | Tracked only. Use AWS KMS, Vault Transit, Vault KV, or local keys. |
-| Verification SDKs in other languages | pqproxy ships the Go package `pkg/verify` and shared test vectors. Other languages can use the vectors and the [wire formats](/docs/reference/wire-formats/). |
+| Verification SDKs in other languages | pquantproxy ships the Go package `pkg/verify` and shared test vectors. Other languages can use the vectors and the [wire formats](/docs/reference/wire-formats/). |
 
 ## Known limits in v0.3
 
@@ -43,11 +43,11 @@ decisions. These are honest gaps, not bugs.
 - **IdPs other than Keycloak and the demo native IdP are documented, not
   tested in CI.** That includes Entra ID, Okta, Auth0, ADFS, authentik,
   Authelia, Ping and Cognito.
-- **`pqproxy scan` in the FIPS build can't test X25519.** Run scans with
+- **`pquantproxy scan` in the FIPS build can't test X25519.** Run scans with
   the standard build. See [FIPS](/docs/security/fips/).
 - **The scan's largest header probe is 11 KB**, enough to confirm
   ML-DSA-65 and ML-DSA-87 fit, but not SLH-DSA-SHAKE-128s (about 13.7 KB).
-- **The questionnaire mapping in `pqproxy report`** refers to the
+- **The questionnaire mapping in `pquantproxy report`** refers to the
   ASD/CISA/NSA "Post-quantum questions to ask your vendors" (November 2026)
   by title and date, and maps by theme. It will be re-mapped by that
   document's own headings once they can be checked.

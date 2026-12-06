@@ -1,4 +1,0 @@
-Not switching route billing to enforce:
-  - Could not read coverage from http://127.0.0.1:1 (connection refused), so pqproxy cannot tell who would be blocked.
-  - Only 1 guard copy runs (guards that answered). With enforce, logins fail while that guard restarts or is down; run at least 2.
-Fix these first, or run again with -force if you accept the risk. Nothing was changed.

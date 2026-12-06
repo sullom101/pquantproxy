@@ -18,7 +18,7 @@ anyone forge a key set.
 | `keyset.publish.root` | Who signs the key set | Use it when |
 | --- | --- | --- |
 | `{dir: root}` (online) | The edge, by itself, whenever its keys change | Trials, and setups where the edge host is well protected |
-| `{type: vault-transit, transit: {key: pqproxy-root}}` | Vault Enterprise Transit, on the edge's request | You already use Vault Transit for the signer |
+| `{type: vault-transit, transit: {key: pquantproxy-root}}` | Vault Enterprise Transit, on the edge's request | You already use Vault Transit for the signer |
 | `{file: keyset.json}` (offline) | You, on a machine with no network | Production where the strongest separation matters |
 
 With an online root the edge re-signs the key set by itself, including
@@ -30,13 +30,13 @@ re-sign by hand after every key change and before the set expires.
 On the machine that will keep it (ideally offline):
 
 ```sh
-pqproxy root init -dir root
+pquantproxy root init -dir root
 ```
 
 ```text
 Created root key slh-dsa-shake-256s-... (SLH-DSA-SHAKE-256s) in root.
 Give guards root/root.jwk and list it under countersigned_by.roots.
-Keep root offline if you can: sign key sets with pqproxy root sign and serve the file (keyset.publish.root.file).
+Keep root offline if you can: sign key sets with pquantproxy root sign and serve the file (keyset.publish.root.file).
 ```
 
 The default algorithm is SLH-DSA-SHAKE-256s; `-alg SLH-DSA-SHAKE-128s` is
@@ -49,7 +49,7 @@ Copy `root/root.jwk` (public) to every guard:
 idps:
   - name: corp
     countersigned_by:
-      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
       roots: [trust/corp/root.jwk]
 ```
 
@@ -62,7 +62,7 @@ The offline machine needs the edge's key folder **without** the private
 and `keyset-seq`.
 
 ```sh
-pqproxy root sign -dir root -keys edge-keys -idp corp \
+pquantproxy root sign -dir root -keys edge-keys -idp corp \
   -issuer https://login.example.com -validity 168h -max-ttl 1h -out keyset.json
 ```
 
@@ -85,7 +85,7 @@ updated `keyset-seq` back with the folder next time.
 Check the file, then copy it to the edge:
 
 ```sh
-pqproxy root verify -roots root/root.jwk -in keyset.json
+pquantproxy root verify -roots root/root.jwk -in keyset.json
 ```
 
 ```yaml
@@ -95,7 +95,7 @@ keyset:
 ```
 
 The edge serves the file as is at `keyset.publish.path` (default
-`/.well-known/pqproxy/keyset`) and at `/keyset` on the admin address.
+`/.well-known/pquantproxy/keyset`) and at `/keyset` on the admin address.
 
 `root sign -keys` reads a local key folder. For an edge whose signing key
 is in KMS or Vault, use an online root (`dir` or `vault-transit`).
@@ -104,18 +104,18 @@ is in KMS or Vault, use an online root (`dir` or `vault-transit`).
 
 - After **every** `keys rotate --stage` and `--promote`, so guards see the
   staged key and later the retired one.
-- Before the set expires. `pqproxy check` warns 14 days ahead, and so does
-  `pqproxy keyset show`.
+- Before the set expires. `pquantproxy check` warns 14 days ahead, and so does
+  `pquantproxy keyset show`.
 
 An expired set is still used by guards, so a late re-sign never turns into
-a login outage. Alert on it anyway: `pqproxy_keyset_age_seconds` above 3600
+a login outage. Alert on it anyway: `pquantproxy_keyset_age_seconds` above 3600
 means a guard has had no fresh set for an hour.
 
 ## Replace the root
 
-1. Create the new root: `pqproxy root init -dir root2`.
+1. Create the new root: `pquantproxy root init -dir root2`.
 2. Add its signature to the current set, which keeps the old signature:
-   `pqproxy root sign -dir root2 -keyset-in keyset.json -out keyset.json`.
+   `pquantproxy root sign -dir root2 -keyset-in keyset.json -out keyset.json`.
 3. Add `root2/root.jwk` to every guard's `roots` list next to the old one.
 4. Once every guard has both, sign new sets with the new root only, and
    remove the old root from the guards.
@@ -126,7 +126,7 @@ A set is valid if at least one pinned root signed it.
 
 | Symptom | Fix |
 | --- | --- |
-| Guard log or `pqproxy_keyset_fetch_total{result="rejected_signature"}` | No pinned root signed the set. Check `roots` on the guard against the edge's root: `pqproxy keyset show -url <keyset_url> -roots <root.jwk>` |
+| Guard log or `pquantproxy_keyset_fetch_total{result="rejected_signature"}` | No pinned root signed the set. Check `roots` on the guard against the edge's root: `pquantproxy keyset show -url <keyset_url> -roots <root.jwk>` |
 | `result="rollback"` | The set's `seq` is lower than the guard's. You signed with an old `keyset-seq`; copy the latest one and re-sign |
 | Guard answers 503 `keyset_unavailable` and fails `/readyz` | It has no set at all: first start, edge unreachable, and no cache. Fix the network path, and keep `cache_dir` on a volume that survives restarts |
 | `... holds a ML-DSA-65 key, not an SLH-DSA root` | `-dir` points at a signing key folder. Point it at the root folder |

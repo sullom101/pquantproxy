@@ -6,7 +6,7 @@ import "testing"
 
 // TestContainerLimits checks that a guard in a container follows its CPU
 // limit (Go sets GOMAXPROCS from the cgroup) and the memory limit the chart
-// passes as PQPROXY_MEMORY_LIMIT_MIB (90% of it becomes the Go soft limit).
+// passes as PQUANTPROXY_MEMORY_LIMIT_MIB (90% of it becomes the Go soft limit).
 // compose.yaml gives guard-inline 2 CPUs and 256 MiB.
 func TestContainerLimits(t *testing.T) {
 	l, _ := status(t, "guard-inline")["limits"].(map[string]any)

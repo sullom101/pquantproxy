@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/proxy"
 )
 
 // HeaderPQAuthorization carries the original Authorization value for NGINX
@@ -159,7 +159,7 @@ func Handler(o Options) http.Handler {
 		}
 		if !found {
 			d := decision.Decision{Time: time.Now(), RequestID: decision.RequestID(r.Header.Get("X-Request-Id")), Outcome: decision.Deny,
-				Reason: decision.IDPForbidden, Front: decision.FrontHTTP, UserMessage: "No pqproxy route covers this host and path."}
+				Reason: decision.IDPForbidden, Front: decision.FrontHTTP, UserMessage: "No pquantproxy route covers this host and path."}
 			o.OnNoRoute(d)
 			decision.WriteDeny(w, d)
 			return

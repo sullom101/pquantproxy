@@ -2,7 +2,7 @@
 # built and checksummed. Not for `docker build` by hand: use Dockerfile.
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 ARG TARGETPLATFORM
-COPY $TARGETPLATFORM/pqproxy /usr/local/bin/pqproxy
+COPY $TARGETPLATFORM/pquantproxy /usr/local/bin/pquantproxy
 # Numeric, so Kubernetes can check runAsNonRoot (it cannot resolve names).
 USER 65532:65532
-ENTRYPOINT ["pqproxy"]
+ENTRYPOINT ["pquantproxy"]

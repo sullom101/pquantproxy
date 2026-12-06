@@ -1,8 +1,8 @@
 config has 5 problems:
   - routes[0].front: "sidecar" is not a front door
-    Fix: set front to inline (pqproxy proxies the traffic) or authz (a gateway asks pqproxy)
+    Fix: set front to inline (pquantproxy proxies the traffic) or authz (a gateway asks pquantproxy)
   - routes[1]: egress route "e" signs requests, but there is no signer
-    Fix: add signer: {local: {dir: keys}} and create the key with: pqproxy keys generate -dir keys
+    Fix: add signer: {local: {dir: keys}} and create the key with: pquantproxy keys generate -dir keys
   - routes[1].countersign_algorithm: "RSA" is not allowed here
     Fix: remove it for the profile default, or set SLH-DSA-SHAKE-128s for back-channel break-glass
   - routes[1].front: only guard routes have a front door

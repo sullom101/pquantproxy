@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/coverage"
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // 15. On /policy the route sets no mode, so the policy rules decide:
@@ -27,7 +27,7 @@ func TestPerIdPPolicy(t *testing.T) {
 	// The demo IdP signs ID tokens with RS256 only: no post-quantum signature.
 	// The demo-native monitor rule lets it through; the default would block it.
 	monitored := map[string]string{"route": "policy", "idp": "demo-native", "decision": "monitor_pass", "reason": "missing"}
-	passes := metric(t, "guard-inline", "pqproxy_decisions_total", monitored)
+	passes := metric(t, "guard-inline", "pquantproxy_decisions_total", monitored)
 	r := get(t, c, "https://guard-inline:9443/policy/orders", bearer(demo.str("id_token")))
 	want(t, r, http.StatusOK)
 	// PQ-IdP is set on allow only: here the IdP name comes from a token
@@ -35,16 +35,16 @@ func TestPerIdPPolicy(t *testing.T) {
 	if e := r.echo(t); e.Headers["pq-monitor-reason"] != string(decision.Missing) || e.Headers["pq-idp"] != "" {
 		t.Fatalf("unsigned demo token: monitor reason %q, IdP %q (want missing, none)", e.Headers["pq-monitor-reason"], e.Headers["pq-idp"])
 	}
-	if got := metric(t, "guard-inline", "pqproxy_decisions_total", monitored); got != passes+1 {
+	if got := metric(t, "guard-inline", "pquantproxy_decisions_total", monitored); got != passes+1 {
 		t.Fatalf("demo-native monitor passes went from %v to %v", passes, got)
 	}
-	before := metric(t, "guard-inline", "pqproxy_decisions_total", map[string]string{"route": "policy", "idp": "demo-native", "decision": "allow", "reason": "ok_native"})
+	before := metric(t, "guard-inline", "pquantproxy_decisions_total", map[string]string{"route": "policy", "idp": "demo-native", "decision": "allow", "reason": "ok_native"})
 	r = get(t, c, "https://guard-inline:9443/policy/orders", bearer(demo.str("access_token")))
 	want(t, r, http.StatusOK)
 	if e := r.echo(t); e.Headers["pq-verified-by"] != decision.ByNative || e.Headers["pq-monitor-reason"] != "" {
 		t.Fatalf("native token: verified by %q, monitor reason %q", e.Headers["pq-verified-by"], e.Headers["pq-monitor-reason"])
 	}
-	after := metric(t, "guard-inline", "pqproxy_decisions_total", map[string]string{"route": "policy", "idp": "demo-native", "decision": "allow", "reason": "ok_native"})
+	after := metric(t, "guard-inline", "pquantproxy_decisions_total", map[string]string{"route": "policy", "idp": "demo-native", "decision": "allow", "reason": "ok_native"})
 	if after != before+1 {
 		t.Fatalf("ok_native decisions went from %v to %v", before, after)
 	}
@@ -63,7 +63,7 @@ func guardCoverage(t *testing.T) *coverage.Report {
 // execIn runs a command in a running service's container.
 func execIn(t *testing.T, service string, args ...string) (string, error) {
 	t.Helper()
-	base := []string{"compose", "-p", "pqproxy-it", "-f", filepath.Join(repoRoot, stackDir, "compose.yaml"),
+	base := []string{"compose", "-p", "pquantproxy-it", "-f", filepath.Join(repoRoot, stackDir, "compose.yaml"),
 		"--env-file", filepath.Join(repoRoot, stackDir, credentials), "exec", "-T", service}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -79,7 +79,7 @@ func TestCoverageEndpoint(t *testing.T) {
 	for _, row := range guardCoverage(t).Windows[coverage.WindowStart] {
 		total += row.Total
 	}
-	if m := metric(t, "guard-inline", "pqproxy_decisions_total", nil); int64(m) != total || total == 0 {
+	if m := metric(t, "guard-inline", "pquantproxy_decisions_total", nil); int64(m) != total || total == 0 {
 		t.Fatalf("/coverage total %d, decisions metric %v", total, m)
 	}
 
@@ -92,7 +92,7 @@ func TestCoverageEndpoint(t *testing.T) {
 			t.Error(out)
 		}
 	})
-	enforce := []string{"pqproxy", "enforce", "-config", conf, "-idp", "demo-native", "-admin", "http://127.0.0.1:9090", "-replicas", "2"}
+	enforce := []string{"pquantproxy", "enforce", "-config", conf, "-idp", "demo-native", "-admin", "http://127.0.0.1:9090", "-replicas", "2"}
 	out, err := execIn(t, "guard-inline", enforce...)
 	if err == nil || !strings.Contains(out, "passed only because of monitor mode") {
 		t.Fatalf("enforce should refuse while demo-native has monitor passes:\n%s", out)
@@ -100,7 +100,7 @@ func TestCoverageEndpoint(t *testing.T) {
 
 	demo := demoToken(t).str("id_token")
 	c := newClient()
-	reloads := metric(t, "guard-inline", "pqproxy_config_reloads_total", map[string]string{"result": "ok"})
+	reloads := metric(t, "guard-inline", "pquantproxy_config_reloads_total", map[string]string{"result": "ok"})
 	if out, err := execIn(t, "guard-inline", append(enforce, "-force")...); err != nil {
 		t.Fatalf("enforce -force: %v\n%s", err, out)
 	}
@@ -110,10 +110,10 @@ func TestCoverageEndpoint(t *testing.T) {
 		return get(t, c, "https://guard-inline:9443/policy/orders", bearer(demo)).Status == http.StatusUnauthorized
 	})
 	t.Logf("enforce took effect after %s", time.Since(start).Round(100*time.Millisecond))
-	if metric(t, "guard-inline", "pqproxy_config_reloads_total", map[string]string{"result": "ok"}) <= reloads {
+	if metric(t, "guard-inline", "pquantproxy_config_reloads_total", map[string]string{"result": "ok"}) <= reloads {
 		t.Fatal("no successful reload was counted")
 	}
-	if out, err := execIn(t, "guard-inline", "pqproxy", "monitor", "-config", conf, "-idp", "demo-native"); err != nil {
+	if out, err := execIn(t, "guard-inline", "pquantproxy", "monitor", "-config", conf, "-idp", "demo-native"); err != nil {
 		t.Fatalf("monitor: %v\n%s", err, out)
 	}
 	waitFor(t, "the guard to monitor demo-native again", 10*time.Second, func() bool {

@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
 )
 
 // TestGenAndLoad makes a run folder from the committed stack files and
-// loads every pqproxy config in it, with /it/ pointing at the folder, so a
+// loads every pquantproxy config in it, with /it/ pointing at the folder, so a
 // config mistake shows up without Docker.
 func TestGenAndLoad(t *testing.T) {
 	src := filepath.Join("..", "..", "..", "deploy", "compose", "integration")

@@ -19,7 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // MaxRawMessage is the largest message KMS signs with MessageType RAW.
@@ -87,7 +87,7 @@ func NewWithClient(ctx context.Context, api API, keyID string) (*Signer, error) 
 	}
 	alg, ok := algBySpec[out.KeySpec]
 	if !ok {
-		return nil, fmt.Errorf("KMS key %s has key spec %s; pqproxy needs ML_DSA_44, ML_DSA_65 or ML_DSA_87", keyID, out.KeySpec)
+		return nil, fmt.Errorf("KMS key %s has key spec %s; pquantproxy needs ML_DSA_44, ML_DSA_65 or ML_DSA_87", keyID, out.KeySpec)
 	}
 	if out.KeyUsage != types.KeyUsageTypeSignVerify {
 		return nil, fmt.Errorf("KMS key %s has key usage %s; create it with key usage SIGN_VERIFY", keyID, out.KeyUsage)
@@ -104,7 +104,7 @@ func NewWithClient(ctx context.Context, api API, keyID string) (*Signer, error) 
 		return nil, fmt.Errorf("KMS key %s: %w", keyID, err)
 	}
 	s := &Signer{api: api, keyID: keyID, pub: pk}
-	probe := []byte("pqproxy startup probe")
+	probe := []byte("pquantproxy startup probe")
 	sig, err := s.Sign(ctx, probe)
 	if err != nil {
 		return nil, fmt.Errorf("test signature with KMS key %s failed: %w", keyID, err)

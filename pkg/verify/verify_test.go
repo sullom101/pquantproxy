@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/pkg/verify"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/pkg/verify"
 )
 
 type vectorFile struct {
@@ -37,7 +37,7 @@ type vectorFile struct {
 }
 
 func TestVectorsCountersigV2(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "test", "vectors", "pqproxy", "countersig-v2.json"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "test", "vectors", "pquantproxy", "countersig-v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

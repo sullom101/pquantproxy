@@ -6,7 +6,7 @@ releases, no published images).
 
 ## Repository
 
-- [ ] Create the GitHub repository `sullom101/pqproxy` and push `main`.
+- [ ] Create the GitHub repository `sullom101/pquantproxy` and push `main`.
 - [ ] Turn on private vulnerability reporting (Settings → Code security).
 - [ ] Set the security contact email in `SECURITY.md` (it says
       `security@<domain>` for now).
@@ -21,7 +21,7 @@ releases, no published images).
 - [ ] Turn on GitHub Pages with "GitHub Actions" as the source.
 - [ ] Set the repository variable `DEPLOY_DOCS` to `true` so `docs.yml`
       deploys.
-- [ ] Register `pqproxy.dev` or choose another docs domain, and set it in
+- [ ] Register `pquantproxy.dev` or choose another docs domain, and set it in
       Pages and in `site/hugo.yaml` (`baseURL`).
 
 ## Releases
@@ -56,5 +56,5 @@ releases, no published images).
 - [ ] Post a Show HN and an r/netsec thread framed around answering the
       CNSA 2.0 vendor questionnaire for identity systems.
 - [ ] Contact the people who opened ML-DSA issues on authentik, Keycloak,
-      better-auth and the Go JWT libraries, and invite them to try pqproxy
+      better-auth and the Go JWT libraries, and invite them to try pquantproxy
       as early users.

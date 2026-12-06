@@ -1,5 +1,5 @@
 name: IdP compatibility report
-description: Tell us how pqproxy works (or doesn't) with an identity provider.
+description: Tell us how pquantproxy works (or doesn't) with an identity provider.
 labels: [idp-compatibility]
 body:
   - type: markdown
@@ -32,7 +32,7 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: pqproxy config used
+      label: pquantproxy config used
       description: The `idps:` entry and any `token_paths` or `form_fields` you changed.
       render: yaml
   - type: textarea
@@ -43,4 +43,4 @@ body:
   - type: input
     id: version
     attributes:
-      label: pqproxy version
+      label: pquantproxy version

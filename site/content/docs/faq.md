@@ -22,14 +22,14 @@ token. Values larger than 64 KiB are not countersigned.
 
 What to do: make sure every proxy and load balancer in front of your APIs
 accepts large request headers. Envoy's default (60 KiB) is enough. For
-NGINX, which `pqproxy init guard -gateway nginx` configures for you:
+NGINX, which `pquantproxy init guard -gateway nginx` configures for you:
 
 ```nginx
 large_client_header_buffers 4 16k;   # 32k if a route accepts SLH-DSA
 ```
 
-`pqproxy scan -endpoint https://api.example.com -probe-headers` finds the
-real limit of each endpoint, and `pqproxy check -gateway-limit 8k` warns
+`pquantproxy scan -endpoint https://api.example.com -probe-headers` finds the
+real limit of each endpoint, and `pquantproxy check -gateway-limit 8k` warns
 when a limit is too small for the algorithms you accept.
 
 ## How much latency does the guard add?
@@ -52,7 +52,7 @@ per core, and run at most half that per core in production.
 
 ## Won't Cloudflare, Okta or our cloud provider give us this?
 
-They may give you parts of it, and pqproxy works with that:
+They may give you parts of it, and pquantproxy works with that:
 
 - **Post-quantum key exchange** on TLS is already offered by many CDNs,
   load balancers and browsers. That protects the hop it covers from
@@ -65,12 +65,12 @@ They may give you parts of it, and pqproxy works with that:
 What a single vendor can't give you is **one policy across every IdP you
 run** (including a partner's SAML IdP and the old Keycloak that will never
 add ML-DSA) and **one set of evidence** for all of them. That is what
-pqproxy is for.
+pquantproxy is for.
 
 ## What if ML-DSA turns out to be weak?
 
 ML-DSA is new, and lattice cryptography is younger than hash functions.
-pqproxy has two answers:
+pquantproxy has two answers:
 
 - **The root that signs key sets is SLH-DSA** (SLH-DSA-SHAKE-256s by
   default), whose security rests only on hash functions. A weakness in
@@ -112,7 +112,7 @@ edge forwards to the IdP. Things to know:
   [IdP pages](/docs/idps/).
 - **The edge-to-IdP hop crosses a network.** The threat model assumes the
   edge runs next to the IdP. With a hosted IdP that hop is protected by the
-  provider's TLS. pqproxy uses hybrid ML-KEM on it when the provider
+  provider's TLS. pquantproxy uses hybrid ML-KEM on it when the provider
   supports it (`upstream_tls_policy: pq-preferred`, the default). Run the
   edge close to the provider, and say this in your evidence.
 - **Token endpoint paths.** The edge countersigns responses from known
@@ -145,13 +145,13 @@ while it migrates. To accept only native tokens on a rule, set
 `accept: [native]`. Native tokens are tested in CI with the demo IdP;
 authentik and Authelia are documented on their [IdP pages](/docs/idps/).
 
-## Does pqproxy replace my app's token checks?
+## Does pquantproxy replace my app's token checks?
 
 No. The app must still verify the IdP's own signature, issuer and audience
-as it does today. pqproxy adds a post-quantum check in front; it doesn't
+as it does today. pquantproxy adds a post-quantum check in front; it doesn't
 replace the app's. See the [threat model](/docs/security/threat-model/).
 
-## Has pqproxy been audited?
+## Has pquantproxy been audited?
 
 Not yet. The [threat model](/docs/security/threat-model/) lists every
 mitigation with the test that proves it, so you can run them yourself.

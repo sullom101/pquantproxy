@@ -8,7 +8,7 @@ the edge works and from Cognito's standard endpoints. No test runs against
 Cognito. Roll it out in monitor mode first.
 
 Cognito user pools sign tokens with classical keys. Use the
-countersignature path: a pqproxy edge countersigns Cognito's token
+countersignature path: a pquantproxy edge countersigns Cognito's token
 responses, and guards in front of your APIs check them. If you run on AWS,
 the edge can sign with an [AWS KMS](/docs/keys/aws-kms/) ML-DSA key.
 
@@ -48,8 +48,8 @@ tls: {certificates: [{hosts: [auth-pq.example.com], cert: tls/cert.pem, key: tls
 signer:
   type: aws-kms
   aws_kms:
-    key_id: arn:aws:kms:eu-west-1:111122223333:alias/pqproxy-edge
-    fallback_key_id: arn:aws:kms:eu-central-1:111122223333:alias/pqproxy-edge
+    key_id: arn:aws:kms:eu-west-1:111122223333:alias/pquantproxy-edge
+    fallback_key_id: arn:aws:kms:eu-central-1:111122223333:alias/pquantproxy-edge
 keyset:
   publish:
     root: {dir: root}
@@ -73,7 +73,7 @@ idps:
   - name: cognito
     issuers: ["https://cognito-idp.eu-west-1.amazonaws.com/<user-pool-id>"]
     countersigned_by:
-      keyset_url: https://auth-pq.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://auth-pq.example.com/.well-known/pquantproxy/keyset
       roots: [trust/cognito/root.jwk]
 ```
 
@@ -85,7 +85,7 @@ idps:
   the countersignature travels in the `PQ-Countersig` header.
 - **Header size limits on load balancers.** Wrapped tokens are several
   kilobytes larger. Fix: check with
-  `pqproxy check -config pqproxy.yaml -gateway-limit 8k`, or use
+  `pquantproxy check -config pquantproxy.yaml -gateway-limit 8k`, or use
   `wrap: false`.
 - **Logins show `missing`.** The client still calls Cognito directly, or
   signs in through the Cognito API. Fix: route the token URL through the

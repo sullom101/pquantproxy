@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/config"
 )
 
 func jwt(payload string) []byte {

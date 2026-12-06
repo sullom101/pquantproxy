@@ -4,7 +4,7 @@ weight: 60
 ---
 
 **Status: documented, not tested in CI.** The native token path is tested
-in CI with pqproxy's demo native ML-DSA IdP, not with authentik. Roll it out
+in CI with pquantproxy's demo native ML-DSA IdP, not with authentik. Roll it out
 in monitor mode first.
 
 authentik is self-hosted, so you can use either path:
@@ -13,7 +13,7 @@ authentik is self-hosted, so you can use either path:
   with ML-DSA (JOSE algorithms from RFC 9964) and publishes the keys in its
   JWKS. No edge is needed. Check your version's release notes; ML-DSA
   signing support in authentik is still being discussed upstream.
-- **Countersignature path** in every other case: a pqproxy edge in front of
+- **Countersignature path** in every other case: a pquantproxy edge in front of
   authentik countersigns what it issues.
 
 You can also configure both on one IdP entry. The guard accepts either.
@@ -35,12 +35,12 @@ idps:
       jwks_url: ""
       audiences: [orders-api]          # required: the aud your API expects
       algorithms: [ML-DSA-65, ML-DSA-87]
-      cache_dir: /var/lib/pqproxy      # keep the last good JWKS for restarts
+      cache_dir: /var/lib/pquantproxy      # keep the last good JWKS for restarts
 policy:
   default: {mode: monitor, accept: [native, countersig]}
 ```
 
-What pqproxy needs from authentik's tokens and JWKS:
+What pquantproxy needs from authentik's tokens and JWKS:
 
 | Requirement | If it is missing |
 | --- | --- |

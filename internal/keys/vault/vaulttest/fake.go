@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Fake test credentials. They only work against this fake.

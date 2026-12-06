@@ -8,14 +8,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/awskms"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keys/vault"
-	"github.com/sullom101/pqproxy/internal/keys/vaultkv"
-	"github.com/sullom101/pqproxy/internal/keys/vaulttransit"
-	"github.com/sullom101/pqproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/awskms"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys/vaultkv"
+	"github.com/sullom101/pquantproxy/internal/keys/vaulttransit"
+	"github.com/sullom101/pquantproxy/internal/keyset"
 )
 
 // signerSet is everything Build needs from the signer section.
@@ -123,7 +123,7 @@ func loadSigners(ctx context.Context, s *config.Signer, log *slog.Logger) (*sign
 		}
 		sg, err := st.Signer()
 		if err != nil {
-			return nil, fmt.Errorf("signer.local.dir: %w. Create a key with: pqproxy keys generate -dir %s", err, s.Local.Dir)
+			return nil, fmt.Errorf("signer.local.dir: %w. Create a key with: pquantproxy keys generate -dir %s", err, s.Local.Dir)
 		}
 		ss.primary, ss.store, ss.own, ss.source, ss.seqDir = sg, st, st, st, st.Dir
 	case config.SignerAWSKMS:
@@ -221,7 +221,7 @@ func rootSigner(ctx context.Context, c *config.Config, r config.Root, vc *vault.
 	}
 	rs, err := local.Load(r.Dir)
 	if err != nil {
-		return nil, fmt.Errorf("keyset.publish.root.dir: %w. Create a root with: pqproxy root init -dir %s", err, r.Dir)
+		return nil, fmt.Errorf("keyset.publish.root.dir: %w. Create a root with: pquantproxy root init -dir %s", err, r.Dir)
 	}
 	root, err := rs.Signer()
 	if err != nil {

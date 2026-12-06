@@ -3,7 +3,7 @@ title: "Inline guard on a VM"
 weight: 70
 ---
 
-With no gateway, pqproxy itself is the reverse proxy. Clients connect to
+With no gateway, pquantproxy itself is the reverse proxy. Clients connect to
 the guard over TLS; the guard checks each login and API call and sends
 allowed requests on to your app. This is the inline front door. It is the
 only one that can also remove the `PQCountersig` field from SAML and
@@ -21,7 +21,7 @@ Use it when:
 ## 1. Generate the folder
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway none -trust pq-edge/trust-bundle \
+pquantproxy init guard -dir pq-guard -gateway none -trust pq-edge/trust-bundle \
   -app-host api.example.com -app-url http://127.0.0.1:3000
 ```
 
@@ -42,7 +42,7 @@ idps:
   - name: corp
     issuers: [https://login.example.com/realms/corp]
     countersigned_by:
-      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
       roots: [trust/corp/root.jwk]
       ca: trust/corp/edge-ca.pem
 routes:
@@ -60,22 +60,22 @@ is not reachable from outside (bind it to 127.0.0.1 or firewall it).
 
 ## 2. Install and run with systemd
 
-The repository ships a unit file, `deploy/systemd/pqproxy@.service`. It
-runs one pqproxy per folder under `/etc/pqproxy`: the instance name is the
-folder, so `/etc/pqproxy/guard` runs as `pqproxy@guard` (and an edge in
-`/etc/pqproxy/edge` as `pqproxy@edge`). Put the folder there, owned by a
-`pqproxy` user, and keep the TLS key readable only by that user:
+The repository ships a unit file, `deploy/systemd/pquantproxy@.service`. It
+runs one pquantproxy per folder under `/etc/pquantproxy`: the instance name is the
+folder, so `/etc/pquantproxy/guard` runs as `pquantproxy@guard` (and an edge in
+`/etc/pquantproxy/edge` as `pquantproxy@edge`). Put the folder there, owned by a
+`pquantproxy` user, and keep the TLS key readable only by that user:
 
 ```sh
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin pqproxy
-sudo mkdir -p /etc/pqproxy
-sudo cp -r pq-guard /etc/pqproxy/guard
-sudo chown -R pqproxy:pqproxy /etc/pqproxy
-sudo chmod 600 /etc/pqproxy/guard/tls/key.pem
-sudo -u pqproxy pqproxy check -config /etc/pqproxy/guard/pqproxy.yaml
-sudo cp deploy/systemd/pqproxy@.service /etc/systemd/system/
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin pquantproxy
+sudo mkdir -p /etc/pquantproxy
+sudo cp -r pq-guard /etc/pquantproxy/guard
+sudo chown -R pquantproxy:pquantproxy /etc/pquantproxy
+sudo chmod 600 /etc/pquantproxy/guard/tls/key.pem
+sudo -u pquantproxy pquantproxy check -config /etc/pquantproxy/guard/pquantproxy.yaml
+sudo cp deploy/systemd/pquantproxy@.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now pqproxy@guard
+sudo systemctl enable --now pquantproxy@guard
 curl -s http://127.0.0.1:9090/readyz
 ```
 
@@ -83,16 +83,16 @@ What the unit sets, and why:
 
 | Setting | Why |
 | --- | --- |
-| `ExecStart=/usr/local/bin/pqproxy run -config /etc/pqproxy/%i/pqproxy.yaml` | One instance per folder |
+| `ExecStart=/usr/local/bin/pquantproxy run -config /etc/pquantproxy/%i/pquantproxy.yaml` | One instance per folder |
 | `ExecReload=/bin/kill -HUP $MAINPID` | `systemctl reload` re-reads config, keys and certificates without a restart |
-| `User=pqproxy` | Never runs as root |
-| `StateDirectory=pqproxy` | `/var/lib/pqproxy` holds the last good key set, so a restart without network still verifies |
-| `LogsDirectory=pqproxy` | For `decision_log.path: /var/log/pqproxy/decisions.jsonl` |
+| `User=pquantproxy` | Never runs as root |
+| `StateDirectory=pquantproxy` | `/var/lib/pquantproxy` holds the last good key set, so a restart without network still verifies |
+| `LogsDirectory=pquantproxy` | For `decision_log.path: /var/log/pquantproxy/decisions.jsonl` |
 | `TimeoutStopSec=45` | `drain_delay` (5s) plus up to 30s for requests in flight |
 | `AmbientCapabilities=CAP_NET_BIND_SERVICE` | Only needed to listen on a port below 1024, such as :443 |
 | `ProtectSystem=strict`, `NoNewPrivileges=yes` and the other `Protect*` lines | The process can't change the system, even if compromised |
 
-`deploy/systemd/guard/` holds the files `pqproxy init guard -gateway none`
+`deploy/systemd/guard/` holds the files `pquantproxy init guard -gateway none`
 writes (a test keeps them identical), with paths shown as installed.
 
 Get the binary from a release and check it first: see
@@ -100,13 +100,13 @@ Get the binary from a release and check it first: see
 
 ## Reloads and restarts
 
-- pqproxy looks for changes to its config and the files it names every
-  `reload_interval` (default 30s). `systemctl reload pqproxy@guard` sends SIGHUP
+- pquantproxy looks for changes to its config and the files it names every
+  `reload_interval` (default 30s). `systemctl reload pquantproxy@guard` sends SIGHUP
   and reloads at once. A config that does not load is refused and the old
   one keeps running; `/status` shows the reason.
-- `pqproxy enforce` and `pqproxy monitor` edit the file; the running guard
+- `pquantproxy enforce` and `pquantproxy monitor` edit the file; the running guard
   picks up the change without a restart.
-- Changing `listen` needs a restart: `systemctl restart pqproxy@guard`.
+- Changing `listen` needs a restart: `systemctl restart pquantproxy@guard`.
 - On stop, the guard reports not ready, keeps answering for `drain_delay`
   (default 5s), lets requests in flight finish (up to 30s), and writes the
   queued decision log lines.
@@ -138,7 +138,7 @@ tls:
   policy: pq-preferred
 ```
 
-Then watch `pqproxy_tls_handshakes_total{pq="false"}` and go back to
+Then watch `pquantproxy_tls_handshakes_total{pq="false"}` and go back to
 `pq-only` when it stays at 0. Before real traffic, replace the self-signed
 test certificate with your own under `tls.certificates`.
 
@@ -162,7 +162,7 @@ form exactly as the IdP posted it.
 
 ## What can go wrong
 
-- **pqproxy does not start: "route is served inline, but there is no listen
+- **pquantproxy does not start: "route is served inline, but there is no listen
   address" or "the listener needs TLS".** Fix: add `listen: ":8443"` and a
   `tls` section with your certificate.
 - **Permission denied on :443.** Fix: keep `AmbientCapabilities=CAP_NET_BIND_SERVICE`
@@ -171,5 +171,5 @@ form exactly as the IdP posted it.
   post-quantum key exchange. Fix: set `tls.policy: pq-preferred` while you
   migrate, as above.
 - **The guard cannot write its key-set cache.** Fix: keep
-  `StateDirectory=pqproxy` in the unit, or set
-  `countersigned_by.cache_dir` to a folder the `pqproxy` user can write.
+  `StateDirectory=pquantproxy` in the unit, or set
+  `countersigned_by.cache_dir` to a folder the `pquantproxy` user can write.

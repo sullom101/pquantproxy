@@ -1,3 +1,3 @@
 config has 1 problem:
   - version: the version is missing
-    Fix: add "version: 2" at the top. A pqproxy 0.2 file converts with: pqproxy config migrate -in old.json -out new.yaml
+    Fix: add "version: 2" at the top. A pq-auth-proxy 0.2 file converts with: pquantproxy config migrate -in old.json -out new.yaml

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/pkg/verify"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/pkg/verify"
 )
 
 type field struct{ name, value string }

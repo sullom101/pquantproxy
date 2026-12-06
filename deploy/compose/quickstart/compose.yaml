@@ -1,6 +1,6 @@
-# pqproxy quickstart: Keycloak + edge + Envoy + guard + echo API, and a
+# pquantproxy quickstart: Keycloak + edge + Envoy + guard + echo API, and a
 # client that walks through allowed, blocked and monitor-mode requests and
-# ends with `pqproxy report`. Run from the repository root:
+# ends with `pquantproxy report`. Run from the repository root:
 #
 #   docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
 #   docker compose -f deploy/compose/quickstart/compose.yaml down -v
@@ -11,10 +11,10 @@
 # production. Images are pinned by digest (see ../integration/IMAGES.md).
 # No ports are published: everything runs on the stack's own network, so
 # it doesn't clash with other stacks (the integration tests run it).
-name: pqproxy-quickstart
+name: pquantproxy-quickstart
 
-x-pqproxy: &pqproxy
-  image: pqproxy-quickstart:dev
+x-pquantproxy: &pquantproxy
+  image: pquantproxy-quickstart:dev
   volumes: [qs:/qs]
   depends_on:
     setup: {condition: service_completed_successfully}
@@ -24,7 +24,7 @@ volumes:
 
 services:
   setup:
-    image: pqproxy-quickstart:dev
+    image: pquantproxy-quickstart:dev
     build: {context: ../../.., dockerfile: Dockerfile.test}
     user: "0:0"
     command: [walkthrough, setup, -dir, /qs, -uid, "65532"]
@@ -47,23 +47,23 @@ services:
       retries: 80
 
   edge:
-    <<: *pqproxy
-    command: [pqproxy, run, -config, /etc/pqproxy/edge.yaml]
-    volumes: [qs:/qs, ./pqproxy/edge.yaml:/etc/pqproxy/edge.yaml:ro]
+    <<: *pquantproxy
+    command: [pquantproxy, run, -config, /etc/pquantproxy/edge.yaml]
+    volumes: [qs:/qs, ./pquantproxy/edge.yaml:/etc/pquantproxy/edge.yaml:ro]
     depends_on:
       setup: {condition: service_completed_successfully}
       keycloak: {condition: service_healthy}
 
   guard:
-    <<: *pqproxy
-    command: [pqproxy, run, -config, /etc/pqproxy/guard.yaml]
-    volumes: [qs:/qs, ./pqproxy/guard.yaml:/etc/pqproxy/guard.yaml:ro]
+    <<: *pquantproxy
+    command: [pquantproxy, run, -config, /etc/pquantproxy/guard.yaml]
+    volumes: [qs:/qs, ./pquantproxy/guard.yaml:/etc/pquantproxy/guard.yaml:ro]
     depends_on:
       setup: {condition: service_completed_successfully}
       edge: {condition: service_started}
 
   echo-api:
-    <<: *pqproxy
+    <<: *pquantproxy
     command: [echoapi, -listen, ":8080"]
 
   envoy:
@@ -74,14 +74,14 @@ services:
     depends_on: [guard, echo-api]
 
   client:
-    <<: *pqproxy
+    <<: *pquantproxy
     command: [walkthrough, run, -dir, /qs, -edge, "https://edge:8443", -gateway, "https://envoy:10000",
-              -keycloak, "http://keycloak:8080", -guard-config, /etc/pqproxy/guard.yaml]
+              -keycloak, "http://keycloak:8080", -guard-config, /etc/pquantproxy/guard.yaml]
     environment:
       # Demo client from keycloak/realm-demo.json. Not a real secret.
       QS_CLIENT_ID: svc-billing
       QS_CLIENT_SECRET: quickstart-demo-secret-not-for-production
-    volumes: [qs:/qs, ./pqproxy/guard.yaml:/etc/pqproxy/guard.yaml:ro]
+    volumes: [qs:/qs, ./pquantproxy/guard.yaml:/etc/pquantproxy/guard.yaml:ro]
     depends_on:
       setup: {condition: service_completed_successfully}
       envoy: {condition: service_started}

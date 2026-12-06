@@ -1,9 +1,9 @@
-# pqproxy documentation site. Build with `make docs-build` (Hugo and
+# pquantproxy documentation site. Build with `make docs-build` (Hugo and
 # htmltest from ./bin; the Hextra theme is a Hugo module pinned in go.mod).
 # "/" plus relativeURLs: every link is relative, so the same build works
-# on GitHub Pages under /pqproxy/, on a custom domain or from a folder.
+# on GitHub Pages under /pquantproxy/, on a custom domain or from a folder.
 baseURL: /
-title: pqproxy
+title: pquantproxy
 locale: en-US
 enableGitInfo: false
 enableRobotsTXT: true
@@ -38,7 +38,7 @@ menu:
         type: search
     - name: GitHub
       weight: 4
-      url: https://github.com/sullom101/pqproxy
+      url: https://github.com/sullom101/pquantproxy
       params:
         icon: github
 

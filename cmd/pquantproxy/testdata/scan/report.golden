@@ -1,0 +1,23 @@
+https://<idp>/realms/corp
+  WARN  ID tokens are signed with RS256 only. A quantum computer could forge these signatures.
+  WARN  Signing key corp-2026: RSA, 2048 bits (classical; a quantum computer could forge its signatures).
+
+<idp>
+  OK    Accepts post-quantum key exchange: X25519MLKEM768.
+  INFO  Also accepts classical key exchange: X25519, P-256 (needed for older clients).
+  INFO  Certificate for example.com: RSA-2048 key, signed with SHA256-RSA (classical; fine for now, because a recorded handshake does not help a future attacker forge it). Expires 2084-01-29.
+
+<api>
+  WARN  No post-quantum key exchange. Traffic recorded today could be decrypted later by a quantum computer.
+  INFO  Also accepts classical key exchange: X25519, P-256 (needed for older clients).
+  INFO  Certificate for example.com: RSA-2048 key, signed with SHA256-RSA (classical; fine for now, because a recorded handshake does not help a future attacker forge it). Expires 2084-01-29.
+  WARN  The largest test header accepted was 7 KB. Too small for ML-DSA-65 (about 7.8 KB), ML-DSA-87 (about 9.5 KB).
+  INFO  SLH-DSA-SHAKE-128s needs about 13.7 KB, more than the largest test header (11 KB). If you use it, make sure the limit is at least 32k.
+
+What a pquantproxy rollout here needs
+  1. Put a pquantproxy edge in front of the identity provider so its tokens get a post-quantum (ML-DSA) countersignature: pquantproxy init edge. The identity provider itself does not change.
+  2. Turn on X25519MLKEM768 key exchange on the TLS server for <api> (Go 1.24+, OpenSSL 3.5+ and current browsers support it), or put pquantproxy's TLS listener in front.
+  3. Raise the request header limit to 16k on <api> (32k if you use SLH-DSA). NGINX: large_client_header_buffers 4 16k; Envoy's default of 60 KB is enough.
+
+Wrote the cryptography bill of materials (CycloneDX 1.6, 9 cryptographic assets) to <bom>.
+1 OK, 4 to look at (WARN), 5 for information (INFO).

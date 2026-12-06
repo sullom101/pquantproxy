@@ -1,5 +1,5 @@
-# HELP pqproxy_metrics_label_overflow_total Label values folded into "other" because a metric reached its series cap.
-# TYPE pqproxy_metrics_label_overflow_total counter
+# HELP pquantproxy_metrics_label_overflow_total Label values folded into "other" because a metric reached its series cap.
+# TYPE pquantproxy_metrics_label_overflow_total counter
 # HELP test_requests_total Requests seen.
 # TYPE test_requests_total counter
 test_requests_total{route="billing",code="200"} 3

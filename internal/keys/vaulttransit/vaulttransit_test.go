@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/vault"
-	"github.com/sullom101/pqproxy/internal/keys/vault/vaulttest"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys/vault/vaulttest"
 )
 
 func client(t *testing.T, f *vaulttest.Server) *vault.Client {

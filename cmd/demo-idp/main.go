@@ -12,12 +12,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 func main() {
-	listen := flag.String("listen", ":9000", "listen address (plain HTTP: put pqproxy -role edge in front)")
+	listen := flag.String("listen", ":9000", "listen address (plain HTTP: put pquantproxy -role edge in front)")
 	issuer := flag.String("issuer", "https://localhost:8443", "issuer claim")
 	cert := flag.String("cert", "", "serve HTTPS with this certificate (PEM); needs -key")
 	keyFile := flag.String("key", "", "private key (PEM) for -cert")

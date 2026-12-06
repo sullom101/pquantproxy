@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
 )
 
 var update = flag.Bool("update", os.Getenv("UPDATE_GOLDEN") == "1", "rewrite golden files")
@@ -62,7 +62,7 @@ func fixture(t *testing.T) Options {
 	if _, err := local.ExportPublic(filepath.Join(td, "keys"), filepath.Join(td, "pub")); err != nil {
 		t.Fatal(err)
 	}
-	cfgPath := filepath.Join(td, "pqproxy.yaml")
+	cfgPath := filepath.Join(td, "pquantproxy.yaml")
 	if err := os.WriteFile(cfgPath, []byte(guardYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // Package slhdsa wraps the SLH-DSA (FIPS 205) implementation from
-// github.com/cloudflare/circl for the two parameter sets pqproxy supports:
+// github.com/cloudflare/circl for the two parameter sets pquantproxy supports:
 // SLH-DSA-SHAKE-128s and SLH-DSA-SHAKE-256s.
 //
 // Signatures are "pure" SLH-DSA (no pre-hash) with an empty context string,

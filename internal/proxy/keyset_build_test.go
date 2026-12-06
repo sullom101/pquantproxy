@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 func parseCfg(t *testing.T, td, yaml string) *config.Config {
@@ -65,7 +65,7 @@ routes:
 		t.Fatal(err)
 	}
 	defer edge.Close()
-	if edge.PublishedKeyset() == nil || edge.KeysetPath() != "/.well-known/pqproxy/keyset" {
+	if edge.PublishedKeyset() == nil || edge.KeysetPath() != "/.well-known/pquantproxy/keyset" {
 		t.Fatal("edge does not publish")
 	}
 	srv := httptest.NewServer(edge.Handler)

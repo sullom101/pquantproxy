@@ -8,7 +8,7 @@ cryptography that logins rely on today. Nobody knows when one will exist.
 What is known is that the migration takes years, that some of the risk
 applies to traffic you send today, and that buyers already ask how far you
 are. This page explains which parts are urgent, which can wait a little,
-and why pqproxy starts with signatures anyway.
+and why pquantproxy starts with signatures anyway.
 
 ## Two different problems
 
@@ -18,12 +18,12 @@ and why pqproxy starts with signatures anyway.
 | When the attack happens | The recording happens today; the decryption happens later | At the moment of forging, with a working quantum computer |
 | Does today's traffic matter? | Yes: recorded logins and tokens can be read later | No: an old signature can't be used to forge a new one later |
 | What fixes it | ML-KEM key exchange in TLS | ML-DSA (or SLH-DSA) signatures that a guard checks |
-| What pqproxy does | Its TLS listeners use hybrid ML-KEM by default (`pq-only`) | Edge countersignatures, native ML-DSA tokens, guard enforcement |
+| What pquantproxy does | Its TLS listeners use hybrid ML-KEM by default (`pq-only`) | Edge countersignatures, native ML-DSA tokens, guard enforcement |
 
 Key exchange is the urgent part. Every login, token and SAML response that
 crosses a network with classical TLS today can be recorded and decrypted
-once a quantum computer exists. pqproxy's listeners refuse classical-only
-clients by default, and `pqproxy scan` tells you which of your endpoints
+once a quantum computer exists. pquantproxy's listeners refuse classical-only
+clients by default, and `pquantproxy scan` tells you which of your endpoints
 still accept only classical key exchange.
 
 ## Can signatures wait?
@@ -42,7 +42,7 @@ It is also much longer, and it has to start before it is urgent:
   all on one day.
 - **Enforcement takes months to roll out safely.** You need to find every
   client that sends tokens, every batch job, every route. Then you watch,
-  fix, and switch one IdP at a time. pqproxy's [rollout](/docs/rollout/)
+  fix, and switch one IdP at a time. pquantproxy's [rollout](/docs/rollout/)
   starts in monitor mode for that reason.
 - **Some artifacts live a long time.** SAML assertions kept for audit,
   long-lived SCIM tokens and refresh flows outlast the day they were made.
@@ -81,7 +81,7 @@ Check the exact dates for your product category in the NSA's own
 Dates and categories are set by the NSA and may be updated; this page
 does not replace that document.
 
-To match CNSA 2.0 in pqproxy, set one switch:
+To match CNSA 2.0 in pquantproxy, set one switch:
 
 ```yaml
 version: 2
@@ -92,7 +92,7 @@ See [Cryptography](/docs/security/crypto/) for exactly what changes.
 
 ## Where to start
 
-1. Run [`pqproxy scan`](/docs/scan/) against your IdP and APIs to see what
+1. Run [`pquantproxy scan`](/docs/scan/) against your IdP and APIs to see what
    is classical today.
 2. Try the [quickstart](/docs/quickstart/) to see an edge and a guard work.
 3. Plan the [rollout](/docs/rollout/): monitor first, then enforce per IdP.

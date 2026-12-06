@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // IDP is a minimal OAuth 2.0 client-credentials token endpoint that signs

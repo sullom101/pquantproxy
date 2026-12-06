@@ -3,14 +3,14 @@ title: "Wire formats"
 weight: 30
 ---
 
-The exact bytes pqproxy puts on the wire and on disk: the countersignature
+The exact bytes pquantproxy puts on the wire and on disk: the countersignature
 (version 2), the wrapped token, the signed key set, and the decision log.
 Use this page if you verify countersignatures in your own code, write a
 parser, or review the design. The reasons behind each choice are on
 [Cryptography](/docs/security/crypto/).
 
 Test vectors for the countersignature live in
-`test/vectors/pqproxy/countersig-v2.json` (valid and invalid cases with
+`test/vectors/pquantproxy/countersig-v2.json` (valid and invalid cases with
 the expected reason). Both `internal/countersign` and the public Go
 package `pkg/verify` are tested against them.
 
@@ -97,17 +97,17 @@ splits it, verifies the JWS against the decoded token, and forwards
 split this way is `malformed`. With rule mode `off`, a valid wrapped token
 is still unwrapped so the app can read it.
 
-### Version 1 (pqproxy 0.2)
+### Version 1 (pq-auth-proxy 0.2)
 
-Values starting with `pqv1.` are pqproxy 0.2 countersignatures or wrapped
-tokens. 0.3 refuses them as `malformed` and logs "this is a pqproxy 0.2
+Values starting with `pqv1.` are pq-auth-proxy 0.2 countersignatures or wrapped
+tokens. 0.3 refuses them as `malformed` and logs "this is a pq-auth-proxy 0.2
 countersignature; upgrade the edge". See
 [Upgrade from 0.2](/docs/operations/upgrade-0.2-to-0.3/).
 
 ## Signed key set
 
 An edge publishes its public keys as a key set signed by an SLH-DSA root
-key, at `/.well-known/pqproxy/keyset` on its listener (configurable with
+key, at `/.well-known/pquantproxy/keyset` on its listener (configurable with
 `keyset.publish.path`) and at `/keyset` on its admin address.
 
 Document:
@@ -136,10 +136,10 @@ Payload:
 | `issuer` | The edge's public URL |
 | `idp` | IdP registry name; must equal the guard's registry entry |
 | `seq` | Sequence number. Grows with every new set: one more than the last, and never less than the current time in seconds |
-| `iat`, `exp` | Issue and expiry, Unix seconds. Validity: `keyset.publish.validity` (default 168h) for an online root, `pqproxy root sign -validity` (default 168h) for an offline one |
+| `iat`, `exp` | Issue and expiry, Unix seconds. Validity: `keyset.publish.validity` (default 168h) for an online root, `pquantproxy root sign -validity` (default 168h) for an offline one |
 | `keys[]` | Up to 64 keys: `kty` `AKP` (RFC 9964), `alg`, `kid`, `pub` (raw public key, base64url), `status` (`next`, `active` or `retired`), optional `nbf` |
 
-Each signature is over the ASCII bytes `pqproxy-keyset-v1.` followed by
+Each signature is over the ASCII bytes `pquantproxy-keyset-v1.` followed by
 the `payload` string exactly as sent (still base64url).
 
 A guard accepts a key set when:
@@ -159,8 +159,8 @@ timeout, and keep the last good set in `cache_dir`.
 Inspect one:
 
 ```sh
-pqproxy keyset show -url https://edge.internal/.well-known/pqproxy/keyset
-pqproxy root verify -roots root/root.jwk -in keyset.json -idp okta-staff
+pquantproxy keyset show -url https://edge.internal/.well-known/pquantproxy/keyset
+pquantproxy root verify -roots root/root.jwk -in keyset.json -idp okta-staff
 ```
 
 ## Decision log line
@@ -191,11 +191,11 @@ and IP addresses are never written. Details:
 
 ## Verify in your own Go code
 
-`pkg/verify` checks version 2 countersignatures without running pqproxy.
+`pkg/verify` checks version 2 countersignatures without running pquantproxy.
 It only verifies; it never signs or reads private keys.
 
 ```go
-ks, err := verify.LoadDir("trust/") // public keys from: pqproxy keys export-public
+ks, err := verify.LoadDir("trust/") // public keys from: pquantproxy keys export-public
 res, err := verify.Verify(ks, []byte(accessToken), r.Header.Get(verify.Header), verify.Options{
     Uses: verify.BearerUses,
 })

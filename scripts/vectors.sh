@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the known-answer vector tests (NIST ACVP, Wycheproof, pqproxy wire format).
+# Runs the known-answer vector tests (NIST ACVP, Wycheproof, pquantproxy wire format).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! -d test/vectors ]]; then

@@ -1,13 +1,13 @@
-# pqproxy
+# pquantproxy
 
 **One post-quantum login policy across every identity provider you run, and the evidence to prove it is enforced.**
 
 <!-- The badges go live once the repository is public. -->
-[![CI](https://github.com/sullom101/pqproxy/actions/workflows/ci.yml/badge.svg)](https://github.com/sullom101/pqproxy/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/github.com/sullom101/pqproxy.svg)](https://pkg.go.dev/github.com/sullom101/pqproxy)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sullom101/pqproxy/badge)](https://scorecard.dev/viewer/?uri=github.com/sullom101/pqproxy)
+[![CI](https://github.com/sullom101/pquantproxy/actions/workflows/ci.yml/badge.svg)](https://github.com/sullom101/pquantproxy/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/sullom101/pquantproxy.svg)](https://pkg.go.dev/github.com/sullom101/pquantproxy)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sullom101/pquantproxy/badge)](https://scorecard.dev/viewer/?uri=github.com/sullom101/pquantproxy)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/sullom101/pqproxy?include_prereleases)](https://github.com/sullom101/pqproxy/releases)
+[![Release](https://img.shields.io/github/v/release/sullom101/pquantproxy?include_prereleases)](https://github.com/sullom101/pquantproxy/releases)
 
 Most companies don't run one identity provider. There is a staff IdP, a customer IdP, a partner's SAML IdP, a Keycloak that a team set up years ago, and a provisioning tool calling SCIM with a static token. Every login they issue is signed with RSA or elliptic curves, which a large quantum computer would break.
 
@@ -17,23 +17,23 @@ Meanwhile buyers already ask. Customers, auditors and the CNSA 2.0 vendor questi
 
 ## Enforce · Policy · Evidence
 
-**Enforce.** A pqproxy *edge* sits in front of each IdP and adds an ML-DSA countersignature to every token, SAML response and WS-Federation login it issues. A *guard* in front of each app checks it, either inline as a reverse proxy or behind your gateway through Envoy `ext_authz` or HTTP forward-auth. An IdP that already signs ML-DSA tokens needs no edge: the guard verifies those natively. Neither your IdPs nor your apps change.
+**Enforce.** A pquantproxy *edge* sits in front of each IdP and adds an ML-DSA countersignature to every token, SAML response and WS-Federation login it issues. A *guard* in front of each app checks it, either inline as a reverse proxy or behind your gateway through Envoy `ext_authz` or HTTP forward-auth. An IdP that already signs ML-DSA tokens needs no edge: the guard verifies those natively. Neither your IdPs nor your apps change.
 
-**Policy.** One config lists every IdP and how it is trusted. Rules decide `monitor`, `enforce` or `off` per IdP, protocol, route and path, so you can enforce your staff IdP while a partner's stays in monitor. `pqproxy enforce` switches one rule at a time, without a restart, and refuses while it would still block someone.
+**Policy.** One config lists every IdP and how it is trusted. Rules decide `monitor`, `enforce` or `off` per IdP, protocol, route and path, so you can enforce your staff IdP while a partner's stays in monitor. `pquantproxy enforce` switches one rule at a time, without a restart, and refuses while it would still block someone.
 
-**Evidence.** Every decision is written to a decision log with a reason code. `pqproxy report` turns the logs into a dated report: coverage per IdP, what was blocked, what still passes only because of monitor mode, which algorithms and keys are in use, and how that maps to the CNSA 2.0 questionnaire.
+**Evidence.** Every decision is written to a decision log with a reason code. `pquantproxy report` turns the logs into a dated report: coverage per IdP, what was blocked, what still passes only because of monitor mode, which algorithms and keys are in use, and how that maps to the CNSA 2.0 questionnaire.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-  C[Client] -- "ML-KEM TLS" --> E[pqproxy edge]
+  C[Client] -- "ML-KEM TLS" --> E[pquantproxy edge]
   E --> I1[Legacy IdP<br/>RSA]
   N[IdP with native<br/>ML-DSA tokens] -.-> C
-  C -- "token + ML-DSA countersignature" --> G[Gateway or<br/>pqproxy guard]
-  G -- "ext_authz / forward-auth" --> Q[pqproxy guards]
+  C -- "token + ML-DSA countersignature" --> G[Gateway or<br/>pquantproxy guard]
+  G -- "ext_authz / forward-auth" --> Q[pquantproxy guards]
   G --> A[Your app]
-  Q -- "decision log" --> R[pqproxy report]
+  Q -- "decision log" --> R[pquantproxy report]
 ```
 
 The edge countersigns what the IdP issues and publishes its public keys as a key set signed by an SLH-DSA root. Guards fetch that key set, cache it, and check every login against the policy. A login forged with a stolen or cracked RSA key has no valid countersignature, so an enforced rule blocks it. The [concepts page](site/content/docs/concepts.md) explains each piece.
@@ -53,7 +53,7 @@ docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
    BLOCKED  401  reason "missing": no post-quantum signature. A token forged with a broken IdP key gets the same answer.
 == 4. Call the /reports route (monitor mode) with the same unsigned token
    PASSED (monitor)  200  the app got the request; the guard logged reason "missing" so you can see it before you enforce.
-== 5. Evidence: pqproxy report
+== 5. Evidence: pquantproxy report
 # Post-quantum login evidence report
 ...
 quickstart: done. Allowed, blocked and monitor-mode requests all behaved as expected.
@@ -63,18 +63,18 @@ Clean up with `docker compose -f deploy/compose/quickstart/compose.yaml down -v`
 
 ## Install
 
-**Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pqproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
+**Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pquantproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json \
-  --certificate-identity "https://github.com/sullom101/pqproxy/.github/workflows/release.yml@refs/tags/v${VERSION}" \
+  --certificate-identity "https://github.com/sullom101/pquantproxy/.github/workflows/release.yml@refs/tags/v${VERSION}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
 sha256sum --ignore-missing -c checksums.txt
 ```
 
-**Container.** `ghcr.io/sullom101/pqproxy:${VERSION}`, signed with cosign, with an SBOM attached. Pin it by digest in production.
+**Container.** `ghcr.io/sullom101/pquantproxy:${VERSION}`, signed with cosign, with an SBOM attached. Pin it by digest in production.
 
-**Helm.** `helm install pqproxy ./charts/pqproxy -n pqproxy --create-namespace -f my-values.yaml` ([guide](site/content/docs/kubernetes/_index.md)).
+**Helm.** `helm install pquantproxy ./charts/pquantproxy -n pquantproxy --create-namespace -f my-values.yaml` ([guide](site/content/docs/kubernetes/_index.md)).
 
 **From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`.
 
@@ -91,11 +91,11 @@ Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_i
 ## Roll out in five commands
 
 ```sh
-pqproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com
-pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp   # then: init guard
-pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090
-pqproxy enforce -config pq-guard/pqproxy.yaml -idp corp
-pqproxy report -logs '/var/log/pqproxy/*.jsonl*' -config pq-guard/pqproxy.yaml -out evidence.html
+pquantproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp   # then: init guard
+pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+pquantproxy enforce -config pq-guard/pquantproxy.yaml -idp corp
+pquantproxy report -logs '/var/log/pquantproxy/*.jsonl*' -config pq-guard/pquantproxy.yaml -out evidence.html
 ```
 
 `scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`. Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `coverage` shows, per IdP and route, whether it is safe to enforce. The [rollout guide](site/content/docs/rollout.md) walks through each step.
@@ -108,7 +108,7 @@ idps:
   - name: okta-staff
     issuers: ["https://corp.okta.com/oauth2/default"]
     countersigned_by:
-      keyset_url: https://edge-okta.internal/.well-known/pqproxy/keyset
+      keyset_url: https://edge-okta.internal/.well-known/pquantproxy/keyset
       roots: [trust/okta-root.jwk]
   - name: pq-idp
     issuers: ["https://login.example.com"]
@@ -125,7 +125,7 @@ Every setting is in the [config reference](site/content/docs/reference/config.md
 
 ## What the evidence looks like
 
-From `pqproxy report -format md`, after `make demo`:
+From `pquantproxy report -format md`, after `make demo`:
 
 | IdP | Protocol | Checked | PQ-verified | Share | By countersignature | By native ML-DSA | Monitor passes | Denied |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -146,11 +146,11 @@ A login check that goes down takes logins with it, so:
 - **Shutdown drains.** A stopping guard reports not ready first, then finishes requests in flight.
 - **Fail-open is tied to policy.** Gateways let requests through while nothing enforces, and refuse them once something does.
 
-Each failure and what pqproxy does about it: [high availability](site/content/docs/operations/high-availability.md).
+Each failure and what pquantproxy does about it: [high availability](site/content/docs/operations/high-availability.md).
 
 ## Security
 
-- [Threat model](site/content/docs/security/threat-model.md): what pqproxy protects, what it doesn't, and the test behind each claim.
+- [Threat model](site/content/docs/security/threat-model.md): what pquantproxy protects, what it doesn't, and the test behind each claim.
 - Releases are reproducible, with SBOMs, cosign signatures and SLSA provenance ([verify a release](site/content/docs/security/verify-release.md)).
 - Report a vulnerability privately: [SECURITY.md](SECURITY.md).
 - **Status: not audited yet.** An external audit is planned before 1.0.
@@ -158,7 +158,7 @@ Each failure and what pqproxy does about it: [high availability](site/content/do
 ## Limits
 
 - **Traffic recorded before you deploy stays as weak as it was.** Nothing can fix that.
-- **Hops behind pqproxy are classical.** Edge to IdP and guard to app use whatever those systems support. Keep them on one host or pod.
+- **Hops behind pquantproxy are classical.** Edge to IdP and guard to app use whatever those systems support. Keep them on one host or pod.
 - **Stolen tokens still work until they expire.** Countersignatures don't change bearer tokens. Keep lifetimes short.
 - **Requests the guard never sees pass unchecked.** Make the guard the only way in, and send SAML form bodies to it.
 - **TLS certificates are still classical.** That matters only against an attacker with a quantum computer at the moment of connection.

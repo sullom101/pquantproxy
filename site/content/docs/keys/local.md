@@ -7,18 +7,18 @@ The `local` signer keeps the private key in a file on the proxy's disk. It
 needs nothing else, which makes it right for trials, demos and laptops.
 For production, move the key to [AWS KMS](/docs/keys/aws-kms/) or
 [Vault](/docs/keys/vault-kv/): anyone who copies the file can sign logins
-that every guard accepts. `pqproxy check` warns about this for every edge
+that every guard accepts. `pquantproxy check` warns about this for every edge
 with a local key.
 
 ## Create a key
 
 ```sh
-pqproxy keys generate -dir keys
+pquantproxy keys generate -dir keys
 ```
 
 ```text
 Created key ml-dsa-65-abcdefghijkl (ML-DSA-65) in keys. It signs from now on.
-Share the public half with: pqproxy keys export-public -dir keys -out pub
+Share the public half with: pquantproxy keys export-public -dir keys -out pub
 ```
 
 The first key in a folder becomes the active one. A later
@@ -31,7 +31,7 @@ SLH-DSA-SHAKE-256s. Keep the default (ML-DSA-65, or ML-DSA-87 with
 `-tls certs` also writes a self-signed TLS certificate (host names from
 `-hosts`, default `localhost,127.0.0.1`).
 
-`pqproxy init edge` and `pqproxy init quickstart` create the key folder for
+`pquantproxy init edge` and `pquantproxy init quickstart` create the key folder for
 you.
 
 ## Use it
@@ -77,7 +77,7 @@ Kubernetes mounts Secret files readable by group by default. Copy the
 mounted folder to a private one at startup:
 
 ```sh
-pqproxy keys copy -from /etc/pqproxy/secret-keys -dir /var/run/pqproxy/keys
+pquantproxy keys copy -from /etc/pquantproxy/secret-keys -dir /var/run/pquantproxy/keys
 ```
 
 The Helm chart does this for you (`signer.local.secretName`). See
@@ -90,7 +90,7 @@ guards that use a folder instead (`countersigned_by.keys_dir`), copy only
 the public halves:
 
 ```sh
-pqproxy keys export-public -dir keys -out pub
+pquantproxy keys export-public -dir keys -out pub
 ```
 
 Private keys are never copied. Never give a guard the `.seed` files.
@@ -99,15 +99,15 @@ Private keys are never copied. Never give a guard the `.seed` files.
 
 | Command | What it does |
 | --- | --- |
-| `pqproxy keys list -dir keys` | Lists keys with algorithm, status (active, next, retired) and whether the private half is present |
-| `pqproxy keys verify -dir keys` | Loads every key and checks that the active key can sign; a public-only folder passes as a guard folder |
-| `pqproxy keys rotate --stage` / `--promote` | Two-step key change; see [rotation](/docs/keys/rotation/) |
+| `pquantproxy keys list -dir keys` | Lists keys with algorithm, status (active, next, retired) and whether the private half is present |
+| `pquantproxy keys verify -dir keys` | Loads every key and checks that the active key can sign; a public-only folder passes as a guard folder |
+| `pquantproxy keys rotate --stage` / `--promote` | Two-step key change; see [rotation](/docs/keys/rotation/) |
 
 ## What can go wrong
 
 | Message | Fix |
 | --- | --- |
-| `the key folder keys has no active key` | `pqproxy keys generate -dir keys` |
+| `the key folder keys has no active key` | `pquantproxy keys generate -dir keys` |
 | `has only the public half of the active key` | This is a guard folder. Point the edge at the folder with the `.seed` file |
-| `the signing key ... is ML-DSA-65, but signer.algorithm (set by the profile) is ML-DSA-87` | Create a key of the profile's algorithm: `pqproxy keys generate -dir keys-87 -alg ML-DSA-87`, then point `signer.local.dir` at it |
+| `the signing key ... is ML-DSA-65, but signer.algorithm (set by the profile) is ML-DSA-87` | Create a key of the profile's algorithm: `pquantproxy keys generate -dir keys-87 -alg ML-DSA-87`, then point `signer.local.dir` at it |
 | `holds key X; the file name must match the key` | Rename the file to the name the message gives |
