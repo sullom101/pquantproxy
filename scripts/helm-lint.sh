@@ -87,6 +87,16 @@ istio_forms() {
     [ "$(grep -c 'name: pqproxy-forms$' <<<"$prov")" = 1 ] && [ "$(grep -c 'name: pqproxy$' <<<"$prov")" = 2 ]
 }
 check "Istio: forms: true policies must use the -forms provider, others the plain one" istio_forms
+mix=charts/pqproxy/ci/istio-envoy-gateway-values.yaml
+mixed() { # which policies each gateway gets when both are on
+  out=$("$bin/helm" template pqproxy "$chart" -n pqproxy -f "$mix" --kube-version 1.31.0) &&
+    ap=$(grep -A3 '^kind: AuthorizationPolicy' <<<"$out" | grep -o 'name: pqproxy-[a-z-]*' | sort | tr '\n' ' ') &&
+    sp=$(grep -A3 '^kind: SecurityPolicy' <<<"$out" | grep -o 'name: pqproxy-[a-z-]*' | sort | tr '\n' ' ') &&
+    [ "$ap" = "name: pqproxy-checkout name: pqproxy-orders " ] && [ "$sp" = "name: pqproxy-checkout name: pqproxy-storefront " ]
+}
+check "Istio and Envoy Gateway together: each policy must go to the gateway its fields name" mixed
+eg_needs_refs() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$mix" --set istio.enabled=false 2>&1); grep -q "policies\[orders\].targetRefs is required" <<<"$out"; }
+check "Envoy Gateway alone must still require targetRefs on every policy" eg_needs_refs
 alert_guards_only() { grep -q 'up{job="pqproxy-guard", namespace="pqproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
 check "the guards-down alert must count guards only" alert_guards_only
 

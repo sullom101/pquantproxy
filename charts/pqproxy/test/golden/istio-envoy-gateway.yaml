@@ -1,0 +1,720 @@
+---
+# Source: pqproxy/templates/guard-pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pqproxy-guard
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pqproxy
+      app.kubernetes.io/instance: pqproxy
+      app.kubernetes.io/component: guard
+---
+# Source: pqproxy/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pqproxy
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+---
+# Source: pqproxy/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pqproxy-config
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  guard.yaml: |
+    # Rendered by the pqproxy Helm chart. To use your own file instead:
+    #   helm upgrade ... --set-file config=pqproxy.yaml
+    version: 2
+    profile: default
+    admin: 0.0.0.0:9090
+    drain_delay: 5s
+    reload_interval: 10s
+    authz:
+      grpc_listen: 0.0.0.0:9191
+      http_listen: 0.0.0.0:8080
+      trusted_proxies: ["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]
+    idps: [{"countersigned_by":{"keys_dir":"/etc/pqproxy/trust/corp"},"issuers":["https://login.example.com"],"name":"corp"}]
+    policy: {"default":{"mode":"monitor"},"rules":[]}
+    decision_log: {path: stdout}
+    routes: [{name: default, role: guard, front: authz}]
+---
+# Source: pqproxy/templates/grafana-dashboard-configmap.yaml
+# Picked up by the Grafana dashboard sidecar (label grafana_dashboard).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pqproxy-dashboard
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    grafana_dashboard: "1"
+data:
+  pqproxy-coverage.json: |
+    {
+      "title": "pqproxy coverage",
+      "uid": "pqproxy-coverage",
+      "schemaVersion": 39,
+      "version": 1,
+      "editable": true,
+      "time": {
+        "from": "now-24h",
+        "to": "now"
+      },
+      "refresh": "1m",
+      "tags": [
+        "pqproxy"
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "label": "Data source"
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Logins with a post-quantum signature (24h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 8,
+            "x": 0,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(pqproxy_decisions_total{decision=\"allow\"}[24h])) / sum(increase(pqproxy_decisions_total{decision!=\"off\"}[24h]))"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Would be blocked by enforce (24h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 8,
+            "x": 8,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(pqproxy_decisions_total{decision=\"monitor_pass\"}[24h]))"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Blocked (24h)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 8,
+            "x": 16,
+            "y": 0
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(pqproxy_decisions_total{decision=\"deny\"}[24h]))"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Coverage by IdP",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 6
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (idp) (rate(pqproxy_decisions_total{decision=\"allow\"}[5m])) / sum by (idp) (rate(pqproxy_decisions_total{decision!=\"off\"}[5m]))",
+              "legendFormat": "{{idp}}"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Decisions by outcome",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 6
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (decision) (rate(pqproxy_decisions_total[5m]))",
+              "legendFormat": "{{decision}}"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Blocked or monitored, by reason",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 14
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (reason) (rate(pqproxy_decisions_total{decision=~\"deny|monitor_pass\"}[5m]))",
+              "legendFormat": "{{reason}}"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Decision time p99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 14
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(pqproxy_decision_seconds_bucket[5m])))",
+              "legendFormat": "p99"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Key set age",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 22
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max by (idp) (pqproxy_keyset_age_seconds)",
+              "legendFormat": "{{idp}}"
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "type": "timeseries",
+          "title": "Edge signing",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 22
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (result) (rate(pqproxy_countersign_total[5m]))",
+              "legendFormat": "{{result}}"
+            }
+          ]
+        }
+      ]
+    }
+---
+# Source: pqproxy/templates/guard-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pqproxy-guard
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  selector:
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/component: guard
+  ports:
+    - {name: grpc, port: 9191, targetPort: grpc, appProtocol: grpc}
+    - {name: http, port: 8080, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}
+---
+# Source: pqproxy/templates/guard-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pqproxy-guard
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pqproxy
+      app.kubernetes.io/instance: pqproxy
+      app.kubernetes.io/component: guard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pqproxy
+        app.kubernetes.io/instance: pqproxy
+        app.kubernetes.io/component: guard
+      annotations:
+        # Restart only when the shape of the config changes. Mode changes
+        # (monitor, enforce, off) are picked up by hot reload of the
+        # ConfigMap volume, without a restart.
+        checksum/config-shape: c31cc9358d200b546fcde193bd1a94b406dda4b93f5e5bac696085d2b4439ac0
+    spec:
+      serviceAccountName: pqproxy
+      automountServiceAccountToken: false
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pqproxy
+              app.kubernetes.io/instance: pqproxy
+              app.kubernetes.io/component: guard
+      containers:
+        - name: guard
+          image: ghcr.io/sullom101/pqproxy:0.3.0
+          imagePullPolicy: IfNotPresent
+          args: [run, -config, /etc/pqproxy/config/guard.yaml]
+          ports:
+            - {name: grpc, containerPort: 9191}
+            - {name: http, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          env:
+            
+            - name: PQPROXY_MEMORY_LIMIT_MIB
+              valueFrom:
+                resourceFieldRef: {resource: limits.memory, divisor: 1Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            failureThreshold: 3
+          
+          lifecycle:
+            # Leave the Service endpoints before draining starts.
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: config, mountPath: /etc/pqproxy/config, readOnly: true}
+            - {name: cache, mountPath: /var/lib/pqproxy}
+            - {name: trust, mountPath: /etc/pqproxy/trust, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: pqproxy-config}
+        - name: cache
+          emptyDir: {sizeLimit: 64Mi}
+        - name: trust
+          secret: {secretName: pqproxy-trust}
+---
+# Source: pqproxy/templates/egress-sidecar-snippet.txt
+# pqproxy egress runs as a sidecar in your own pods, beside a client that
+# calls out (for example a SCIM provisioner). It is not installed by this
+# chart. Add a container like this to the client's pod and point the client
+# at http://127.0.0.1:8480:
+#
+#   - name: pqproxy-egress
+#     image: ghcr.io/sullom101/pqproxy:<version>
+#     args: [run, -role, egress, -listen, "127.0.0.1:8480", -upstream, "https://scim.partner.example", -keys, /etc/pqproxy/keys]
+#     securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: {drop: [ALL]}}
+---
+# Source: pqproxy/templates/istio-authorizationpolicy.yaml
+# Send requests for orders to the pqproxy guards (Istio ext_authz).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pqproxy-orders
+  namespace: shop
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app: orders
+  action: CUSTOM
+  provider:
+    name: pqproxy
+  rules:
+    - {}
+---
+# Source: pqproxy/templates/istio-authorizationpolicy.yaml
+# Send requests for checkout to the pqproxy guards (Istio ext_authz).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pqproxy-checkout
+  namespace: shop
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app: checkout
+  action: CUSTOM
+  provider:
+    name: pqproxy
+  rules:
+    - {}
+---
+# Source: pqproxy/templates/prometheusrule.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pqproxy
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  groups:
+    - name: pqproxy
+      rules:
+        - alert: PqproxyGuardsDown
+          # The ServiceMonitor's job label is the Service name, so edges
+          # don't count as guards.
+          expr: sum(up{job="pqproxy-guard", namespace="pqproxy"}) < 2
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: Fewer than 2 pqproxy guards are up.
+            description: With enforce, logins fail when no guard answers. Check the pods and their logs.
+        - alert: PqproxyKeysetStale
+          expr: max by (idp) (pqproxy_keyset_age_seconds) > 3600
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "A guard has not refreshed the key set for {{ $labels.idp }} for over an hour."
+            description: The guard keeps using the last good key set. Check that it can reach the edge's key-set URL (/status shows last_error).
+        - alert: PqproxyDecisionLogDropping
+          expr: sum(rate(pqproxy_decision_log_dropped_total[5m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: pqproxy is dropping decision log lines.
+            description: The log disk is full or slow. Deciding is not affected, but the evidence report will have gaps.
+        - alert: PqproxyConfigReloadFailing
+          expr: increase(pqproxy_config_reloads_total{result="error"}[15m]) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: A pqproxy config change was refused; the old config keeps running.
+            description: Run pqproxy check -config on the new file, or read last_reload_error in /status.
+        - alert: PqproxyCountersignErrors
+          expr: sum(rate(pqproxy_countersign_total{result="error"}[5m])) > 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: The edge cannot sign.
+            description: New logins pass unsigned and are blocked at enforcing guards. Check the signer (KMS or Vault) and its credentials.
+        - alert: PqproxyDenySpike
+          expr: sum(rate(pqproxy_decisions_total{decision="deny"}[5m])) > 1
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: More than one login a second is being blocked.
+            description: Look at the reasons with pqproxy coverage, or the decision log. A spike right after enforcing usually means a client still sends unsigned tokens.
+---
+# Source: pqproxy/templates/envoygateway-securitypolicy.yaml
+# Lets SecurityPolicies in edge send checks to the guard Service.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pqproxy-from-edge
+  namespace: pqproxy
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  from:
+    - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: edge}
+  to:
+    - {group: "", kind: Service, name: pqproxy-guard}
+---
+# Source: pqproxy/templates/envoygateway-securitypolicy.yaml
+# Lets SecurityPolicies in shop send checks to the guard Service.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: pqproxy-from-shop
+  namespace: pqproxy
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  from:
+    - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: shop}
+  to:
+    - {group: "", kind: Service, name: pqproxy-guard}
+---
+# Source: pqproxy/templates/envoygateway-securitypolicy.yaml
+# Ask the pqproxy guards about requests for storefront (Envoy Gateway extAuth).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: pqproxy-storefront
+  namespace: edge
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: storefront
+  extAuth:
+    failOpen: true
+    grpc:
+      backendRefs:
+        - name: pqproxy-guard
+          namespace: pqproxy
+          port: 9191
+---
+# Source: pqproxy/templates/envoygateway-securitypolicy.yaml
+# Ask the pqproxy guards about requests for checkout (Envoy Gateway extAuth).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: pqproxy-checkout
+  namespace: shop
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: checkout
+  extAuth:
+    failOpen: true
+    grpc:
+      backendRefs:
+        - name: pqproxy-guard
+          namespace: pqproxy
+          port: 9191
+---
+# Source: pqproxy/templates/tests/test-readyz.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pqproxy-test-readyz
+  labels:
+    helm.sh/chart: pqproxy-0.3.0
+    app.kubernetes.io/name: pqproxy
+    app.kubernetes.io/instance: pqproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsGroup: 65532
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: readyz
+      image: ghcr.io/sullom101/pqproxy:0.3.0
+      imagePullPolicy: IfNotPresent
+      args: [probe, -url, "http://pqproxy-guard:9090/readyz"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true

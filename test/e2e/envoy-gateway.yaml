@@ -1,0 +1,54 @@
+# Envoy Gateway variant of the end-to-end test (E2E_ENVOY_GATEWAY=1).
+# scripts/e2e.sh applies this after installing Envoy Gateway. echo-eg runs
+# outside the mesh (no Istio sidecar), so only Envoy Gateway asks the
+# guards about its requests; the chart's SecurityPolicy targets the route.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e-eg
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: pqproxy-e2e}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: eg, namespace: e2e-eg}
+spec:
+  gatewayClassName: pqproxy-e2e
+  listeners:
+    - {name: http, protocol: HTTP, port: 8080}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: echo-eg, namespace: e2e-eg}
+spec:
+  parentRefs: [{name: eg}]
+  rules:
+    - backendRefs: [{name: echo-eg, port: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: echo-eg, namespace: e2e-eg}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: echo-eg}}
+  template:
+    metadata: {labels: {app: echo-eg}}
+    spec:
+      containers:
+        - name: echo-api
+          image: pqproxy-test:dev
+          imagePullPolicy: Never
+          command: [echoapi, -listen, ":8080"]
+          ports: [{containerPort: 8080}]
+          securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: echo-eg, namespace: e2e-eg}
+spec:
+  selector: {app: echo-eg}
+  ports: [{name: http, port: 8080}]

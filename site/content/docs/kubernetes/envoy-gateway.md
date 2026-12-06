@@ -34,6 +34,21 @@ policies:
 error if it is missing. `namespace` is where the HTTPRoute lives (default:
 the release namespace).
 
+### With Istio in the same release
+
+You can turn on `istio.enabled` too, for apps inside the mesh. Then each
+entry goes to the gateway its fields name:
+
+| Entry has | Gets |
+| --- | --- |
+| `targetRefs` only | An Envoy Gateway SecurityPolicy |
+| `selector` only (or neither) | An Istio AuthorizationPolicy |
+| Both | Both |
+
+Don't give one route both, unless you want every request checked twice:
+the second check sees the token after the first guard removed its
+countersignature, so it fails once you enforce.
+
 ```sh
 helm install pqproxy ./charts/pqproxy -n pqproxy --create-namespace -f my-values.yaml
 ```
@@ -134,7 +149,8 @@ networkPolicy:
 ## What can go wrong
 
 - **`helm install` fails with "policies[...].targetRefs is required".**
-  Fix: add `targetRefs` naming the HTTPRoute to each `policies` entry.
+  Fix: add `targetRefs` naming the HTTPRoute to each `policies` entry. If
+  that entry is for Istio, turn on `istio.enabled` as well.
 - **Every request on the route is refused.** Envoy cannot reach the guards
   and `failOpen` is false. Fix: check the ReferenceGrant exists in the
   release namespace, and that a NetworkPolicy does not block the Envoy pods.

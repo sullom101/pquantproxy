@@ -1,5 +1,7 @@
 {{- if .Values.istio.enabled }}
 {{- range .Values.policies }}
+{{- /* With Envoy Gateway on too, entries with targetRefs and no selector are Envoy Gateway-only. */ -}}
+{{- if or .selector (not (and $.Values.envoyGateway.enabled .targetRefs)) }}
 ---
 # Send requests for {{ .name }} to the pqproxy guards (Istio ext_authz).
 apiVersion: security.istio.io/v1
@@ -31,5 +33,6 @@ spec:
     {{- else }}
     - {}
     {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

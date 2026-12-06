@@ -126,7 +126,9 @@ if [ "${E2E_ENVOY_GATEWAY:-}" = "1" ]; then
   : "${E2E_ENVOY_GATEWAY_VERSION:?set E2E_ENVOY_GATEWAY_VERSION to the exact Envoy Gateway chart version to install}"
   helm --kube-context "$ctx" install eg oci://docker.io/envoyproxy/gateway-helm --version "$E2E_ENVOY_GATEWAY_VERSION" \
     -n envoy-gateway-system --create-namespace --wait
-  helm --kube-context "$ctx" -n pqproxy upgrade pqproxy charts/pqproxy --reuse-values --set envoyGateway.enabled=true --wait
+  k apply -f test/e2e/envoy-gateway.yaml
+  k -n e2e-eg rollout status deploy --timeout 180s
+  helm --kube-context "$ctx" -n pqproxy upgrade pqproxy charts/pqproxy --reuse-values -f test/e2e/values-envoy-gateway.yaml --wait
 fi
 
 echo "e2e: running the tests"

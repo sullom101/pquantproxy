@@ -1,0 +1,12 @@
+# Added on top of values.yaml for the Envoy Gateway variant
+# (E2E_ENVOY_GATEWAY=1). Helm replaces lists, so echo-api is repeated:
+# it stays Istio-only (no targetRefs), echo-eg is Envoy Gateway-only.
+policies:
+  - name: echo-api
+    namespace: e2e
+    selector: {app: echo-api}
+  - name: echo-eg
+    namespace: e2e-eg
+    targetRefs:
+      - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: echo-eg}
+envoyGateway: {enabled: true}

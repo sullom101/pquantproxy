@@ -198,15 +198,62 @@ func TestEndToEnd(t *testing.T) {
 }
 
 // TestEnvoyGateway is the optional step 5 of PLAN Task 9.3. With
-// E2E_ENVOY_GATEWAY=1, scripts/e2e.sh also installs Envoy Gateway and sets
-// envoyGateway.enabled; this checks the chart rendered the SecurityPolicy.
-// Traffic through Envoy Gateway is not driven yet (see DECISIONS.md).
+// E2E_ENVOY_GATEWAY=1, scripts/e2e.sh also installs Envoy Gateway, a
+// Gateway and an HTTPRoute to echo-eg (outside the mesh), and gives the
+// chart a policy with targetRefs. It runs after TestEndToEnd switched to
+// enforce, so requests through the gateway must be checked by the guards.
 func TestEnvoyGateway(t *testing.T) {
 	if os.Getenv("E2E_ENVOY_GATEWAY") != "1" {
 		t.Skip("set E2E_ENVOY_GATEWAY=1 to run the Envoy Gateway variant")
 	}
 	out := kubectl(t, "get", "securitypolicies.gateway.envoyproxy.io", "-A", "-o", "name")
-	if !strings.Contains(out, "pqproxy") {
+	if !strings.Contains(out, "pqproxy-echo-eg") {
 		t.Fatalf("no pqproxy SecurityPolicy rendered by the chart: %s", out)
 	}
+	// The chart must not also give the Envoy Gateway-only entry an Istio policy.
+	if out := kubectl(t, "get", "authorizationpolicies.security.istio.io", "-A", "-o", "name"); strings.Contains(out, "echo-eg") {
+		t.Fatalf("Envoy Gateway-only policy echo-eg also got an Istio AuthorizationPolicy: %s", out)
+	}
+
+	var svc string
+	waitFor(t, "the Envoy Gateway proxy Service", 3*time.Minute, func() bool {
+		svc = strings.TrimSpace(kubectl(t, "-n", "envoy-gateway-system", "get", "svc", "-o", "name",
+			"-l", "gateway.envoyproxy.io/owning-gateway-name=eg,gateway.envoyproxy.io/owning-gateway-namespace=e2e-eg"))
+		return svc != ""
+	})
+	url := "http://" + strings.TrimPrefix(svc, "service/") + ".envoy-gateway-system.svc.cluster.local:8080/orders"
+	via := func(token string, extra ...string) counts {
+		t.Helper()
+		args := append([]string{"get", "-url", url}, extra...)
+		if token != "" {
+			args = append(args, "-token", token)
+		}
+		var c counts
+		out := client(t, args...)
+		if err := json.Unmarshal([]byte(out), &c); err != nil {
+			t.Fatalf("e2eclient: %v: %s", err, out)
+		}
+		return c
+	}
+
+	wrapped := client(t, "token", "-url", edgeToken, "-ca", "/trust/ca.pem")
+	unsigned := client(t, "token", "-url", idpToken)
+	// The gateway, route and SecurityPolicy take a little while to be
+	// programmed; until then the gateway answers 404 or 503.
+	waitFor(t, "Envoy Gateway to refuse an unsigned token", 3*time.Minute, func() bool {
+		return via(unsigned).Status["401"] == 1
+	})
+	if res := via(wrapped, "-for", "5s"); res.Sent == 0 || res.Status["200"] != res.Sent {
+		t.Fatalf("countersigned token through Envoy Gateway: %+v", res)
+	}
+	if res := via(unsigned, "-for", "3s"); res.Sent == 0 || res.Status["401"] != res.Sent {
+		t.Fatalf("unsigned token through Envoy Gateway: %+v", res)
+	}
+	// A request with no token is not a login: the guard lets it through
+	// untouched and the app applies its own rules (DECISIONS.md, "Requests
+	// that carry nothing to check").
+	if res := via(""); res.Status["200"] != 1 {
+		t.Fatalf("no token through Envoy Gateway: %+v", res)
+	}
+	t.Logf("Envoy Gateway: countersigned tokens get 200, unsigned tokens 401, requests with no token reach the app")
 }
