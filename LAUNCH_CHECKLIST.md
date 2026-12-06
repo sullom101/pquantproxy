@@ -15,6 +15,11 @@ releases, no published images).
       is already in place).
 - [ ] Check that the CODEOWNERS user (`.github/CODEOWNERS`) is right.
 - [ ] Replace the README badge placeholders once the repository is public.
+- [ ] After making the repository public, check that the `ci` run on `main`
+  is green, in particular the `make latency` step in the "Coverage
+  thresholds" job (p99 under 2 ms), and that the Scorecard workflow runs.
+  While the repo is private that step fails on GitHub's 2-vCPU runners; see
+  DECISIONS.md, "First CI run on GitHub".
 
 ## Docs site
 
