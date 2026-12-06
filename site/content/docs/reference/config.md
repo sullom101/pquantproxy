@@ -146,7 +146,7 @@ What happens to logins without a valid post-quantum signature. The first matchin
 | `policy.rules[].match.route` | text | Route name. |
 | `policy.rules[].match.idp` | text | IdP name from the registry, or unknown. |
 | `policy.rules[].match.protocol` | text | oidc, saml, wsfed or scim. |
-| `policy.rules[].match.client_id` | text | OAuth client ID (azp, client_id or first aud) or SAML SP entity ID. |
+| `policy.rules[].match.client_id` | text | OAuth client ID (azp, client_id, cid or first aud) or SAML SP entity ID. |
 | `policy.rules[].match.path_prefix` | text | Request path prefix. |
 | `policy.rules[].match.host` | text | Request host name. |
 | `policy.rules[].mode` | text | monitor, enforce or off. |

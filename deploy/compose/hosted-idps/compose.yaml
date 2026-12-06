@@ -1,0 +1,93 @@
+# pquantproxy with hosted IdPs: an Okta-style and an Auth0-style tenant, an
+# edge in front of each, and one guard in front of an orders API. The
+# client walks through today's risk, monitor mode, and enforcing one IdP
+# while the other keeps migrating. Run from the repository root:
+#
+#   docker compose -f deploy/compose/hosted-idps/compose.yaml run --build --rm client
+#   docker compose -f deploy/compose/hosted-idps/compose.yaml down -v
+#
+# The two tenants are simulators (test/hostedidp/sim) that answer with
+# Okta's and Auth0's token paths, issuer forms, claims and discovery. To
+# use real Okta and Auth0 developer tenants instead, see
+# real-tenants.env.example. The client secret below is a demo value.
+name: pquantproxy-hosted-idps
+
+x-image: &image
+  image: pquantproxy-quickstart:dev
+  volumes: [hi:/hi]
+  depends_on:
+    setup: {condition: service_completed_successfully}
+
+x-demo-client: &demo-client
+  # Demo client of the simulators. Not a real secret.
+  HI_CLIENT_ID: 0oa1pqdemoclient
+  HI_CLIENT_SECRET: hosted-idps-demo-secret-not-for-production
+
+volumes:
+  hi: {}
+
+services:
+  setup:
+    image: pquantproxy-quickstart:dev
+    build: {context: ../../.., dockerfile: Dockerfile.test}
+    user: "0:0"
+    command: [hostedwalk, setup, -dir, /hi, -uid, "65532"]
+    environment:
+      HI_OKTA_ISSUER: ${HI_OKTA_ISSUER:-}
+      HI_AUTH0_ISSUER: ${HI_AUTH0_ISSUER:-}
+    volumes: [hi:/hi]
+    network_mode: none
+
+  okta:
+    <<: *image
+    command: [hostedidp, -profile, okta, -host, "corp.okta.test:8443", -leak-key, -cert, /hi/tls/cert.pem, -key, /hi/tls/key.pem]
+    environment: *demo-client
+    networks: {default: {aliases: [corp.okta.test]}}
+
+  auth0:
+    <<: *image
+    command: [hostedidp, -profile, auth0, -host, "corp.auth0.test:8443", -leak-key, -cert, /hi/tls/cert.pem, -key, /hi/tls/key.pem]
+    environment: *demo-client
+    networks: {default: {aliases: [corp.auth0.test]}}
+
+  edge-okta:
+    <<: *image
+    command: [pquantproxy, run, -config, /hi/config/edge-okta.yaml]
+    networks: {default: {aliases: [okta-pq.test]}}
+
+  edge-auth0:
+    <<: *image
+    command: [pquantproxy, run, -config, /hi/config/edge-auth0.yaml]
+    networks: {default: {aliases: [auth0-pq.test]}}
+
+  orders-api:
+    <<: *image
+    command: [echoapi, -listen, ":8080"]
+
+  guard:
+    <<: *image
+    command: [pquantproxy, run, -config, /hi/config/guard.yaml]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      edge-okta: {condition: service_started}
+      edge-auth0: {condition: service_started}
+      orders-api: {condition: service_started}
+
+  client:
+    <<: *image
+    command: [hostedwalk, run, -dir, /hi]
+    environment:
+      <<: *demo-client
+      HI_OKTA_ISSUER: ${HI_OKTA_ISSUER:-}
+      HI_OKTA_CLIENT_ID: ${HI_OKTA_CLIENT_ID:-}
+      HI_OKTA_CLIENT_SECRET: ${HI_OKTA_CLIENT_SECRET:-}
+      HI_OKTA_SCOPE: ${HI_OKTA_SCOPE:-}
+      HI_AUTH0_ISSUER: ${HI_AUTH0_ISSUER:-}
+      HI_AUTH0_CLIENT_ID: ${HI_AUTH0_CLIENT_ID:-}
+      HI_AUTH0_CLIENT_SECRET: ${HI_AUTH0_CLIENT_SECRET:-}
+      HI_AUTH0_AUDIENCE: ${HI_AUTH0_AUDIENCE:-}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      okta: {condition: service_started}
+      auth0: {condition: service_started}
+      guard: {condition: service_started}

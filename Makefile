@@ -110,6 +110,12 @@ docs-build: ## Build the docs site and check links
 docs-serve: ## Serve the docs site locally
 	./scripts/docs.sh serve
 
+.PHONY: hosted-idps-real
+hosted-idps-real: ## Hosted-IdP demo against real Okta/Auth0 developer tenants (needs deploy/compose/hosted-idps/real-tenants.env)
+	@test -f deploy/compose/hosted-idps/real-tenants.env || { echo "copy deploy/compose/hosted-idps/real-tenants.env.example to real-tenants.env and fill it in"; exit 2; }
+	$(COMPOSE) -f deploy/compose/hosted-idps/compose.yaml --env-file deploy/compose/hosted-idps/real-tenants.env run --build --rm client; \
+	  rc=$$?; $(COMPOSE) -f deploy/compose/hosted-idps/compose.yaml down -v; exit $$rc
+
 .PHONY: check
 check: lint deps vuln test latency vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
 

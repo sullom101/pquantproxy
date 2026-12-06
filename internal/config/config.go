@@ -249,7 +249,7 @@ type Match struct {
 	Route      string `json:"route,omitempty" doc:"Route name."`
 	IDP        string `json:"idp,omitempty" doc:"IdP name from the registry, or unknown."`
 	Protocol   string `json:"protocol,omitempty" doc:"oidc, saml, wsfed or scim."`
-	ClientID   string `json:"client_id,omitempty" doc:"OAuth client ID (azp, client_id or first aud) or SAML SP entity ID."`
+	ClientID   string `json:"client_id,omitempty" doc:"OAuth client ID (azp, client_id, cid or first aud) or SAML SP entity ID."`
 	PathPrefix string `json:"path_prefix,omitempty" doc:"Request path prefix."`
 	Host       string `json:"host,omitempty" doc:"Request host name."`
 }

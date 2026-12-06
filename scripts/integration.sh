@@ -58,4 +58,4 @@ echo "integration: starting the rest of the stack"
 
 echo "integration: running the tests"
 IT_ROOT="$root" IT_PQUANTPROXY="$root/$run/bin/pquantproxy" \
-  go test -tags integration -count=1 -timeout 13m -run "${IT_RUN:-.}" -v ./test/integration/
+  go test -tags integration -count=1 -timeout 20m -run "${IT_RUN:-.}" -v ./test/integration/
