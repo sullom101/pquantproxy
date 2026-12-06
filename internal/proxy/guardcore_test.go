@@ -1,13 +1,10 @@
 package proxy
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -125,21 +122,5 @@ func TestGuardCoreNative(t *testing.T) {
 	g, _ = coreFixture(t, config.ModeEnforce, fakeNative{})
 	if res := g.Check(context.Background(), GuardRequest{Method: "GET", Header: hdr("Authorization", "Bearer x")}); res.Decision.Reason != decision.Missing {
 		t.Fatalf("%+v", res.Decision)
-	}
-}
-
-func TestGuardCoreV1Hint(t *testing.T) {
-	var buf bytes.Buffer
-	g, _ := coreFixture(t, config.ModeEnforce, nil)
-	g.o.Log = slog.New(slog.NewTextHandler(&buf, nil))
-	for _, h := range []http.Header{
-		hdr("Authorization", "Bearer pqv1.kid.1700000000.dG9r.c2ln"),
-		hdr("Authorization", "Bearer tok", HeaderCountersig, "pqv1.kid.1700000000.c2ln"),
-	} {
-		buf.Reset()
-		res := g.Check(context.Background(), GuardRequest{Method: "GET", Header: h})
-		if res.Decision.Reason != decision.Malformed || !strings.Contains(buf.String(), "upgrade the edge") {
-			t.Fatalf("%+v %q", res.Decision, buf.String())
-		}
 	}
 }

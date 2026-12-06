@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the Helm chart (PLAN Task 10.2):
+# Checks the Helm chart:
 #   - helm lint with every value set in charts/pquantproxy/ci/;
 #   - helm template of each set (and the e2e values), validated by
 #     kubeconform -strict against the vendored schemas for Kubernetes 1.29
@@ -51,7 +51,7 @@ for s in "${sets[@]}"; do
   fi
 done
 
-# Behaviour the chart promises (PLAN Task 10.1 rules).
+# Behaviour the chart promises.
 eg=$chart/ci/envoy-gateway-values.yaml
 t() { "$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$eg" --kube-version 1.31.0 "$@"; }
 check() { # description command...

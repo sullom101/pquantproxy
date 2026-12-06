@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the integration tests (PLAN Phase 9) against a real Keycloak, Vault,
+# Runs the integration tests against a real Keycloak, Vault,
 # Envoy, NGINX and Traefik in Docker. Always tears the stack down, even
 # when a test fails or you press Ctrl-C.
 #

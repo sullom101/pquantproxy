@@ -103,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist-chart/* --repo "$GITHUB_REPOSITORY" --clobber
       # Pushing the chart to an OCI registry stays off until the owner sets
-      # the repository variable PUSH_CHART_OCI to "true" (LAUNCH_CHECKLIST.md).
+      # the repository variable PUSH_CHART_OCI to "true".
       - name: Push chart to ghcr.io (off unless PUSH_CHART_OCI is "true")
         if: vars.PUSH_CHART_OCI == 'true'
         run: helm push dist-chart/*.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts"

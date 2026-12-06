@@ -1,4 +1,4 @@
-# golangci-lint v2 configuration. Linters from PLAN.md task 0.2.
+# golangci-lint v2 configuration.
 # Rule: never disable a linter for a whole file or path. When a finding is a
 # false positive, use a line-level //nolint:<linter> // <reason>.
 version: "2"

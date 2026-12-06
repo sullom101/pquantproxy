@@ -20,8 +20,8 @@ import (
 	"github.com/sullom101/pquantproxy/internal/runtime"
 )
 
-// TestSIGTERMDrainsAndFlushes sends a real SIGTERM to "pquantproxy run"
-// (PLAN Task 8.3): readiness fails first, checks are still answered during
+// TestSIGTERMDrainsAndFlushes sends a real SIGTERM to "pquantproxy run":
+// readiness fails first, checks are still answered during
 // drain_delay, the command exits 0, and every decision made, including
 // during the drain, is in the decision log.
 func TestSIGTERMDrainsAndFlushes(t *testing.T) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures test coverage and enforces the thresholds from PLAN.md section 2.5:
+# Measures test coverage and enforces these thresholds:
 #   >= 85% for the security-critical packages listed below (when they exist),
 #   >= 70% overall for product code (demo programs and test helpers excluded).
 set -euo pipefail

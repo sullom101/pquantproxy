@@ -33,5 +33,4 @@ yourself.
 - **How releases are signed.** Checksums and container images are signed
   with cosign keyless signing from the release workflow, with SBOMs (SPDX
   and CycloneDX) and SLSA v1 provenance. Builds are reproducible.
-- **Supported versions.** 0.3.x gets security fixes. 0.2.x and older don't;
-  see the [upgrade guide](/docs/operations/upgrade-0.2-to-0.3/).
+- **Supported versions.** The latest 0.3.x release gets security fixes.

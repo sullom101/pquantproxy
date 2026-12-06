@@ -17,4 +17,4 @@
 
 <!-- If this touches algorithms, wire formats, keys or the guard's checks,
 it needs two maintainer approvals and updated vectors. Say what changed in
-docs/security/crypto.md. Otherwise write "No". -->
+site/content/docs/security/crypto.md. Otherwise write "No". -->

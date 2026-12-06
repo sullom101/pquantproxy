@@ -1,5 +1,5 @@
 # Dependabot opens pull requests for outdated dependencies. Each update still
-# has to pass CI, and new Go modules must be on the allowlist (PLAN.md 2.4).
+# has to pass CI, and new Go modules must be on the allowlist.
 version: 2
 updates:
   - package-ecosystem: gomod

@@ -79,7 +79,6 @@ give us reasonable time to fix the issue before you disclose it.
 | Version | Supported |
 | --- | --- |
 | 0.3.x | Yes: security fixes |
-| 0.2.x and older | No. Upgrade with the [0.2 to 0.3 guide](/docs/operations/upgrade-0.2-to-0.3/). |
 
 To check that a fixed release is genuine before you deploy it, see
 [Verify a release](/docs/security/verify-release/).

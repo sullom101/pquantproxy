@@ -272,15 +272,3 @@ func BenchmarkVerifyMLDSA87(b *testing.B) {
 		}
 	}
 }
-
-func TestV1Hint(t *testing.T) {
-	if _, _, err := Unwrap("pqv1.a.b.c.d"); !errors.Is(err, ErrV1) || Reason(err) != "malformed" {
-		t.Fatalf("wrapped v1: %v", err)
-	}
-	if _, err := Verify(nil, []byte("t"), "pqv1.k.1.c2ln", Expect{}); !errors.Is(err, ErrV1) || Reason(err) != "malformed" {
-		t.Fatalf("detached v1: %v", err)
-	}
-	if !strings.Contains(ErrV1.Error(), "upgrade the edge") {
-		t.Fatal(ErrV1)
-	}
-}

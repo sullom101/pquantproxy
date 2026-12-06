@@ -2,7 +2,6 @@
 
 **One post-quantum login policy across every identity provider you run, and the evidence to prove it is enforced.**
 
-<!-- The badges go live once the repository is public. -->
 [![CI](https://github.com/sullom101/pquantproxy/actions/workflows/ci.yml/badge.svg)](https://github.com/sullom101/pquantproxy/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/sullom101/pquantproxy.svg)](https://pkg.go.dev/github.com/sullom101/pquantproxy)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sullom101/pquantproxy/badge)](https://scorecard.dev/viewer/?uri=github.com/sullom101/pquantproxy)

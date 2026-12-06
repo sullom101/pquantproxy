@@ -20,7 +20,7 @@ import (
 	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
-// Fetch settings (PLAN Task 5.3).
+// Fetch settings.
 const (
 	PollInterval = 60 * time.Second
 	FetchTimeout = 5 * time.Second

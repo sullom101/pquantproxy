@@ -219,7 +219,7 @@ func TestParseSize(t *testing.T) {
 }
 
 // TestCheckExplainsGatewayFailureMode: check says what a gateway should do
-// when every guard is down (PLAN Task 8.1, "All guards down").
+// when every guard is down ("All guards down").
 func TestCheckExplainsGatewayFailureMode(t *testing.T) {
 	td := t.TempDir()
 	if _, err := local.Generate(filepath.Join(td, "keys"), keys.MLDSA65); err != nil {

@@ -29,7 +29,7 @@ Commands:
   keys      create, list, rotate and share signing keys
   root      manage the SLH-DSA root key that signs key sets
   keyset    inspect signed key sets
-  config    convert, print and describe config files
+  config    print and describe config files
   version   print the version and how this binary was built
 
 Run "pquantproxy <command> -h" for the flags of a command and an example.
@@ -652,38 +652,17 @@ Flags:
 ## pquantproxy config
 
 ```text
-pquantproxy config: convert, print and describe config files
+pquantproxy config: print and describe config files
 
 Usage:
   pquantproxy config <command> [flags]
 
 Commands:
-  migrate         convert a pq-auth-proxy 0.2 config file to version 2
   print-defaults  print an example config with every default filled in
   schema          print the JSON Schema of the config file, for editors
 
 Example:
-  pquantproxy config migrate -in old.json -out pquantproxy.yaml
-```
-
-## pquantproxy config migrate
-
-```text
-pquantproxy config migrate: convert a pq-auth-proxy 0.2 config file to version 2
-
-Usage:
-  pquantproxy config migrate -in FILE -out FILE [-tenant NAME]
-
-Example:
-  pquantproxy config migrate -in pquantproxy.json -out pquantproxy.yaml
-
-Flags:
-  -in string
-      pq-auth-proxy 0.2 config file (JSON)
-  -out string
-      version 2 file to write (.yaml or .json); - for standard output
-  -tenant string
-      tenant to convert, for files with several tenants
+  pquantproxy config print-defaults > pquantproxy.yaml
 ```
 
 ## pquantproxy config print-defaults

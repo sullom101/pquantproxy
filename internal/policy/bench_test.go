@@ -9,7 +9,7 @@ import (
 )
 
 // BenchmarkEvaluate decides with 20 rules where only the last matches,
-// close to the worst case for a realistic policy (PLAN Task 8.2).
+// close to the worst case for a realistic policy.
 func BenchmarkEvaluate(b *testing.B) {
 	var rules []Rule
 	for i := range 19 {

@@ -48,7 +48,7 @@ func (e *Env) Errorf(format string, a ...any) { _, _ = fmt.Fprintf(e.Stderr, for
 
 // Command is one subcommand, or a group of them (Subs).
 type Command struct {
-	Name    string // as typed: "check", or "migrate" inside "config"
+	Name    string // as typed: "check", or "schema" inside "config"
 	Summary string // one line, shown in the command list
 	Usage   string // flags and arguments after the command path, e.g. "-config FILE [-json]"
 	Example string // one complete example command line

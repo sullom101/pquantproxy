@@ -28,7 +28,7 @@ builds:
       - goos: windows
         goarch: arm64
   # FIPS 140-3 variant: uses the Go Cryptographic Module v1.26.0 and turns
-  # FIPS mode on by default. See docs/security/crypto.md for what it covers.
+  # FIPS mode on by default. See site/content/docs/security/crypto.md for what it covers.
   - id: pquantproxy-fips
     main: ./cmd/pquantproxy
     binary: pquantproxy

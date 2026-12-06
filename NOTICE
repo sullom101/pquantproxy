@@ -4,6 +4,4 @@ Copyright 2026 The pquantproxy authors
 This product includes software developed by the pquantproxy authors and is
 licensed under the Apache License, Version 2.0 (see LICENSE).
 
-pquantproxy started as pq-auth-proxy (v0.2) and was called pqproxy during
-0.3 development. Third-party modules and their licenses are listed in
-THIRD_PARTY_LICENSES.md once dependencies are added.
+Third-party modules and their licenses are listed in THIRD_PARTY_LICENSES.md.

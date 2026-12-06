@@ -27,7 +27,6 @@ login outage:
 | [Dashboards](/docs/operations/dashboards/) | You want the Grafana coverage dashboard the chart ships |
 | [Failures and restarts](/docs/operations/failures-and-restarts/) | You want to know what happens when a dependency breaks, and how shutdown works |
 | [Sizing](/docs/operations/sizing/) | You need CPU numbers for edges and guards |
-| [Upgrade from 0.2 to 0.3](/docs/operations/upgrade-0.2-to-0.3/) | You run pq-auth-proxy 0.2 today |
 | [Troubleshooting](/docs/operations/troubleshooting/) | A login is blocked, a guard is not ready, or a number looks wrong |
 
 ## The admin address

@@ -5,7 +5,6 @@
 | Version | Supported |
 | --- | --- |
 | 0.3.x | Yes: security fixes |
-| 0.2.x and older | No. Upgrade with the [0.2 to 0.3 guide](site/content/docs/operations/upgrade-0.2-to-0.3.md). |
 
 pquantproxy has **not had an external security audit yet**.
 
@@ -16,7 +15,6 @@ Please report privately. Don't open a public issue.
 - **GitHub:** use "Report a vulnerability" on the repository's Security tab
   (GitHub private vulnerability reporting).
 - **Email:** `security@<domain>` <!-- TODO(owner): set the real address before publishing -->
-- **PGP:** key fingerprint `TODO(owner): publish a key and put its fingerprint here`.
 
 Include what you found, how to reproduce it, the version (`pquantproxy version`)
 and the config shape (remove secrets). A proof of concept helps but isn't
@@ -101,5 +99,5 @@ slsa-verifier verify-artifact pquantproxy_0.3.0_linux_amd64.tar.gz \
 ## More
 
 - [Threat model](site/content/docs/security/threat-model.md)
-- [Cryptography](docs/security/crypto.md)
+- [Cryptography](site/content/docs/security/crypto.md)
 - [Verify a release](site/content/docs/security/verify-release.md)

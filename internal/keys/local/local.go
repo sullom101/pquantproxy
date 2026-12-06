@@ -173,9 +173,6 @@ func Load(dir string) (*Store, error) {
 		return nil, fmt.Errorf("cannot read key folder: %w (create keys with: pquantproxy keys generate -dir %s)", err, dir)
 	}
 	st := &Store{Dir: dir, signers: map[string]*keys.SoftSigner{}}
-	if _, err := os.Stat(filepath.Join(dir, "alg")); err == nil {
-		return nil, fmt.Errorf("the key folder %s uses the pq-auth-proxy 0.2 layout, which 0.3 does not read. Create new keys with: pquantproxy keys generate -dir <new folder>, then give guards the new public keys (pquantproxy keys export-public)", dir)
-	}
 	var pubs []keys.PublicKey
 	seen := map[string]bool{}
 	for _, e := range entries {

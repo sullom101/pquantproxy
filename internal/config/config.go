@@ -67,7 +67,7 @@ const (
 
 // Config is a whole version 2 configuration file.
 type Config struct {
-	Version        int      `json:"version" doc:"Format version. Must be 2. Convert a pq-auth-proxy 0.2 file with: pquantproxy config migrate -in old.json -out new.yaml"`
+	Version        int      `json:"version" doc:"Format version. Must be 2."`
 	Profile        string   `json:"profile,omitempty" doc:"default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default."`
 	Admin          string   `json:"admin,omitempty" doc:"Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to \"off\" to disable."`
 	DrainDelay     Duration `json:"drain_delay,omitempty" doc:"On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s."`

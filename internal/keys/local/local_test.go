@@ -211,7 +211,6 @@ func TestLoadErrors(t *testing.T) {
 	kid, _ := Generate(dir, keys.MLDSA44)
 	cases := map[string]func(){
 		"active or next": func() { os.WriteFile(filepath.Join(dir, "active"), []byte("ml-dsa-44-aaaaaaaaaaaa"), 0o600) }, //nolint:errcheck,gosec // test setup
-		"0.2 layout":     func() { os.WriteFile(filepath.Join(dir, "alg"), []byte("ML-DSA-65"), 0o600) },                 //nolint:errcheck,gosec // test setup
 		"supported algorithm": func() {
 			os.WriteFile(filepath.Join(dir, "rsa-abc.pub"), []byte("x"), 0o600) //nolint:errcheck,gosec // test setup
 		},
