@@ -632,8 +632,8 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **Latency budget test.** `TestLatencyBudget` (p99 < 2 ms at 1,000
   checks per second for 5 s, in-process guard over loopback gRPC) is
   skipped with `-short` and under the race detector, which slows code
-  down several times. `make check` still runs it, in the coverage step,
-  which runs without `-race`.
+  down several times. `make check` still runs it, now in its own
+  `make latency` step (see "First CI run on GitHub").
 - **Help printed twice.** Found while adding the hidden command: on `-h`
   the flag package printed the help to stderr and pquantproxy printed it
   again to stdout. Help now goes to stdout once for `-h`, and to stderr
@@ -901,3 +901,12 @@ written. Newest at the bottom. Each entry says what was decided and why.
 - **The 0.2 release keeps its own name.** Messages about upgrading from 0.2 say "pq-auth-proxy 0.2", which is what that release was called (see NOTICE), not the new name.
 - **No test vectors changed.** The key-set signing label is not in any vector file; the key-set tests compute it from the constant. The countersignature format (`pqw2.`) and the `PQ-*` headers never contained the name.
 - **Rename proof:** `git grep -i pqproxy` finds only PLAN.md and the two notes that name the old name on purpose (this section and NOTICE); `make ci`, `make integration` and `make e2e` pass after the rename.
+
+## First CI run on GitHub
+
+The first `ci` run on `main` of sullom101/pquantproxy failed in three places, all from timing on slow shared runners. No test was weakened: every assertion and budget is unchanged.
+
+- **Vault Transit test client waits longer.** `TestTransitSLHDSARoot` gave up after the Vault client's 30-second limit ("Client.Timeout exceeded while awaiting headers") while the fake Transit server was still making one SLH-DSA-SHAKE-128s signature; under `-race` that took over 40 seconds on ubuntu-24.04 and macos-15. The test client in `internal/keys/vaulttransit` now passes its own `http.Client` with a 5-minute limit through the existing `vault.Options.HTTPClient`. The 30-second limit in production code is unchanged: real Vault signs in native code, far faster.
+- **`go test` per-package limit raised to 30 minutes.** `cmd/pquantproxy` went over the default 10 minutes under `-race`: `TestServeReloadsOnSIGHUP` and other tests sign SLH-DSA key sets several times. `make test` now passes `-timeout $(TESTTIMEOUT)` (default `30m`), and `scripts/cover-check.sh` uses the same limit. The tests' own waits are unchanged.
+- **Latency budget runs on its own, without coverage.** Under `make cover`, `TestLatencyBudget` measured p99 4.1 ms against its 2 ms budget, because coverage instrumentation slows the guard down; the budget is about the real binary, not an instrumented one. The coverage run now leaves it out with `-skip '^TestLatencyBudget$'`, and a new `make latency` target runs it alone with neither `-race` nor coverage. `make check`, `make ci` and the CI coverage job (a step before `make cover`) all run `make latency`, so the assertion still runs everywhere it ran before. The budget stays 2 ms.
+- **Scorecard skips a private repository.** OpenSSF Scorecard fails on a private repo, so the job has `if: ${{ !github.event.repository.private }}`. It starts running by itself once the repository is public.

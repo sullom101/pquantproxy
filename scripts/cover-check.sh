@@ -8,7 +8,10 @@ STRICT=(countersign jose keyset policy native authz/extauthz authz/forward decis
 EXCLUDE_RE='/cmd/demo-|/cmd/pqclient|/internal/demo|/test/|/tools/|/vaulttest$|/kmstest$'
 mod=$(go list -m)
 pkgs=$(go list ./... | grep -vE "$EXCLUDE_RE")
-CGO_ENABLED=1 go test -count=1 -coverprofile=coverage.out $pkgs >/tmp/pquantproxy-cover.$$ 2>&1 || { cat /tmp/pquantproxy-cover.$$; exit 1; }
+# TestLatencyBudget is left out here because coverage instrumentation slows
+# the guard down (p99 4.1 ms against the 2 ms budget on a CI runner). It runs
+# on its own, uninstrumented, in `make latency`.
+CGO_ENABLED=1 go test -count=1 -timeout "${TESTTIMEOUT:-30m}" -skip '^TestLatencyBudget$' -coverprofile=coverage.out $pkgs >/tmp/pquantproxy-cover.$$ 2>&1 || { cat /tmp/pquantproxy-cover.$$; exit 1; }
 fail=0
 echo "Package coverage:"
 while read -r line; do

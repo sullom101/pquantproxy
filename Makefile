@@ -16,6 +16,10 @@ VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev
 COMMIT   ?= $(shell git rev-parse HEAD 2>/dev/null || echo none)
 LDFLAGS  := -s -w -buildid= -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 FUZZTIME ?= 10m
+# Per-package limit for go test. The default 10m is too short on slow shared
+# CI runners under the race detector: cmd/pquantproxy signs SLH-DSA key sets
+# several times and took over 10 minutes there.
+TESTTIMEOUT ?= 30m
 SMOKETIME ?= 20s
 COMPOSE  ?= docker compose
 IMAGE    ?= pquantproxy:dev
@@ -39,7 +43,11 @@ build-snapshot: ## goreleaser build --snapshot for every release platform
 
 .PHONY: test
 test: ## Run unit tests with the race detector
-	CGO_ENABLED=1 $(GO) test -race -count=1 ./...
+	CGO_ENABLED=1 $(GO) test -race -count=1 -timeout $(TESTTIMEOUT) ./...
+
+.PHONY: latency
+latency: ## ext_authz latency budget (p99 under 2 ms), without race or coverage
+	$(GO) test -count=1 -v -run '^TestLatencyBudget$$' ./cmd/pquantproxy/loadtest/
 
 .PHONY: lint
 lint: ## gofmt check, go vet, golangci-lint
@@ -103,7 +111,7 @@ docs-serve: ## Serve the docs site locally
 	./scripts/docs.sh serve
 
 .PHONY: check
-check: lint deps vuln test vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
+check: lint deps vuln test latency vectors fuzz-smoke cover helm-lint docs-build ## All local checks run after every phase
 
 .PHONY: image
 image: ## Build the local image pquantproxy:dev
@@ -135,7 +143,7 @@ demo: ## Run the no-Docker demo
 	./scripts/demo.sh
 
 .PHONY: ci
-ci: lint actionlint deps docs-gen-check vuln test vectors fuzz-smoke cover build-snapshot demo helm-lint docs-build ## What CI runs on a pull request
+ci: lint actionlint deps docs-gen-check vuln test latency vectors fuzz-smoke cover build-snapshot demo helm-lint docs-build ## What CI runs on a pull request
 
 .PHONY: release-check
 release-check: ci integration e2e release-snapshot repro-check ## The definition-of-done gate

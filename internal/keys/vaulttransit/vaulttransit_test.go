@@ -2,20 +2,28 @@ package vaulttransit
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sullom101/pquantproxy/internal/keys"
 	"github.com/sullom101/pquantproxy/internal/keys/vault"
 	"github.com/sullom101/pquantproxy/internal/keys/vault/vaulttest"
 )
 
+// testHTTPTimeout replaces the client's 30 s production limit. The fake
+// Transit server signs with SLH-DSA in-process, and under the race
+// detector on a slow shared CI runner one SLH-DSA-SHAKE-128s signature
+// took over 40 s. The test still checks every result; it only waits longer.
+const testHTTPTimeout = 5 * time.Minute
+
 func client(t *testing.T, f *vaulttest.Server) *vault.Client {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "token")
 	_ = os.WriteFile(p, []byte(vaulttest.RootToken), 0o600)
-	c, err := vault.New(vault.Options{Address: f.URL, TokenFile: p})
+	c, err := vault.New(vault.Options{Address: f.URL, TokenFile: p, HTTPClient: &http.Client{Timeout: testHTTPTimeout}})
 	if err != nil {
 		t.Fatal(err)
 	}
