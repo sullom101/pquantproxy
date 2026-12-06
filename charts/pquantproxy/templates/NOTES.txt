@@ -75,5 +75,66 @@ app listen on 127.0.0.1 only, and point the app's Service at port {{ .Values.sid
       - {name: pq-tls, secret: {secretName: {{ .Values.sidecar.tlsSecretName }}}}
 
 {{- end }}
-Egress (for clients that call out, such as SCIM) runs as a sidecar in your
+{{- if .Values.edgeSidecar.enabled }}
+{{- $e := .Values.edgeSidecar }}
+{{- $local := eq .Values.signer.type "local" }}
+{{- $onlineRoot := not .Values.keyset.signedSecretName }}
+Edge sidecar: add these to the IdP's pod in {{ $e.namespace }}, make the IdP listen on
+127.0.0.1 only, and point the IdP's public Service at port {{ $e.port }}. Copy the Secrets
+named below into {{ $e.namespace }} first.
+{{- if or $local $onlineRoot }}
+
+    initContainers:   # Kubernetes mounts Secrets group-readable; pquantproxy wants private copies
+      {{- if $local }}
+      - name: pq-copy-keys
+        image: {{ include "pquantproxy.image" . }}
+        args: [keys, copy, -from, /etc/pquantproxy/secret-keys, -dir, /var/run/pquantproxy/keys]
+        securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        volumeMounts: [{name: pq-secret-keys, mountPath: /etc/pquantproxy/secret-keys, readOnly: true}, {name: pq-run, mountPath: /var/run/pquantproxy}]
+      {{- end }}
+      {{- if $onlineRoot }}
+      - name: pq-copy-root
+        image: {{ include "pquantproxy.image" . }}
+        args: [keys, copy, -from, /etc/pquantproxy/root, -dir, /var/run/pquantproxy/root]
+        securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        volumeMounts: [{name: pq-root, mountPath: /etc/pquantproxy/root, readOnly: true}, {name: pq-run, mountPath: /var/run/pquantproxy}]
+      {{- end }}
+{{- end }}
+    containers:
+      - name: pquantproxy-edge
+        image: {{ include "pquantproxy.image" . }}
+        args: [run, -config, /etc/pquantproxy/config/edge.yaml]
+        ports: [{name: pq-edge, containerPort: {{ $e.port }}}]
+        readinessProbe:
+          exec: {command: [pquantproxy, probe, -url, "http://127.0.0.1:9902/readyz"]}
+          periodSeconds: 5
+        securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        volumeMounts:
+          - {name: pq-config, mountPath: /etc/pquantproxy/config, readOnly: true}
+          - {name: pq-tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
+          - {name: pq-run, mountPath: /var/run/pquantproxy}
+          {{- if not $onlineRoot }}
+          - {name: pq-root, mountPath: /etc/pquantproxy/root, readOnly: true}
+          {{- end }}
+          {{- if .Values.signer.vault.caSecretName }}
+          - {name: pq-vault-ca, mountPath: /etc/pquantproxy/vault-ca, readOnly: true}
+          {{- end }}
+    volumes:
+      - {name: pq-config, configMap: {name: {{ include "pquantproxy.fullname" . }}-edge-sidecar}}
+      - {name: pq-tls, secret: {secretName: {{ $e.tlsSecretName }}}}
+      - {name: pq-run, emptyDir: {medium: Memory, sizeLimit: 8Mi}}
+      - {name: pq-root, secret: {secretName: {{ .Values.keyset.signedSecretName | default .Values.keyset.rootSecretName }}}}   # copy into {{ $e.namespace }}
+      {{- if $local }}
+      - {name: pq-secret-keys, secret: {secretName: {{ include "pquantproxy.keysSecret" . }}}}   # copy into {{ $e.namespace }}
+      {{- end }}
+      {{- if .Values.signer.vault.caSecretName }}
+      - {name: pq-vault-ca, secret: {secretName: {{ .Values.signer.vault.caSecretName }}}}   # copy into {{ $e.namespace }}
+      {{- end }}
+{{- if hasPrefix "vault" .Values.signer.type }}
+With a Vault signer, the IdP pod's service account must be allowed by the
+Vault role {{ .Values.signer.vault.authRole }} (Kubernetes auth), and the pod needs
+automountServiceAccountToken: true.
+{{- end }}
+
+{{ end }}Egress (for clients that call out, such as SCIM) runs as a sidecar in your
 own pods; see templates/egress-sidecar-snippet.txt in the chart.

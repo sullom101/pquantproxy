@@ -191,11 +191,12 @@ networkPolicy:
 - `helm test pquantproxy -n pquantproxy` runs a pod that calls the guards'
   `/readyz`.
 
-## Guard as a sidecar
+## Sidecars
 
 For apps with no mesh or gateway, `sidecar.enabled: true` renders the
-guard config for a second container in the app's own pod. See
-[Guard as a sidecar](/docs/kubernetes/sidecar/).
+guard config for a second container in the app's own pod. For an IdP you
+host, `edgeSidecar.enabled: true` does the same for the edge, in the IdP's
+pod. See [Sidecars: guard and edge](/docs/kubernetes/sidecar/).
 
 ## Egress
 
@@ -207,5 +208,5 @@ container to add.
 
 - [Istio with the Helm chart](/docs/kubernetes/istio/)
 - [Envoy Gateway with the Helm chart](/docs/kubernetes/envoy-gateway/)
-- [Guard as a sidecar](/docs/kubernetes/sidecar/)
+- [Sidecars: guard and edge](/docs/kubernetes/sidecar/)
 - [Values reference](/docs/kubernetes/values/)

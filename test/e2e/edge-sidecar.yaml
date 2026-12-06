@@ -1,0 +1,64 @@
+# The edge as a sidecar (chart value edgeSidecar.enabled), in the identity
+# provider's own pod in namespace e2e-es, outside the mesh. The containers
+# follow the snippet the chart prints in NOTES: the IdP listens on 127.0.0.1
+# only, and the Service points at the edge, so every token request passes
+# the edge. The edge's config is the ConfigMap the chart rendered here
+# (pquantproxy-edge-sidecar). It signs with the same keys as the shared
+# edge, so the shared guards accept its countersignatures.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: idp-es, namespace: e2e-es}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: idp-es}}
+  template:
+    metadata: {labels: {app: idp-es}}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: pq-copy-keys
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [keys, copy, -from, /etc/pquantproxy/secret-keys, -dir, /var/run/pquantproxy/keys]
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: pq-secret-keys, mountPath: /etc/pquantproxy/secret-keys, readOnly: true}, {name: pq-run, mountPath: /var/run/pquantproxy}]
+        - name: pq-copy-root
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [keys, copy, -from, /etc/pquantproxy/root, -dir, /var/run/pquantproxy/root]
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: pq-root, mountPath: /etc/pquantproxy/root, readOnly: true}, {name: pq-run, mountPath: /var/run/pquantproxy}]
+      containers:
+        - name: demo-idp
+          image: pquantproxy-test:dev
+          imagePullPolicy: Never
+          # Same issuer as the shared demo IdP, so the guards file its
+          # tokens under IdP "demo".
+          command: [demo-idp, -listen, "127.0.0.1:9000", -issuer, "http://demo-idp.e2e.svc.cluster.local:9000"]
+          securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        - name: pquantproxy-edge
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [run, -config, /etc/pquantproxy/config/edge.yaml]
+          ports: [{name: pq-edge, containerPort: 8443}]
+          readinessProbe:
+            exec: {command: [pquantproxy, probe, -url, "http://127.0.0.1:9902/readyz"]}
+            periodSeconds: 5
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: pq-config, mountPath: /etc/pquantproxy/config, readOnly: true}
+            - {name: pq-tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
+            - {name: pq-run, mountPath: /var/run/pquantproxy}
+      volumes:
+        - {name: pq-config, configMap: {name: pquantproxy-edge-sidecar}}
+        - {name: pq-tls, secret: {secretName: pquantproxy-e2e-tls}}
+        - {name: pq-run, emptyDir: {medium: Memory, sizeLimit: 8Mi}}
+        - {name: pq-root, secret: {secretName: pquantproxy-e2e-root}}
+        - {name: pq-secret-keys, secret: {secretName: pquantproxy-e2e-keys}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: idp-es, namespace: e2e-es}
+spec:
+  selector: {app: idp-es}
+  ports: [{name: https, port: 8443, targetPort: pq-edge}]

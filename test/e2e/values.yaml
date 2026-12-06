@@ -38,5 +38,12 @@ sidecar:                         # test/e2e/sidecar.yaml runs it
   namespace: e2e-sc
   port: 8443
   tlsSecretName: pquantproxy-e2e-tls
+edgeSidecar:                     # test/e2e/edge-sidecar.yaml runs it
+  enabled: true
+  namespace: e2e-es
+  port: 8443
+  upstream: http://127.0.0.1:9000
+  idpName: demo
+  tlsSecretName: pquantproxy-e2e-tls
 istio: {enabled: true, provider: pquantproxy}
 monitoring: {serviceMonitor: false, prometheusRule: false, grafanaDashboard: false}

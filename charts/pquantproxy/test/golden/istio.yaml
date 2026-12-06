@@ -468,7 +468,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: 9f5de569fbe99acc5c9c24f911001e2636088db82704342a8632941575b5bee0
+        checksum/config-shape: 84b9baeb584cfd1359d1cbf648c4743e2dfeeaa942c087e171fc9b17b3bab023
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false

@@ -113,15 +113,21 @@ signer.type aws-kms, vault-transit or vault-kv before you rely on enforce.
 
 {{/* The edge config. */}}
 {{- define "pquantproxy.edgeConfig" -}}
-{{- $s := .Values.signer -}}
-# Rendered by the pquantproxy Helm chart (edge).
-{{- with include "pquantproxy.localKeyWarning" . }}
+{{- include "pquantproxy.edgeConfigWith" (dict "root" . "what" "edge" "admin" "0.0.0.0:9090" "listen" "0.0.0.0:8443" "upstream" .Values.edge.idpURL "idpName" .Values.edge.idpName "host" .Values.edge.host) }}
+{{- end -}}
+
+{{/* Edge config. dict: root, what (comment), admin, listen, upstream, idpName, host. */}}
+{{- define "pquantproxy.edgeConfigWith" -}}
+{{- $r := .root -}}
+{{- $s := $r.Values.signer -}}
+# Rendered by the pquantproxy Helm chart ({{ .what }}).
+{{- with include "pquantproxy.localKeyWarning" $r }}
 {{ . | replace "\n" "\n# " | printf "# %s" }}
 {{- end }}
 version: 2
-profile: {{ .Values.profile }}
-admin: 0.0.0.0:9090
-listen: 0.0.0.0:8443
+profile: {{ $r.Values.profile }}
+admin: {{ .admin }}
+listen: {{ .listen }}
 drain_delay: 5s
 reload_interval: 10s
 tls: {certificates: [{cert: /etc/pquantproxy/tls/tls.crt, key: /etc/pquantproxy/tls/tls.key}]}
@@ -149,21 +155,21 @@ signer:
 {{- end }}
 keyset:
   publish:
-    {{- if .Values.keyset.signedSecretName }}
+    {{- if $r.Values.keyset.signedSecretName }}
     root: {file: /etc/pquantproxy/root/keyset.json}
     {{- else }}
     root: {type: local, dir: /var/run/pquantproxy/root}
     {{- end }}
-idps: [{name: {{ .Values.edge.idpName | quote }}}]
+idps: [{name: {{ .idpName | quote }}}]
 decision_log: {path: stdout}
 routes:
   - name: edge
     role: edge
-    idp: {{ .Values.edge.idpName | quote }}
-    {{- with .Values.edge.host }}
+    idp: {{ .idpName | quote }}
+    {{- with .host }}
     match: {host: {{ . | quote }}}
     {{- end }}
-    upstreams: [{{ .Values.edge.idpURL | quote }}]
+    upstreams: [{{ .upstream | quote }}]
 {{- end -}}
 
 {{/* Topology spread for a component. */}}

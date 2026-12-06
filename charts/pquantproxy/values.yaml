@@ -75,6 +75,28 @@ sidecar:
   # listener certificate. pquantproxy serves logins over TLS only.
   tlsSecretName: ""
 
+edgeSidecar:
+  # -- Render an edge config for a sidecar in the pods of an identity
+  # provider you host (Keycloak, Authentik). Hosted IdPs (Okta, Auth0) need
+  # the edge as its own proxy (edge.enabled) instead. Install prints the
+  # containers to add. Uses the signer and keyset settings below.
+  enabled: false
+  # -- Namespace of the IdP's pods. The ConfigMap goes there; copy the TLS,
+  # key set root and (with signer.type local) key Secrets there too.
+  namespace: ""
+  # -- Port the edge listens on. Point the IdP's public Service at it.
+  port: 8443
+  # -- The IdP inside the pod. Make it listen on 127.0.0.1 only, so token
+  # requests cannot go around the edge.
+  upstream: http://127.0.0.1:8080
+  # -- Required: name of the IdP in the registry (idps).
+  idpName: ""
+  # -- Host name clients use to reach the edge; empty matches any host.
+  host: ""
+  # -- Required: Secret (type kubernetes.io/tls) in that namespace with the
+  # listener certificate.
+  tlsSecretName: ""
+
 edge:
   # -- Run an edge in front of an identity provider in this cluster.
   enabled: false

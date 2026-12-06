@@ -7,6 +7,12 @@ minor release (0.2 to 0.3) may break things; this file says what.
 
 ## [Unreleased]
 
+### Added
+
+- **Edge as a sidecar in the Helm chart.** `edgeSidecar.enabled` renders the
+  edge config for a container in the pod of an IdP you host (Keycloak,
+  Authentik). See [Sidecars: guard and edge](site/content/docs/kubernetes/sidecar.md).
+
 ## [0.3.0] - unreleased
 
 pquantproxy 0.3 is a breaking release: one post-quantum login policy across
