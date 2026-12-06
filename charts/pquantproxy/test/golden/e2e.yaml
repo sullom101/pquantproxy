@@ -101,6 +101,42 @@ data:
         idp: "demo"
         upstreams: ["http://demo-idp.e2e.svc.cluster.local:9000"]
 ---
+# Source: pquantproxy/templates/edge-sidecar-configmap.yaml
+# Edge config for a sidecar next to the IdP in e2e-es. Add the
+# containers that helm install prints (NOTES) to the IdP's pod.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pquantproxy-edge-sidecar
+  namespace: e2e-es
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  edge.yaml: |
+    # Rendered by the pquantproxy Helm chart (edge sidecar).
+    version: 2
+    profile: default
+    admin: 127.0.0.1:9902
+    listen: 0.0.0.0:8443
+    drain_delay: 5s
+    reload_interval: 10s
+    tls: {certificates: [{cert: /etc/pquantproxy/tls/tls.crt, key: /etc/pquantproxy/tls/tls.key}]}
+    signer: {type: local, local: {dir: /var/run/pquantproxy/keys}}
+    keyset:
+      publish:
+        root: {type: local, dir: /var/run/pquantproxy/root}
+    idps: [{name: "demo"}]
+    decision_log: {path: stdout}
+    routes:
+      - name: edge
+        role: edge
+        idp: "demo"
+        upstreams: ["http://127.0.0.1:9000"]
+---
 # Source: pquantproxy/templates/guard-sidecar-configmap.yaml
 # Guard config for sidecars in e2e-sc. Add the
 # container that helm install prints (NOTES) to your app's pod.
@@ -199,7 +235,7 @@ spec:
         app.kubernetes.io/instance: pquantproxy
         app.kubernetes.io/component: edge
       annotations:
-        checksum/config-shape: 4125fe6c95f6cfff8adbfd7170cf1e3ea00252531f6da2702a64562c50f1bfea
+        checksum/config-shape: 0998d42978dc6d67bd3a78c2beb535fcc5eef80bd68ec62a60b06f207462a5e8
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false
@@ -323,7 +359,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: 4125fe6c95f6cfff8adbfd7170cf1e3ea00252531f6da2702a64562c50f1bfea
+        checksum/config-shape: 0998d42978dc6d67bd3a78c2beb535fcc5eef80bd68ec62a60b06f207462a5e8
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false

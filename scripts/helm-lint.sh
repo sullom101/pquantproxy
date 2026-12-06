@@ -111,6 +111,23 @@ sidecar_notes() { # helm template skips NOTES.txt: render it through tpl in a co
     grep -q "containerPort: 8443" <("$bin/helm" template pquantproxy "$tmp/notes-chart" -n pquantproxy --kube-version 1.31.0 -f "$sc" --show-only templates/notes-copy.yaml)
 }
 check "NOTES must print the guard sidecar container" sidecar_notes
+es=charts/pquantproxy/ci/edge-sidecar-values.yaml
+edge_sidecar_config() { # the IdP's own pod: listen on the pod port, forward to 127.0.0.1, admin on loopback
+  out=$("$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$es" --kube-version 1.31.0 --show-only templates/edge-sidecar-configmap.yaml) &&
+    grep -q "namespace: idp" <<<"$out" && grep -q "listen: 0.0.0.0:8443" <<<"$out" && grep -q "admin: 127.0.0.1:9902" <<<"$out" &&
+    grep -q 'upstreams: \["http://127.0.0.1:8080"\]' <<<"$out" && grep -q 'idp: "corp"' <<<"$out" && grep -q 'match: {host: "login.example.com"}' <<<"$out"
+}
+check "the edge sidecar config must listen in the pod and forward to the IdP on 127.0.0.1" edge_sidecar_config
+edge_sidecar_needs_tls() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$es" --set edgeSidecar.tlsSecretName= 2>&1); grep -q "edgeSidecar.tlsSecretName is required" <<<"$out"; }
+check "the edge sidecar must refuse to render without TLS" edge_sidecar_needs_tls
+edge_sidecar_needs_idp() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$es" --set edgeSidecar.idpName= 2>&1); grep -q "edgeSidecar.idpName is required" <<<"$out"; }
+check "the edge sidecar must refuse to render without an IdP name" edge_sidecar_needs_idp
+edge_sidecar_notes() {
+  out=$("$bin/helm" template pquantproxy "$tmp/notes-chart" -n pquantproxy --kube-version 1.31.0 -f "$es" --show-only templates/notes-copy.yaml) &&
+    grep -q "name: pquantproxy-edge$" <<<"$out" && grep -q "name: pq-copy-keys" <<<"$out" && grep -q "name: pq-copy-root" <<<"$out" &&
+    grep -q "containerPort: 8443" <<<"$out" && grep -q "secretName: pquantproxy-edge-keys" <<<"$out"
+}
+check "NOTES must print the edge sidecar containers" edge_sidecar_notes
 alert_guards_only() { grep -q 'up{job="pquantproxy-guard", namespace="pquantproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
 check "the guards-down alert must count guards only" alert_guards_only
 

@@ -78,6 +78,7 @@ One line per finished task: date, task, and the command that proved it.
 | 2026-12-06 | CI after the fixes | ci run 47623040265 on `main`: 11 of 12 jobs pass (both Test jobs included); `make latency` fails at p99 2.26 ms on the 2-vCPU private-repo runner; owner chose to wait until the repo is public (DECISIONS, LAUNCH_CHECKLIST) |
 | 2026-12-06 | Guard as a sidecar in the Helm chart | `make helm-lint` (sidecar checks) and `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e` exit 0 on Podman: the sidecar next to an app on kind gives 200 for countersigned tokens and 401 for unsigned ones once enforced |
 | 2026-12-06 | Okta and Auth0 demo (hosted IdPs) | `docker compose -f deploy/compose/hosted-idps/compose.yaml run --build --rm client` exits 0 on Podman: monitor passes, checked countersignatures through both edges and SAML, 401 for the forged and legacy Okta tokens after enforce, Auth0 still monitor; `make integration` passes all 25 tests, including `TestHostedIdPs`, which runs the demo page's commands verbatim; `go test ./test/hostedidp/... ./internal/policy/` pass |
+| 2026-12-06 | Edge as a sidecar in the Helm chart | `make helm-lint` (edge sidecar checks) and `E2E_ENVOY_GATEWAY=1 E2E_ENVOY_GATEWAY_VERSION=1.10.0 make e2e` exit 0 on Podman: `TestEdgeSidecar` gets a root-signed key set from an IdP pod's edge sidecar, and the shared guards give 200 to the tokens it countersigns and 401 to unsigned ones |
 
 ## Definition of done (PLAN.md section 16), checked 2026-12-05
 

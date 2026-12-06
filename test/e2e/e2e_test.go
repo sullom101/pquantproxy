@@ -292,3 +292,21 @@ func TestGuardSidecar(t *testing.T) {
 	}
 	t.Logf("guard sidecar: countersigned tokens get 200, unsigned tokens 401")
 }
+
+func TestEdgeSidecar(t *testing.T) {
+	const base = "https://idp-es.e2e-es.svc.cluster.local:8443"
+	// The key set the edge sidecar publishes, signed by the root.
+	var ks counts
+	if out := client(t, "get", "-url", base+"/.well-known/pquantproxy/keyset", "-ca", "/trust/ca.pem"); json.Unmarshal([]byte(out), &ks) != nil || ks.Status["200"] != 1 {
+		t.Fatalf("key set from the edge sidecar: %s", out)
+	}
+	// A token from the IdP in the same pod, through the edge sidecar.
+	wrapped := client(t, "token", "-url", base+"/oauth/token", "-ca", "/trust/ca.pem")
+	unsigned := client(t, "token", "-url", idpToken)
+	// The shared guards enforce by now (TestEndToEnd); check, so a 200 below means something.
+	waitFor(t, "the shared guards to enforce", 4*time.Minute, func() bool { return status(t, unsigned) == "401" })
+	if res := call(t, wrapped, "-for", "5s"); res.Sent == 0 || res.Status["200"] != res.Sent {
+		t.Fatalf("token countersigned by the edge sidecar, through the guards: %+v", res)
+	}
+	t.Logf("edge sidecar: it publishes a signed key set, and the guards accept the tokens it countersigns (unsigned tokens get 401)")
+}

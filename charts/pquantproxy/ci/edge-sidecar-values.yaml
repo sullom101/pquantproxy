@@ -1,0 +1,27 @@
+# Edge as a sidecar in the pods of a Keycloak the owner runs in namespace
+# idp (edgeSidecar.enabled), next to the usual shared guards. The chart
+# renders the edge's config there; local signing keys for a trial.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com/realms/corp"]
+    countersigned_by:
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
+      roots: [/etc/pquantproxy/trust/root.jwk]
+trust: {secretName: pquantproxy-trust}
+edgeSidecar:
+  enabled: true
+  namespace: idp
+  port: 8443
+  upstream: http://127.0.0.1:8080
+  idpName: corp
+  host: login.example.com
+  tlsSecretName: login-tls
+signer:
+  type: local
+  local: {secretName: pquantproxy-edge-keys}
+keyset:
+  rootSecretName: pquantproxy-edge-root
+guard:
+  hpa: {enabled: false}
+  replicas: 2
+  topologySpread: hostname

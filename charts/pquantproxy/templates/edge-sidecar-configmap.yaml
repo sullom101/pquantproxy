@@ -1,0 +1,20 @@
+{{- if .Values.edgeSidecar.enabled }}
+{{- $e := .Values.edgeSidecar -}}
+{{- $_ := required "edgeSidecar.tlsSecretName is required with edgeSidecar.enabled: the edge serves logins over TLS only" $e.tlsSecretName }}
+{{- $_ := required "edgeSidecar.idpName is required with edgeSidecar.enabled" $e.idpName }}
+{{- if not .Values.keyset.signedSecretName }}
+{{- $_ := required "keyset.rootSecretName or keyset.signedSecretName is required with edgeSidecar.enabled" .Values.keyset.rootSecretName }}
+{{- end }}
+# Edge config for a sidecar next to the IdP in {{ $e.namespace }}. Add the
+# containers that helm install prints (NOTES) to the IdP's pod.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}-edge-sidecar
+  namespace: {{ required "edgeSidecar.namespace is required with edgeSidecar.enabled" $e.namespace }}
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+data:
+  edge.yaml: |
+    {{- include "pquantproxy.edgeConfigWith" (dict "root" . "what" "edge sidecar" "admin" "127.0.0.1:9902" "listen" (printf "0.0.0.0:%v" $e.port) "upstream" $e.upstream "idpName" $e.idpName "host" $e.host) | nindent 4 }}
+{{- end }}

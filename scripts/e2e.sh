@@ -105,22 +105,25 @@ echo "e2e: making keys, root and certificate"
 go build -o "$run/bin/" ./cmd/pquantproxy
 rm -rf "$run/files" && mkdir -p "$run/files"
 pquantproxy keys generate -dir "$run/files/keys" -tls "$run/files/tls" \
-  -hosts pquantproxy-edge.pquantproxy.svc.cluster.local,pquantproxy-edge.pquantproxy.svc,pquantproxy-edge,echo-sc.e2e-sc.svc.cluster.local >/dev/null
+  -hosts pquantproxy-edge.pquantproxy.svc.cluster.local,pquantproxy-edge.pquantproxy.svc,pquantproxy-edge,echo-sc.e2e-sc.svc.cluster.local,idp-es.e2e-es.svc.cluster.local >/dev/null
 pquantproxy root init -dir "$run/files/root" -alg SLH-DSA-SHAKE-128s >/dev/null
 
 k() { kubectl --context "$ctx" "$@"; }
 k create namespace pquantproxy
 k create namespace e2e-sc   # the guard sidecar app (outside the mesh)
+k create namespace e2e-es   # the IdP with the edge sidecar (outside the mesh)
 k apply -f test/e2e/apps.yaml
 for ns in pquantproxy e2e e2e-sc; do
   k -n "$ns" create secret generic pquantproxy-e2e-trust \
     --from-file=root.jwk="$run/files/root/root.jwk" --from-file=ca.pem="$run/files/tls/cert.pem"
 done
-for ns in pquantproxy e2e-sc; do
+for ns in pquantproxy e2e-sc e2e-es; do
   k -n "$ns" create secret tls pquantproxy-e2e-tls --cert "$run/files/tls/cert.pem" --key "$run/files/tls/key.pem"
 done
-k -n pquantproxy create secret generic pquantproxy-e2e-keys --from-file="$run/files/keys"
-k -n pquantproxy create secret generic pquantproxy-e2e-root --from-file="$run/files/root"
+for ns in pquantproxy e2e-es; do
+  k -n "$ns" create secret generic pquantproxy-e2e-keys --from-file="$run/files/keys"
+  k -n "$ns" create secret generic pquantproxy-e2e-root --from-file="$run/files/root"
+done
 k -n e2e rollout status deploy --timeout 180s
 
 echo "e2e: installing the chart"
@@ -128,6 +131,9 @@ helm --kube-context "$ctx" -n pquantproxy install pquantproxy charts/pquantproxy
 # An app with the guard as a sidecar, using the config the chart rendered in e2e-sc.
 k apply -f test/e2e/sidecar.yaml
 k -n e2e-sc rollout status deploy --timeout 180s
+# An IdP with the edge as a sidecar, using the config the chart rendered in e2e-es.
+k apply -f test/e2e/edge-sidecar.yaml
+k -n e2e-es rollout status deploy --timeout 180s
 if [ "${E2E_ENVOY_GATEWAY:-}" = "1" ]; then
   : "${E2E_ENVOY_GATEWAY_VERSION:?set E2E_ENVOY_GATEWAY_VERSION to the exact Envoy Gateway chart version to install}"
   helm --kube-context "$ctx" install eg oci://docker.io/envoyproxy/gateway-helm --version "$E2E_ENVOY_GATEWAY_VERSION" \

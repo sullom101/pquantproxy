@@ -65,6 +65,13 @@ rendered from these values, pass it with `--set-file config=pquantproxy.yaml`.
 | edge.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"100m","memory":"64Mi"}}` | CPU and memory for the edge. |
 | edge.tls.secretName | string | `""` | Secret of type kubernetes.io/tls with the edge's certificate. |
 | edge.tolerations | list | `[]` | Tolerations for edge pods. |
+| edgeSidecar.enabled | bool | `false` | Render an edge config for a sidecar in the pods of an identity provider you host (Keycloak, Authentik). Hosted IdPs (Okta, Auth0) need the edge as its own proxy (edge.enabled) instead. Install prints the containers to add. Uses the signer and keyset settings below. |
+| edgeSidecar.host | string | `""` | Host name clients use to reach the edge; empty matches any host. |
+| edgeSidecar.idpName | string | `""` | Required: name of the IdP in the registry (idps). |
+| edgeSidecar.namespace | string | `""` | Namespace of the IdP's pods. The ConfigMap goes there; copy the TLS, key set root and (with signer.type local) key Secrets there too. |
+| edgeSidecar.port | int | `8443` | Port the edge listens on. Point the IdP's public Service at it. |
+| edgeSidecar.tlsSecretName | string | `""` | Required: Secret (type kubernetes.io/tls) in that namespace with the listener certificate. |
+| edgeSidecar.upstream | string | `"http://127.0.0.1:8080"` | The IdP inside the pod. Make it listen on 127.0.0.1 only, so token requests cannot go around the edge. |
 | envoyGateway.enabled | bool | `false` | Render an Envoy Gateway SecurityPolicy (extAuth) per entry in policies. |
 | failureModeAllow | string | `"auto"` | Whether gateways let requests through when no guard answers. auto: true only when no rule enforces. Or true / false. |
 | guard.affinity | object | `{}` | Affinity for guard pods. |

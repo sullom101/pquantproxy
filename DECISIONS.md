@@ -929,3 +929,12 @@ The first `ci` run on `main` of sullom101/pquantproxy failed in three places, al
 - **Found by the demo: Okta's `cid`.** Coverage named every Okta client `api://default`, the audience, because Okta access tokens carry the client in `cid`. The guard now reads `azp`, then `client_id`, then `cid`, then the first `aud`. A policy rule written for the audience value would stop matching Okta access tokens that carry `cid`; nothing is released, so no user is affected.
 - **One guard, so the demo uses `-force`.** `pquantproxy enforce` rightly refuses with one guard copy and unsigned traffic in the window. The walkthrough shows the refusal first, then forces it and says why; the docs page says to wait for 100 percent coverage in production.
 
+## Edge as a sidecar in the Helm chart
+
+- **Same pattern as the guard sidecar.** `edgeSidecar.enabled` renders a ConfigMap `<release>-edge-sidecar` in the IdP's namespace and NOTES prints the init containers, the edge container and the volumes. No injection webhook, for the same reason as the guard sidecar.
+- **Only for IdPs you host.** A hosted IdP (Okta, Auth0, Entra ID) cannot run your containers; the docs send those to a separate edge.
+- **One edge config, two renderings.** The edge config moved into `pquantproxy.edgeConfigWith`, which the shared edge and the sidecar both use, so signer, key set and TLS settings cannot drift. The shared edge's rendered config is unchanged (the goldens differ only in checksum annotations).
+- **Admin on 127.0.0.1:9902.** The IdP owns the pod's ports; the edge's admin listener stays on loopback, on a port next to the guard sidecar's 9901, and the readiness probe uses `pquantproxy probe`.
+- **Signing keys go into the IdP's namespace.** With `signer.type: local` the key Secret must be copied there, which spreads private keys to a second namespace; KMS or Vault avoid that, and the docs say so. TLS and an IdP name are required, and rendering stops with a plain message without them.
+- **Proof:** `scripts/helm-lint.sh` checks the sidecar listens in the pod and forwards to 127.0.0.1, that TLS and the IdP name are required, and that NOTES prints the containers. The e2e test runs an IdP with the edge sidecar on kind: the sidecar publishes a root-signed key set, and the shared guards accept the tokens it countersigns while they refuse unsigned ones.
+
