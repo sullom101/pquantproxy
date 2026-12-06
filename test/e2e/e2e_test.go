@@ -257,3 +257,38 @@ func TestEnvoyGateway(t *testing.T) {
 	}
 	t.Logf("Envoy Gateway: countersigned tokens get 200, unsigned tokens 401, requests with no token reach the app")
 }
+
+// TestGuardSidecar runs the guard as a sidecar (chart value sidecar.enabled):
+// scripts/e2e.sh applies test/e2e/sidecar.yaml, an app in e2e-sc whose pod
+// has the guard in front of an app listening on 127.0.0.1 only. It runs
+// after TestEndToEnd switched to enforce with helm upgrade, so it also
+// checks that the mode change reached the sidecar's ConfigMap.
+func TestGuardSidecar(t *testing.T) {
+	const url = "https://echo-sc.e2e-sc.svc.cluster.local:8443/orders"
+	via := func(token string, extra ...string) counts {
+		t.Helper()
+		args := append([]string{"get", "-url", url, "-ca", "/trust/ca.pem"}, extra...)
+		if token != "" {
+			args = append(args, "-token", token)
+		}
+		var c counts
+		out := client(t, args...)
+		if err := json.Unmarshal([]byte(out), &c); err != nil {
+			t.Fatalf("e2eclient: %v: %s", err, out)
+		}
+		return c
+	}
+	wrapped := client(t, "token", "-url", edgeToken, "-ca", "/trust/ca.pem")
+	unsigned := client(t, "token", "-url", idpToken)
+	// The sidecar reloads its ConfigMap like the shared guards do.
+	waitFor(t, "the guard sidecar to enforce", 4*time.Minute, func() bool {
+		return via(unsigned).Status["401"] == 1
+	})
+	if res := via(wrapped, "-for", "5s"); res.Sent == 0 || res.Status["200"] != res.Sent {
+		t.Fatalf("countersigned token through the guard sidecar: %+v", res)
+	}
+	if res := via(unsigned, "-for", "3s"); res.Sent == 0 || res.Status["401"] != res.Sent {
+		t.Fatalf("unsigned token through the guard sidecar: %+v", res)
+	}
+	t.Logf("guard sidecar: countersigned tokens get 200, unsigned tokens 401")
+}

@@ -4,7 +4,7 @@
 //
 //	e2eclient idle                             keep the pod running
 //	e2eclient token -url URL [-ca FILE]        print an access token (client credentials)
-//	e2eclient get -url URL [-token T] [-for 30s] [-every 50ms]
+//	e2eclient get -url URL [-token T] [-ca FILE] [-for 30s] [-every 50ms]
 //	                                           send requests, print status counts as JSON
 package main
 
@@ -118,10 +118,11 @@ func get(args []string) error {
 	tok := fs.String("token", "", "bearer token")
 	dur := fs.Duration("for", 0, "keep sending for this long (default: one request)")
 	every := fs.Duration("every", 50*time.Millisecond, "time between requests with -for")
+	ca := fs.String("ca", "", "CA certificate (PEM) for https URLs")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	c, err := client("")
+	c, err := client(*ca)
 	if err != nil {
 		return err
 	}

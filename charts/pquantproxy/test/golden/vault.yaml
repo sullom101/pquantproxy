@@ -471,7 +471,7 @@ spec:
         app.kubernetes.io/instance: pquantproxy
         app.kubernetes.io/component: edge
       annotations:
-        checksum/config-shape: d68ac4f8fafd530be5a79921c386b91b238578fce264e8a20b075192166c447b
+        checksum/config-shape: 07a68d0f9287420e533066469f051c6b457759a98224c573c7e10fb3cbb15196
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: true
@@ -576,7 +576,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: d68ac4f8fafd530be5a79921c386b91b238578fce264e8a20b075192166c447b
+        checksum/config-shape: 07a68d0f9287420e533066469f051c6b457759a98224c573c7e10fb3cbb15196
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false

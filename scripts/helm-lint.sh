@@ -97,6 +97,20 @@ mixed() { # which policies each gateway gets when both are on
 check "Istio and Envoy Gateway together: each policy must go to the gateway its fields name" mixed
 eg_needs_refs() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$mix" --set istio.enabled=false 2>&1); grep -q "policies\[orders\].targetRefs is required" <<<"$out"; }
 check "Envoy Gateway alone must still require targetRefs on every policy" eg_needs_refs
+sc=charts/pquantproxy/ci/guard-sidecar-values.yaml
+sidecar_follows_mode() { # helm upgrade to enforce must reach the sidecar config too
+  out=$("$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$sc" --kube-version 1.31.0 --set policy.default.mode=enforce) &&
+    awk '/name: pquantproxy-sidecar/{f=1} f&&/policy:/{print; exit}' <<<"$out" | grep -q '"mode":"enforce"'
+}
+check "the guard sidecar config must follow policy changes" sidecar_follows_mode
+sidecar_needs_tls() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$sc" --set sidecar.tlsSecretName= 2>&1); grep -q "sidecar.tlsSecretName is required" <<<"$out"; }
+check "the guard sidecar must refuse to render without TLS" sidecar_needs_tls
+sidecar_notes() { # helm template skips NOTES.txt: render it through tpl in a copy of the chart
+  rm -rf "$tmp/notes-chart" && cp -R "$chart" "$tmp/notes-chart" && cp "$chart/templates/NOTES.txt" "$tmp/notes-chart/notes-copy.txt" &&
+    printf '%s\n' 'apiVersion: v1' 'kind: ConfigMap' 'metadata: {name: notes}' 'data:' '  notes: |' '{{ tpl (.Files.Get "notes-copy.txt") . | indent 4 }}' > "$tmp/notes-chart/templates/notes-copy.yaml" &&
+    grep -q "containerPort: 8443" <("$bin/helm" template pquantproxy "$tmp/notes-chart" -n pquantproxy --kube-version 1.31.0 -f "$sc" --show-only templates/notes-copy.yaml)
+}
+check "NOTES must print the guard sidecar container" sidecar_notes
 alert_guards_only() { grep -q 'up{job="pquantproxy-guard", namespace="pquantproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
 check "the guards-down alert must count guards only" alert_guards_only
 

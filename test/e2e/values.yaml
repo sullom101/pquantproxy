@@ -33,5 +33,10 @@ policies:
   - name: echo-api
     namespace: e2e
     selector: {app: echo-api}
+sidecar:                         # test/e2e/sidecar.yaml runs it
+  enabled: true
+  namespace: e2e-sc
+  port: 8443
+  tlsSecretName: pquantproxy-e2e-tls
 istio: {enabled: true, provider: pquantproxy}
 monitoring: {serviceMonitor: false, prometheusRule: false, grafanaDashboard: false}

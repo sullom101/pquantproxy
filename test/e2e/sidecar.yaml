@@ -1,0 +1,47 @@
+# The guard as a sidecar (chart value sidecar.enabled), in namespace e2e-sc,
+# outside the mesh. The containers follow the snippet the chart prints in
+# NOTES: the app listens on 127.0.0.1 only, and the Service points at the
+# guard, so every request passes the guard first. The guard's config is the
+# ConfigMap the chart rendered here (pquantproxy-sidecar).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: echo-sc, namespace: e2e-sc}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: echo-sc}}
+  template:
+    metadata: {labels: {app: echo-sc}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: echo-api
+          image: pquantproxy-test:dev
+          imagePullPolicy: Never
+          command: [echoapi, -listen, "127.0.0.1:8080"]
+          securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        - name: pquantproxy-guard
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [run, -config, /etc/pquantproxy/config/guard.yaml]
+          ports: [{name: pq-guard, containerPort: 8443}]
+          readinessProbe:
+            exec: {command: [pquantproxy, probe, -url, "http://127.0.0.1:9901/readyz"]}
+            periodSeconds: 5
+          securityContext: {runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: pq-config, mountPath: /etc/pquantproxy/config, readOnly: true}
+            - {name: pq-cache, mountPath: /var/lib/pquantproxy}
+            - {name: pq-trust, mountPath: /etc/pquantproxy/trust, readOnly: true}
+            - {name: pq-tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
+      volumes:
+        - {name: pq-config, configMap: {name: pquantproxy-sidecar}}
+        - {name: pq-cache, emptyDir: {sizeLimit: 64Mi}}
+        - {name: pq-trust, secret: {secretName: pquantproxy-e2e-trust}}
+        - {name: pq-tls, secret: {secretName: pquantproxy-e2e-tls}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: echo-sc, namespace: e2e-sc}
+spec:
+  selector: {app: echo-sc}
+  ports: [{name: https, port: 8443, targetPort: pq-guard}]
