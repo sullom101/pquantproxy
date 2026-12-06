@@ -3,9 +3,13 @@ title: "Auth0"
 weight: 40
 ---
 
-**Status: documented, not tested in CI.** The setup below follows from how
-the edge works and from Auth0's standard endpoints. No test runs against
-Auth0. Roll it out in monitor mode first.
+**Status: tested against a simulator in CI; real tenants opt-in.**
+`make integration` runs the [Okta and Auth0 demo](/docs/quickstart/hosted-idps/)
+against a simulated Auth0 tenant that uses Auth0's token path, request
+format, issuer form and claims, with the edge config shown below. No CI
+test runs against Auth0 itself. You can run the same walkthrough against
+your own developer tenant (see the demo page). Roll it out in monitor mode
+first.
 
 Auth0 signs tokens with classical keys. Use the countersignature path: a
 pquantproxy edge countersigns Auth0's token responses, and guards in front of

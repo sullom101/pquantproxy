@@ -13,3 +13,6 @@ coverage.out
 /site/resources/
 /site/.htmltest/
 /site/.hugo_build.lock
+
+# Real Okta/Auth0 developer tenant credentials for the hosted-IdP demo.
+deploy/compose/hosted-idps/real-tenants.env

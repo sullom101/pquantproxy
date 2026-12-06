@@ -51,7 +51,7 @@ gets no decision and no line.
 | `route` | Guard route name |
 | `idp` | IdP name from the registry. From the countersignature when it verified, else from the token's unverified issuer, else `unknown`. A countersignature that fails to verify is recorded as `unknown` |
 | `protocol` | `oidc`, `saml`, `wsfed` or `scim` |
-| `client_id` | OAuth `azp`, then `client_id`, then the first `aud`; for SAML the service provider |
+| `client_id` | OAuth `azp`, then `client_id`, then `cid` (Okta access tokens), then the first `aud`; for SAML the service provider |
 | `subject` | Only with `subject_hmac_key_file`, as `hmac-sha256:<hex>` |
 | `outcome` | `allow`, `deny`, `monitor_pass` or `off` |
 | `reason` | A [reason code](/docs/reference/reason-codes/) |

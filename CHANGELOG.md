@@ -9,6 +9,22 @@ minor release (0.2 to 0.3) may break things; this file says what.
 
 ### Added
 
+- **Guard as a sidecar in the Helm chart.** `sidecar.enabled` renders the
+  guard config for a second container in an app's own pod, for apps with
+  no mesh or gateway. See [Sidecars: guard and edge](site/content/docs/kubernetes/sidecar.md).
+- **Okta and Auth0 demo.** `deploy/compose/hosted-idps` runs an Okta-style
+  and an Auth0-style tenant, an edge in front of each and a guard, and walks
+  through today's risk, monitor mode and enforcing one IdP. It can also run
+  against real developer tenants (`make hosted-idps-real`). See
+  [Demo: Okta and Auth0](site/content/docs/quickstart/hosted-idps.md).
+
+### Fixed
+
+- **Okta clients are named by `cid`.** Okta access tokens carry the client
+  ID in `cid`, not `azp` or `client_id`, so the guard named every Okta client
+  by the shared audience (`api://default`) in coverage, metrics, the
+  decision log and `client_id` policy rules. It now reads `cid` before
+  falling back to the audience.
 - **Edge as a sidecar in the Helm chart.** `edgeSidecar.enabled` renders the
   edge config for a container in the pod of an IdP you host (Keycloak,
   Authentik). See [Sidecars: guard and edge](site/content/docs/kubernetes/sidecar.md).

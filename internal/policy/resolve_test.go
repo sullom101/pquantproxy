@@ -38,6 +38,8 @@ func TestResolve(t *testing.T) {
 			Identity{"partner", ProtoOIDC, "c", ""}},
 		{"unverified iss, first IdP wins", "/api", Evidence{Kind: KindBearer, Token: jwt(`{"iss":"https://okta.example","aud":["a1","a2"]}`)},
 			Identity{"okta-staff", ProtoOIDC, "a1", ""}},
+		{"okta cid before aud", "/api", Evidence{Kind: KindBearer, Token: jwt(`{"iss":"https://okta.example","cid":"0oa1","aud":"api://default"}`)},
+			Identity{"okta-staff", ProtoOIDC, "0oa1", ""}},
 		{"aud string", "/api", Evidence{Kind: KindBearer, Token: jwt(`{"iss":"https://nobody","aud":"a1"}`)},
 			Identity{UnknownIDP, ProtoOIDC, "a1", ""}},
 		{"opaque token", "/api", Evidence{Kind: KindBearer, Token: []byte("opaque-abc")}, Identity{UnknownIDP, ProtoOIDC, "", ""}},
