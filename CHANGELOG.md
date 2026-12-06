@@ -17,6 +17,9 @@ minor release (0.2 to 0.3) may break things; this file says what.
   through today's risk, monitor mode and enforcing one IdP. It can also run
   against real developer tenants (`make hosted-idps-real`). See
   [Demo: Okta and Auth0](site/content/docs/quickstart/hosted-idps.md).
+- **Edge as a sidecar in the Helm chart.** `edgeSidecar.enabled` renders the
+  edge config for a container in the pod of an IdP you host (Keycloak,
+  Authentik). See [Sidecars: guard and edge](site/content/docs/kubernetes/sidecar.md).
 
 ### Fixed
 
@@ -25,9 +28,6 @@ minor release (0.2 to 0.3) may break things; this file says what.
   by the shared audience (`api://default`) in coverage, metrics, the
   decision log and `client_id` policy rules. It now reads `cid` before
   falling back to the audience.
-- **Edge as a sidecar in the Helm chart.** `edgeSidecar.enabled` renders the
-  edge config for a container in the pod of an IdP you host (Keycloak,
-  Authentik). See [Sidecars: guard and edge](site/content/docs/kubernetes/sidecar.md).
 
 ## [0.3.0] - unreleased
 
