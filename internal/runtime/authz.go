@@ -11,9 +11,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/sullom101/pqproxy/internal/authz/extauthz"
-	"github.com/sullom101/pqproxy/internal/authz/forward"
-	"github.com/sullom101/pqproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/authz/extauthz"
+	"github.com/sullom101/pquantproxy/internal/authz/forward"
+	"github.com/sullom101/pquantproxy/internal/config"
 )
 
 // authzServers are the gateway front doors.

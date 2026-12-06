@@ -2,10 +2,10 @@
 # Runs the whole demo on this machine, no Docker needed:
 #   a legacy identity provider (RSA only), an identity provider that already
 #   signs ML-DSA tokens itself, and a legacy app;
-#   a pqproxy edge in front of the legacy IdP, a guard in front of the app,
+#   a pquantproxy edge in front of the legacy IdP, a guard in front of the app,
 #   and an egress proxy beside a SCIM provisioning client.
 # One policy covers both IdPs, and the demo ends with the evidence report.
-# Everything is set up with `pqproxy init`, exactly as you would for real.
+# Everything is set up with `pquantproxy init`, exactly as you would for real.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=$(mktemp -d)
@@ -25,15 +25,15 @@ echo "identity provider with native ML-DSA-65 tokens on 127.0.0.1:9050"
 echo "app on 127.0.0.1:9100"
 
 step "Set up the proxy in front of the legacy identity provider"
-"$B/pqproxy" init edge -dir "$WORK/idp" -idp-url http://127.0.0.1:9000 -idp-name idp \
+"$B/pquantproxy" init edge -dir "$WORK/idp" -idp-url http://127.0.0.1:9000 -idp-name idp \
   -listen 127.0.0.1:8443 -admin 127.0.0.1:9901
 
 step "Set up the proxy beside the SCIM client (it will call the app's proxy)"
-"$B/pqproxy" init egress -dir "$WORK/scim" -target https://localhost:9443 -target-ca "$WORK/app/tls/cert.pem" \
+"$B/pquantproxy" init egress -dir "$WORK/scim" -target https://localhost:9443 -target-ca "$WORK/app/tls/cert.pem" \
   -name scim -listen 127.0.0.1:8480 -admin 127.0.0.1:9903
 
 step "Set up the proxy in front of the app, trusting the edge and the SCIM proxy"
-"$B/pqproxy" init guard -dir "$WORK/app" -gateway none -app-url http://127.0.0.1:9100 \
+"$B/pquantproxy" init guard -dir "$WORK/app" -gateway none -app-url http://127.0.0.1:9100 \
   -trust "$WORK/idp/trust-bundle,$WORK/scim/trust-bundle" -listen 127.0.0.1:9443 -admin 127.0.0.1:9902
 
 step "One policy for both identity providers"
@@ -41,7 +41,7 @@ step "One policy for both identity providers"
 # guard which issuer is the legacy IdP (so its unsigned logins are counted
 # against it), move the route's mode into policy rules, and write decisions
 # to a file for the report.
-CFG="$WORK/app/pqproxy.yaml"
+CFG="$WORK/app/pquantproxy.yaml"
 awk '
   /^idps:/ { print; print "  - name: pq-idp"; print "    issuers: [\"http://127.0.0.1:9050\"]";
              print "    native: {audiences: [orders-api], cache_dir: native-cache}"; next }
@@ -65,12 +65,12 @@ for _ in $(seq 100); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/)" = 401 ] && break; sleep 0.1
 done
 
-step "pqproxy check (app proxy)"
-"$B/pqproxy" check -config "$CFG"
+step "pquantproxy check (app proxy)"
+"$B/pquantproxy" check -config "$CFG"
 
-"$B/pqproxy" run -config "$WORK/idp/pqproxy.yaml"  >"$WORK/edge.log" 2>&1 &
-"$B/pqproxy" run -config "$WORK/scim/pqproxy.yaml" >"$WORK/egress.log" 2>&1 &
-"$B/pqproxy" run -config "$CFG"                    2>"$WORK/guard.log" &
+"$B/pquantproxy" run -config "$WORK/idp/pquantproxy.yaml"  >"$WORK/edge.log" 2>&1 &
+"$B/pquantproxy" run -config "$WORK/scim/pquantproxy.yaml" >"$WORK/egress.log" 2>&1 &
+"$B/pquantproxy" run -config "$CFG"                    2>"$WORK/guard.log" &
 GUARD=$!
 for port in 9901 9902 9903; do
   for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/readyz" >/dev/null && break; sleep 0.1; done
@@ -88,13 +88,13 @@ orders http://127.0.0.1:9000
 echo "   The guard logged it as a monitor pass with reason \"missing\"."
 
 step "Switch the legacy IdP to enforce"
-if "$B/pqproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902; then
+if "$B/pquantproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902; then
   echo "enforce should have refused: one guard copy and a monitor pass were seen" >&2; exit 1
 fi
-echo "-> pqproxy refused, for the reasons above. This demo goes ahead anyway with -force."
-"$B/pqproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902 -force
+echo "-> pquantproxy refused, for the reasons above. This demo goes ahead anyway with -force."
+"$B/pquantproxy" enforce -config "$CFG" -idp idp -admin http://127.0.0.1:9902 -force
 kill -HUP "$GUARD"
-reloaded='pqproxy_config_reloads_total{result="ok"} 1'
+reloaded='pquantproxy_config_reloads_total{result="ok"} 1'
 for _ in $(seq 50); do
   curl -s http://127.0.0.1:9902/metrics | grep -qF "$reloaded" && break; sleep 0.1
 done
@@ -106,7 +106,7 @@ step "Client walk-through: tokens, SAML and SCIM, each followed by a forged copy
 
 step "App proxy status and metrics"
 curl -s http://127.0.0.1:9902/status; echo
-curl -s http://127.0.0.1:9902/metrics | grep -E '^pqproxy_(policy_mode|tls_handshakes_total|config_reloads_total|upstream_up)'
+curl -s http://127.0.0.1:9902/metrics | grep -E '^pquantproxy_(policy_mode|tls_handshakes_total|config_reloads_total|upstream_up)'
 
-step "Evidence: pqproxy report -format md"
-"$B/pqproxy" report -logs "$WORK/app/decisions.jsonl" -config "$CFG" -format md
+step "Evidence: pquantproxy report -format md"
+"$B/pquantproxy" report -logs "$WORK/app/decisions.jsonl" -config "$CFG" -format md

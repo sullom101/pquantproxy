@@ -10,8 +10,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/awskms/kmstest"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/awskms/kmstest"
 )
 
 func client(url string) *kms.Client {
@@ -25,11 +25,11 @@ func client(url string) *kms.Client {
 func TestSignerWithFakeKMS(t *testing.T) {
 	f := kmstest.New(t, keys.MLDSA65)
 	ctx := context.Background()
-	s, err := NewWithClient(ctx, client(f.URL), "alias/pqproxy-edge")
+	s, err := NewWithClient(ctx, client(f.URL), "alias/pquantproxy-edge")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.KID() != f.Signer.KID() || s.Algorithm() != keys.MLDSA65 || s.Backend() != keys.BackendAWSKMS || s.KeyID() != "alias/pqproxy-edge" {
+	if s.KID() != f.Signer.KID() || s.Algorithm() != keys.MLDSA65 || s.Backend() != keys.BackendAWSKMS || s.KeyID() != "alias/pquantproxy-edge" {
 		t.Fatalf("%s %s", s.KID(), s.Algorithm())
 	}
 	msg := []byte("header.payload")
@@ -110,11 +110,11 @@ func TestParsePublicKey(t *testing.T) {
 	}
 }
 
-// TestLiveKMS runs only when PQPROXY_TEST_AWS_KMS_KEY_ID names a real key.
+// TestLiveKMS runs only when PQUANTPROXY_TEST_AWS_KMS_KEY_ID names a real key.
 func TestLiveKMS(t *testing.T) {
-	id := os.Getenv("PQPROXY_TEST_AWS_KMS_KEY_ID")
+	id := os.Getenv("PQUANTPROXY_TEST_AWS_KMS_KEY_ID")
 	if id == "" {
-		t.Skip("set PQPROXY_TEST_AWS_KMS_KEY_ID to test against real AWS KMS")
+		t.Skip("set PQUANTPROXY_TEST_AWS_KMS_KEY_ID to test against real AWS KMS")
 	}
 	if _, err := New(context.Background(), Options{KeyID: id}); err != nil {
 		t.Fatal(err)

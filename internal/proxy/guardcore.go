@@ -10,12 +10,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/policy"
-	"github.com/sullom101/pqproxy/internal/saml"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/saml"
 )
 
 // Headers a guard sets for the app. Inbound copies are always removed so a

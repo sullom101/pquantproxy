@@ -31,12 +31,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/policy"
-	"github.com/sullom101/pqproxy/internal/pqtls"
-	"github.com/sullom101/pqproxy/internal/saml"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/saml"
 )
 
 // Headers set or consumed by the proxy. Inbound copies are always stripped so
@@ -360,7 +360,7 @@ const (
 	Off     GuardMode = "off"     // do not check
 )
 
-// GuardConfig configures the inline guard: pqproxy proxies the traffic to
+// GuardConfig configures the inline guard: pquantproxy proxies the traffic to
 // the app itself.
 type GuardConfig struct {
 	Backend      http.RoundTripper

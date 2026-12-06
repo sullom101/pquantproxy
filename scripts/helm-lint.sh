@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Checks the Helm chart (PLAN Task 10.2):
-#   - helm lint with every value set in charts/pqproxy/ci/;
+#   - helm lint with every value set in charts/pquantproxy/ci/;
 #   - helm template of each set (and the e2e values), validated by
 #     kubeconform -strict against the vendored schemas for Kubernetes 1.29
 #     and the Istio, Envoy Gateway, Gateway API and Prometheus Operator CRDs;
-#   - the rendered pqproxy configs load (charts/pqproxy/test/configcheck);
-#   - golden snapshots in charts/pqproxy/test/golden (UPDATE_GOLDEN=1, or
+#   - the rendered pquantproxy configs load (charts/pquantproxy/test/configcheck);
+#   - golden snapshots in charts/pquantproxy/test/golden (UPDATE_GOLDEN=1, or
 #     make helm-golden, rewrites them);
 #   - the chart README is what helm-docs generates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-chart=charts/pqproxy
+chart=charts/pquantproxy
 bin=$(pwd)/bin
 schemas=$chart/test/schemas
 golden=$chart/test/golden
@@ -20,10 +20,10 @@ trap 'rm -rf "$tmp"' EXIT
 for t in helm kubeconform helm-docs; do
   [[ -x "$bin/$t" ]] || { echo "helm-lint: $bin/$t is missing; run make tools" >&2; exit 1; }
 done
-go build -o "$tmp/configcheck" ./charts/pqproxy/test/configcheck
+go build -o "$tmp/configcheck" ./charts/pquantproxy/test/configcheck
 
 render() { # name values-file
-  "$bin/helm" template pqproxy "$chart" -n pqproxy -f "$2" \
+  "$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$2" \
     --kube-version 1.31.0 --api-versions monitoring.coreos.com/v1 > "$tmp/$1.yaml"
 }
 
@@ -41,7 +41,7 @@ for s in "${sets[@]}"; do
     -schema-location "$schemas/k8s/{{.ResourceKind}}{{.KindSuffix}}.json" \
     -schema-location "$schemas/crd/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
     "$tmp/$name.yaml" || fail=1
-  # Every pqproxy config the chart rendered must load.
+  # Every pquantproxy config the chart rendered must load.
   "$tmp/configcheck" "$tmp/$name.yaml" || fail=1
   if [[ "${UPDATE_GOLDEN:-}" == "1" ]]; then
     cp "$tmp/$name.yaml" "$golden/$name.yaml"
@@ -53,7 +53,7 @@ done
 
 # Behaviour the chart promises (PLAN Task 10.1 rules).
 eg=$chart/ci/envoy-gateway-values.yaml
-t() { "$bin/helm" template pqproxy "$chart" -n pqproxy -f "$eg" --kube-version 1.31.0 "$@"; }
+t() { "$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$eg" --kube-version 1.31.0 "$@"; }
 check() { # description command...
   if ! "${@:2}" >/dev/null 2>&1; then echo "helm-lint: $1"; fail=1; fi
 }
@@ -65,45 +65,45 @@ a=$(t | sum); b=$(t --set policy.default.mode=enforce | sum); c=$(t --set guard.
 check "a mode change must not restart the guards (config-shape checksum changed)" test "$a" = "$b"
 check "a shape change must restart the guards (config-shape checksum did not change)" test "$a" != "$c"
 eg2=$chart/ci/edge-guard-values.yaml
-check "NOTES and the edge config must warn when enforcing with local keys" grep -q "WARNING: a rule enforces" <("$bin/helm" template pqproxy "$chart" --kube-version 1.31.0 -f "$eg2")
-no_warning() { out=$("$bin/helm" template pqproxy "$chart" --kube-version 1.31.0 -f "$eg2" --set policy.rules=null) && ! grep -q WARNING <<<"$out"; }
+check "NOTES and the edge config must warn when enforcing with local keys" grep -q "WARNING: a rule enforces" <("$bin/helm" template pquantproxy "$chart" --kube-version 1.31.0 -f "$eg2")
+no_warning() { out=$("$bin/helm" template pquantproxy "$chart" --kube-version 1.31.0 -f "$eg2" --set policy.rules=null) && ! grep -q WARNING <<<"$out"; }
 check "no local-key warning in monitor mode" no_warning
 typo_refused() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 --set guard.replica=3 2>&1); grep -q "additional properties 'replica'" <<<"$out"; }
 check "a values typo must be refused by values.schema.json" typo_refused
 no_sleep_old() { out=$("$bin/helm" template x "$chart" -f "$eg" --kube-version 1.29.0) && ! grep -q 'sleep:' <<<"$out"; }
 check "preStop sleep must be left out before Kubernetes 1.30" no_sleep_old
 check "preStop sleep must be set from Kubernetes 1.30" grep -q "sleep: {seconds: 5}" <(t)
-check "the memory limit must reach pqproxy" grep -q PQPROXY_MEMORY_LIMIT_MIB <(t)
+check "the memory limit must reach pquantproxy" grep -q PQUANTPROXY_MEMORY_LIMIT_MIB <(t)
 check "--set-file config= must replace the rendered guard config" grep -q "custom-config-marker" <(t --set-string config="version: 2 # custom-config-marker")
 eg_forms() { # only the forms: true policy sends bodies to the guard
   out=$(t) && [ "$(grep -c 'bodyToExtAuth:' <<<"$out")" = 1 ] &&
-    grep -A20 'name: pqproxy-storefront-sso' <<<"$out" | grep -q 'maxRequestBytes: 65536'
+    grep -A20 'name: pquantproxy-storefront-sso' <<<"$out" | grep -q 'maxRequestBytes: 65536'
 }
 check "Envoy Gateway: forms: true must send bodies to the guard, and only for that policy" eg_forms
-is=charts/pqproxy/ci/istio-values.yaml
+is=charts/pquantproxy/ci/istio-values.yaml
 istio_forms() {
-  out=$("$bin/helm" template pqproxy "$chart" -n pqproxy -f "$is" --kube-version 1.31.0) &&
+  out=$("$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$is" --kube-version 1.31.0) &&
     prov=$(grep -A1 '^  provider:' <<<"$out") &&
-    [ "$(grep -c 'name: pqproxy-forms$' <<<"$prov")" = 1 ] && [ "$(grep -c 'name: pqproxy$' <<<"$prov")" = 2 ]
+    [ "$(grep -c 'name: pquantproxy-forms$' <<<"$prov")" = 1 ] && [ "$(grep -c 'name: pquantproxy$' <<<"$prov")" = 2 ]
 }
 check "Istio: forms: true policies must use the -forms provider, others the plain one" istio_forms
-mix=charts/pqproxy/ci/istio-envoy-gateway-values.yaml
+mix=charts/pquantproxy/ci/istio-envoy-gateway-values.yaml
 mixed() { # which policies each gateway gets when both are on
-  out=$("$bin/helm" template pqproxy "$chart" -n pqproxy -f "$mix" --kube-version 1.31.0) &&
-    ap=$(grep -A3 '^kind: AuthorizationPolicy' <<<"$out" | grep -o 'name: pqproxy-[a-z-]*' | sort | tr '\n' ' ') &&
-    sp=$(grep -A3 '^kind: SecurityPolicy' <<<"$out" | grep -o 'name: pqproxy-[a-z-]*' | sort | tr '\n' ' ') &&
-    [ "$ap" = "name: pqproxy-checkout name: pqproxy-orders " ] && [ "$sp" = "name: pqproxy-checkout name: pqproxy-storefront " ]
+  out=$("$bin/helm" template pquantproxy "$chart" -n pquantproxy -f "$mix" --kube-version 1.31.0) &&
+    ap=$(grep -A3 '^kind: AuthorizationPolicy' <<<"$out" | grep -o 'name: pquantproxy-[a-z-]*' | sort | tr '\n' ' ') &&
+    sp=$(grep -A3 '^kind: SecurityPolicy' <<<"$out" | grep -o 'name: pquantproxy-[a-z-]*' | sort | tr '\n' ' ') &&
+    [ "$ap" = "name: pquantproxy-checkout name: pquantproxy-orders " ] && [ "$sp" = "name: pquantproxy-checkout name: pquantproxy-storefront " ]
 }
 check "Istio and Envoy Gateway together: each policy must go to the gateway its fields name" mixed
 eg_needs_refs() { out=$("$bin/helm" template x "$chart" --kube-version 1.31.0 -f "$mix" --set istio.enabled=false 2>&1); grep -q "policies\[orders\].targetRefs is required" <<<"$out"; }
 check "Envoy Gateway alone must still require targetRefs on every policy" eg_needs_refs
-alert_guards_only() { grep -q 'up{job="pqproxy-guard", namespace="pqproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
+alert_guards_only() { grep -q 'up{job="pquantproxy-guard", namespace="pquantproxy"}' <(t --set monitoring.prometheusRule=true --api-versions monitoring.coreos.com/v1); }
 check "the guards-down alert must count guards only" alert_guards_only
 
 cp -R "$chart" "$tmp/chart-docs"
 "$bin/helm-docs" --chart-search-root "$tmp/chart-docs" >/dev/null 2>&1
 if ! diff -q "$chart/README.md" "$tmp/chart-docs/README.md" >/dev/null; then
   if [[ "${UPDATE_GOLDEN:-}" == "1" ]]; then cp "$tmp/chart-docs/README.md" "$chart/README.md"
-  else echo "helm-lint: charts/pqproxy/README.md is out of date; run make helm-golden"; fail=1; fi
+  else echo "helm-lint: charts/pquantproxy/README.md is out of date; run make helm-golden"; fail=1; fi
 fi
 exit $fail

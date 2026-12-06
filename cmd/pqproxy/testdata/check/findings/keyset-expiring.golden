@@ -1,2 +1,0 @@
-The key set for IdP corp expires on <date>.
-Fix: Make sure the edge re-signs it before then (an online root does this by itself; for a file, run pqproxy root sign).

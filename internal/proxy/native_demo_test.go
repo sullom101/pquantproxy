@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 // An IdP that signs access tokens with ML-DSA itself: the guard verifies

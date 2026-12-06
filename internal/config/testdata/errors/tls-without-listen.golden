@@ -1,5 +1,5 @@
 config has 2 problems:
   - tls.certificates: the listener has no certificate
-    Fix: add one: certificates: [{cert: tls/cert.pem, key: tls/key.pem}]. For a test certificate run: pqproxy init
+    Fix: add one: certificates: [{cert: tls/cert.pem, key: tls/key.pem}]. For a test certificate run: pquantproxy init
   - tls: tls is set but listen is not
     Fix: add listen: ":8443", or remove tls if only the authz front doors are used

@@ -1,0 +1,37 @@
+# HELP pquantproxy_build_info Always 1; labels describe the build.
+# TYPE pquantproxy_build_info gauge
+pquantproxy_build_info{version="0.3.0",commit="abc123",go="go1.27.4",fips="false"} 1
+# HELP pquantproxy_client_decisions_total Guard decisions per OAuth client or SAML service provider.
+# TYPE pquantproxy_client_decisions_total counter
+# HELP pquantproxy_config_reloads_total Configuration reloads by result.
+# TYPE pquantproxy_config_reloads_total counter
+pquantproxy_config_reloads_total{result="ok"} 1
+# HELP pquantproxy_countersign_total Countersignatures added by edge and egress routes.
+# TYPE pquantproxy_countersign_total counter
+# HELP pquantproxy_decision_log_dropped_total Decision log lines dropped because the writer could not keep up or the write failed (for example, a full disk).
+# TYPE pquantproxy_decision_log_dropped_total counter
+# HELP pquantproxy_decision_seconds Time to reach a guard decision.
+# TYPE pquantproxy_decision_seconds histogram
+# HELP pquantproxy_decisions_total Guard decisions on logins and API calls.
+# TYPE pquantproxy_decisions_total counter
+pquantproxy_decisions_total{route="billing",idp="okta-staff",protocol="oidc",decision="allow",reason="ok_countersig",verified_by="countersig"} 1
+pquantproxy_decisions_total{route="billing",idp="okta-staff",protocol="oidc",decision="deny",reason="missing",verified_by="none"} 1
+# HELP pquantproxy_keyset_age_seconds Age of the key set in use for each IdP.
+# TYPE pquantproxy_keyset_age_seconds gauge
+# HELP pquantproxy_keyset_fetch_total Key set downloads by result.
+# TYPE pquantproxy_keyset_fetch_total counter
+# HELP pquantproxy_metrics_label_overflow_total Label values folded into "other" because a metric reached its series cap.
+# TYPE pquantproxy_metrics_label_overflow_total counter
+# HELP pquantproxy_native_jwks_fetch_total JWKS downloads for native ML-DSA tokens by result.
+# TYPE pquantproxy_native_jwks_fetch_total counter
+# HELP pquantproxy_policy_mode 1 for the mode each policy rule is in.
+# TYPE pquantproxy_policy_mode gauge
+pquantproxy_policy_mode{rule="enforce-staff",mode="enforce"} 1
+# HELP pquantproxy_sign_seconds Time to make one signature.
+# TYPE pquantproxy_sign_seconds histogram
+# HELP pquantproxy_tls_handshakes_total Completed TLS handshakes by key exchange group.
+# TYPE pquantproxy_tls_handshakes_total counter
+# HELP pquantproxy_upstream_errors_total Requests that no upstream target could answer.
+# TYPE pquantproxy_upstream_errors_total counter
+# HELP pquantproxy_upstream_up 1 when an upstream target passes health checks.
+# TYPE pquantproxy_upstream_up gauge

@@ -8,7 +8,7 @@ the edge works and from Auth0's standard endpoints. No test runs against
 Auth0. Roll it out in monitor mode first.
 
 Auth0 signs tokens with classical keys. Use the countersignature path: a
-pqproxy edge countersigns Auth0's token responses, and guards in front of
+pquantproxy edge countersigns Auth0's token responses, and guards in front of
 your APIs check them.
 
 ## Where the edge can run
@@ -45,8 +45,8 @@ signer:
   type: vault-transit
   vault:
     address: https://vault.internal:8200
-    auth: {method: kubernetes, role: pqproxy}
-    transit: {key: pqproxy-edge}
+    auth: {method: kubernetes, role: pquantproxy}
+    transit: {key: pquantproxy-edge}
 keyset:
   publish:
     root: {dir: root}
@@ -72,7 +72,7 @@ idps:
   - name: auth0-customers
     issuers: ["https://corp.eu.auth0.com/"]
     countersigned_by:
-      keyset_url: https://auth-pq.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://auth-pq.example.com/.well-known/pquantproxy/keyset
       roots: [trust/auth0-customers/root.jwk]
 ```
 

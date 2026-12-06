@@ -28,9 +28,9 @@ stateDiagram-v2
 ## Rotate a local key
 
 ```sh
-pqproxy keys rotate --stage -dir keys      # 1. new key, published as "next", not signing yet
+pquantproxy keys rotate --stage -dir keys      # 1. new key, published as "next", not signing yet
 # 2. wait until every guard has it (at least max_ttl, default 1h)
-pqproxy keys rotate --promote -dir keys    # 3. the new key signs; the old one is "retired"
+pquantproxy keys rotate --promote -dir keys    # 3. the new key signs; the old one is "retired"
 ```
 
 Running proxies pick up each step at their next reload: within
@@ -51,7 +51,7 @@ key ml-dsa-65-... was staged at 2026-12-05T09:00:00Z; guards may not have it unt
 
 If your edge uses a different `max_ttl`, pass it: `--promote -max-ttl 2h`.
 Add `--force` only after you checked every guard, for example with
-`pqproxy keyset show -url https://edge.example.com/.well-known/pqproxy/keyset`
+`pquantproxy keyset show -url https://edge.example.com/.well-known/pquantproxy/keyset`
 and each guard's `/status`.
 
 **Step 3** makes the staged key active and adds the old one to the
@@ -65,7 +65,7 @@ Guards with `countersigned_by.keys_dir` don't fetch anything. Copy the new
 public key to them between steps 1 and 3:
 
 ```sh
-pqproxy keys export-public -dir keys -out pub
+pquantproxy keys export-public -dir keys -out pub
 # copy pub/ into each guard's keys_dir; guards reload it by themselves
 ```
 
@@ -76,7 +76,7 @@ If guards get the key set from a file signed offline
 the published set shows the staged key and later the retired one:
 
 ```sh
-pqproxy root sign -dir root -keys keys -idp corp -issuer https://login.example.com -out keyset.json
+pquantproxy root sign -dir root -keys keys -idp corp -issuer https://login.example.com -out keyset.json
 ```
 
 Then copy `keyset.json` to the edge. See [root ceremony](/docs/keys/root-ceremony/).
@@ -90,7 +90,7 @@ in their own service:
 | --- | --- | --- |
 | [`aws-kms`](/docs/keys/aws-kms/#rotation) | New KMS key; stage it as `fallback_key_id`, then swap | Through `fallback_key_id` |
 | [`vault-transit`](/docs/keys/vault-transit/#rotation) | `vault write -f transit/keys/<name>/rotate` | None: signs within a minute |
-| [`vault-kv`](/docs/keys/vault-kv/#rotation) | `pqproxy keys generate -vault-kv MOUNT/PATH` | None: signs within a minute |
+| [`vault-kv`](/docs/keys/vault-kv/#rotation) | `pquantproxy keys generate -vault-kv MOUNT/PATH` | None: signs within a minute |
 
 Without staging, guards learn the new key at their next key-set fetch, up
 to about a minute after the edge starts using it. Rotate Vault keys while
@@ -100,10 +100,10 @@ within `max_ttl` after a rotation.
 
 ## Check it worked
 
-- `pqproxy keys list -dir keys` shows each key's state.
-- `pqproxy keyset show -url https://edge.example.com/.well-known/pqproxy/keyset -roots trust/root.jwk`
+- `pquantproxy keys list -dir keys` shows each key's state.
+- `pquantproxy keyset show -url https://edge.example.com/.well-known/pquantproxy/keyset -roots trust/root.jwk`
   shows what guards see.
-- The decision log and `pqproxy_decisions_total{reason="unknown_kid"}` stay
+- The decision log and `pquantproxy_decisions_total{reason="unknown_kid"}` stay
   quiet. A rise means a guard does not have the key yet.
 
 ## What can go wrong
@@ -113,4 +113,4 @@ within `max_ttl` after a rotation.
 | `key X is already staged; promote it first` | Run `--promote`, or delete the `next` file to discard the staged key |
 | `no key is staged in keys` | Run `--stage` first |
 | `the staging time of key X is unknown` | The `next` file was written by hand. Add `--force` once every guard has the key |
-| Guards reject new logins with `unknown_kid` after promote | A guard never got the staged key. Fix: check its `/status` and `pqproxy_keyset_fetch_total`; in an emergency, switch it to monitor with `pqproxy monitor -config FILE -idp NAME` |
+| Guards reject new logins with `unknown_kid` after promote | A guard never got the staged key. Fix: check its `/status` and `pquantproxy_keyset_fetch_total`; in an emergency, switch it to monitor with `pquantproxy monitor -config FILE -idp NAME` |

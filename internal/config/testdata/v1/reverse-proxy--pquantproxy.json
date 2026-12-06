@@ -1,0 +1,16 @@
+{
+  "listen": ":443",
+  "admin": "127.0.0.1:9901",
+  "tls_policy": "pq-only",
+  "tenants": [
+    {
+      "name": "default",
+      "cert": "/etc/pquantproxy/tls/fullchain.pem",
+      "key": "/etc/pquantproxy/tls/privkey.pem",
+      "keys": "/etc/pquantproxy/keys",
+      "routes": [
+        { "role": "edge", "upstreams": ["http://127.0.0.1:8080"] }
+      ]
+    }
+  ]
+}

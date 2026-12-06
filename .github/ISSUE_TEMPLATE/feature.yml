@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something pqproxy should do.
+description: Suggest something pquantproxy should do.
 labels: [enhancement]
 body:
   - type: textarea
@@ -13,7 +13,7 @@ body:
     id: idea
     attributes:
       label: What you'd like
-      description: How pqproxy could help. Config or CLI sketches are welcome.
+      description: How pquantproxy could help. Config or CLI sketches are welcome.
   - type: textarea
     id: alternatives
     attributes:

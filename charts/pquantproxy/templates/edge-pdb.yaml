@@ -1,0 +1,14 @@
+{{- if .Values.edge.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}-edge
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: edge
+spec:
+  minAvailable: {{ .Values.edge.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "pquantproxy.selectorLabels" (dict "root" . "component" "edge") | nindent 6 }}
+{{- end }}

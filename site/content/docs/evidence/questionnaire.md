@@ -35,7 +35,7 @@ to the document's headings once it can be read.
 | Key management and storage | 5, 6 | Signer backend per edge (local files, AWS KMS or Vault), key-set rotation history (sequence numbers and issue dates) and the next expiry |
 | Crypto agility | 5, 6, 3 | Several algorithms and keys accepted side by side, staged rotation through signed key sets, and per-rule switching between monitor and enforce without changing the IdP or the apps |
 | Evidence of enforcement | 2, 3 | Denied requests by reason, monitor passes, and the enforcement history from policy change events in the decision log |
-| Third-party and IdP dependencies | 2, 4, 5 | Each IdP and client by name, whether its logins are countersigned by a pqproxy edge or signed natively with ML-DSA, and which still send classical-only tokens |
+| Third-party and IdP dependencies | 2, 4, 5 | Each IdP and client by name, whether its logins are countersigned by a pquantproxy edge or signed natively with ML-DSA, and which still send classical-only tokens |
 | CNSA 2.0 alignment | 5, 8 | Whether the CNSA 2.0 profile is on, and whether every algorithm seen in the period is in the CNSA 2.0 suite (ML-DSA-87, ML-KEM-1024) |
 
 ## CNSA 2.0 findings
@@ -56,9 +56,9 @@ version: 2
 profile: cnsa2
 ```
 
-New setups can start that way: `pqproxy init edge -cnsa2 ...` and
-`pqproxy init egress -cnsa2 ...`. Then generate a fresh report and check
-the findings list. TLS groups are only counted where pqproxy terminates
+New setups can start that way: `pquantproxy init edge -cnsa2 ...` and
+`pquantproxy init egress -cnsa2 ...`. Then generate a fresh report and check
+the findings list. TLS groups are only counted where pquantproxy terminates
 TLS, so for authz-only guards attach your gateway's TLS statistics too.
 
 ## How to answer a questionnaire with the report
@@ -67,7 +67,7 @@ TLS, so for authz-only guards attach your gateway's TLS statistics too.
    usually 30 or 90 days:
 
    ```sh
-   pqproxy report -logs '/var/log/pqproxy/decisions.jsonl*' -config pqproxy.yaml \
+   pquantproxy report -logs '/var/log/pquantproxy/decisions.jsonl*' -config pquantproxy.yaml \
      -status http://edge-0:9090 -since 90d -out pq-evidence.html
    ```
 
@@ -75,22 +75,22 @@ TLS, so for authz-only guards attach your gateway's TLS statistics too.
    sections. For example, a question on "where do you still use RSA or
    ECDSA signatures for authentication?" is the inventory theme: cite
    section 5 (algorithms) and section 4 (remaining classical paths).
-3. Use section 8 for the limits. It says plainly what pqproxy does not
+3. Use section 8 for the limits. It says plainly what pquantproxy does not
    cover, so your answer does not claim more than the evidence shows.
 4. Keep the HTML file with the questionnaire. It is self-contained, so
    it still opens years later.
 
 ## What the report cannot answer
 
-Questionnaires also ask about things outside pqproxy. Answer these from
+Questionnaires also ask about things outside pquantproxy. Answer these from
 other sources:
 
 - Cryptography in systems with no guard in front, and data at rest.
-- The IdP's own signing keys. pqproxy adds a post-quantum countersignature
+- The IdP's own signing keys. pquantproxy adds a post-quantum countersignature
   next to the IdP's classical signature; it does not change the IdP.
-  `pqproxy scan` shows what the IdP itself uses; see [Scan](/docs/scan/).
+  `pquantproxy scan` shows what the IdP itself uses; see [Scan](/docs/scan/).
 - Your organization's timeline and governance.
 
-`pqproxy scan -cbom FILE` writes a CycloneDX 1.6 cryptography bill of
+`pquantproxy scan -cbom FILE` writes a CycloneDX 1.6 cryptography bill of
 materials for the IdP and the apps, which many questionnaires ask for
 alongside the inventory.

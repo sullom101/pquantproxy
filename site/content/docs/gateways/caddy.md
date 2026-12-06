@@ -9,16 +9,16 @@ JSON body. Caddy copies the headers onto the request and sends it to your
 app.
 
 Caddy is documented, not tested in CI. The snippet below is what
-`pqproxy init guard -gateway caddy` writes, and it uses the same
+`pquantproxy init guard -gateway caddy` writes, and it uses the same
 forward-auth endpoint that is tested with NGINX and Traefik. Test it in
 your own setup before you enforce.
 
 ## 1. Generate the config
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway caddy -trust pq-edge/trust-bundle -app-host api.example.com
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy run -config pq-guard/pqproxy.yaml
+pquantproxy init guard -dir pq-guard -gateway caddy -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy check -config pq-guard/pquantproxy.yaml
+pquantproxy run -config pq-guard/pquantproxy.yaml
 ```
 
 The guard listens for forward-auth on loopback:
@@ -28,7 +28,7 @@ authz:
   http_listen: 127.0.0.1:8080
 ```
 
-## 2. Merge `Caddyfile.pqproxy`
+## 2. Merge `Caddyfile.pquantproxy`
 
 Replace `app:8000` with your app's address:
 
@@ -85,7 +85,7 @@ authz:
 
 ## Failure mode
 
-Caddy has no pqproxy-specific switch to let requests through when the guard
+Caddy has no pquantproxy-specific switch to let requests through when the guard
 does not answer. Plan as if the request fails: run more than one guard
 behind the address you give `forward_auth`.
 
@@ -97,7 +97,7 @@ the app takes SAML logins, put an [inline guard](/docs/gateways/standalone-vm/)
 on its ACS path:
 
 ```sh
-pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
+pquantproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
   -app-host app.example.com -app-url http://127.0.0.1:3000
 ```
 
@@ -111,4 +111,4 @@ pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
 - **Requests rejected for header size somewhere in front of Caddy.** A
   countersigned token is about 4.8 KB (ML-DSA-65) to 6.5 KB (ML-DSA-87).
   Fix: raise that proxy's limit, and check it with
-  `pqproxy check -config pq-guard/pqproxy.yaml -gateway-limit 8k`.
+  `pquantproxy check -config pq-guard/pquantproxy.yaml -gateway-limit 8k`.

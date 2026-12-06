@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Fetch settings (PLAN Task 5.3).

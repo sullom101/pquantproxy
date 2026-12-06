@@ -110,7 +110,7 @@ func TestLoadFromDisk(t *testing.T) {
 		t.Errorf("missing file: %v", err)
 	}
 	dir := t.TempDir()
-	bad := filepath.Join(dir, "pqproxy.toml")
+	bad := filepath.Join(dir, "pquantproxy.toml")
 	if err := os.WriteFile(bad, []byte("version = 2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestFingerprintFollowsFiles(t *testing.T) {
 	if err := os.MkdirAll(keys, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := filepath.Join(dir, "pqproxy.yaml")
+	cfg := filepath.Join(dir, "pquantproxy.yaml")
 	write := func(p, s string) {
 		t.Helper()
 		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {

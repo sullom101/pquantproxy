@@ -1,5 +1,5 @@
 name: Bug report
-description: pqproxy did something wrong or unexpected.
+description: pquantproxy did something wrong or unexpected.
 labels: [bug]
 body:
   - type: markdown
@@ -25,8 +25,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: pqproxy version
-      description: Output of `pqproxy version`.
+      label: pquantproxy version
+      description: Output of `pquantproxy version`.
     validations:
       required: true
   - type: dropdown
@@ -44,5 +44,5 @@ body:
     id: logs
     attributes:
       label: Logs and decision log lines
-      description: Relevant lines from pqproxy's log and decision log.
+      description: Relevant lines from pquantproxy's log and decision log.
       render: text

@@ -1,12 +1,12 @@
-// Package verify checks pqproxy countersignatures (wire format version 2)
-// in your own Go service, without running pqproxy.
+// Package verify checks pquantproxy countersignatures (wire format version 2)
+// in your own Go service, without running pquantproxy.
 //
 // A countersignature is a post-quantum signature (ML-DSA or SLH-DSA) that a
-// pqproxy edge adds to a token or form value your identity provider already
+// pquantproxy edge adds to a token or form value your identity provider already
 // signed. Check the classical signature as you do today, then call Verify
 // to confirm the post-quantum one:
 //
-//	ks, err := verify.LoadDir("trust/")   // public keys from: pqproxy keys export-public
+//	ks, err := verify.LoadDir("trust/")   // public keys from: pquantproxy keys export-public
 //	res, err := verify.Verify(ks, []byte(accessToken), r.Header.Get(verify.Header), verify.Options{
 //	    Uses: verify.BearerUses,
 //	})
@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Where a countersignature travels.
@@ -87,7 +87,7 @@ func NewKeySet(pks ...PublicKey) (*KeySet, error) {
 }
 
 // LoadDir reads every "<kid>.pub" file in dir, the layout written by
-// `pqproxy keys export-public`. Other files are ignored.
+// `pquantproxy keys export-public`. Other files are ignored.
 func LoadDir(dir string) (*KeySet, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -201,5 +201,5 @@ func Unwrap(ks *KeySet, wrapped string, o Options) ([]byte, Result, error) {
 }
 
 // DecodeKey decodes a base64url public key, as found in JWKs and in the
-// pqproxy wire-format vectors.
+// pquantproxy wire-format vectors.
 func DecodeKey(s string) ([]byte, error) { return base64.RawURLEncoding.DecodeString(s) }

@@ -2,4 +2,4 @@ config has 2 problems:
   - listen: ${...} environment variables are not expanded here
     Fix: write the value directly; variables are expanded only in signer.vault.token_file and signer.aws_kms.role_arn
   - signer.vault.token_file: environment variable MISSING_TOKEN_DIR is not set
-    Fix: export MISSING_TOKEN_DIR=<value> before starting pqproxy, or write the value here directly
+    Fix: export MISSING_TOKEN_DIR=<value> before starting pquantproxy, or write the value here directly

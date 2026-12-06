@@ -1,0 +1,2 @@
+Route app is in monitor mode, so it does not protect yet.
+Fix: When pquantproxy_decisions_total{route="app",decision="monitor_pass"} stays at 0, switch it on with: pquantproxy enforce -config <dir>/monitor-mode.yaml -route app

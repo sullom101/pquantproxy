@@ -4,7 +4,7 @@ weight: 10
 ---
 
 **Status: tested in CI.** The integration stack runs Keycloak 26.8.2 behind
-a pqproxy edge and checks OIDC (authorization code with PKCE, client
+a pquantproxy edge and checks OIDC (authorization code with PKCE, client
 credentials) and SAML (IdP-initiated POST binding) logins on every change.
 
 Keycloak is the easiest IdP to protect: you run it, so the edge can sit on
@@ -14,9 +14,9 @@ the same host or pod, directly in front of it.
 
 ```mermaid
 flowchart LR
-  B[Browser or client] -- "post-quantum TLS" --> E[pqproxy edge :8443]
+  B[Browser or client] -- "post-quantum TLS" --> E[pquantproxy edge :8443]
   E -- "local hop" --> K[Keycloak :8080]
-  B --> G[pqproxy guard] --> A[App or API]
+  B --> G[pquantproxy guard] --> A[App or API]
 ```
 
 Clients reach Keycloak only through the edge. The edge countersigns token
@@ -41,10 +41,10 @@ can get tokens without countersignatures.
 
 ## Edge config
 
-Start from `pqproxy init edge`:
+Start from `pquantproxy init edge`:
 
 ```sh
-pqproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 \
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 \
   -idp-name keycloak -idp-host login.example.com \
   -issuer https://login.example.com/realms/corp
 ```
@@ -79,11 +79,11 @@ The working CI configs are in the repository:
 
 | File | What it shows |
 | --- | --- |
-| `deploy/compose/integration/pqproxy/edge.yaml` | Edge with three routes picked by host name: wrapped tokens, detached countersignatures (`wrap: false`), and a 5-second `max_ttl` |
-| `deploy/compose/integration/pqproxy/edge-vault.yaml` | Second edge whose signing key lives in Vault KV |
-| `deploy/compose/integration/pqproxy/guard-inline.yaml` | Inline guard that trusts both edges by key set and pinned root |
-| `deploy/compose/integration/pqproxy/guard-authz.yaml.tmpl` | Guard behind Envoy, NGINX and Traefik |
-| `deploy/compose/integration/keycloak/realm-pqproxy.json` | Test realm with an OIDC web client, a service client and a SAML SP |
+| `deploy/compose/integration/pquantproxy/edge.yaml` | Edge with three routes picked by host name: wrapped tokens, detached countersignatures (`wrap: false`), and a 5-second `max_ttl` |
+| `deploy/compose/integration/pquantproxy/edge-vault.yaml` | Second edge whose signing key lives in Vault KV |
+| `deploy/compose/integration/pquantproxy/guard-inline.yaml` | Inline guard that trusts both edges by key set and pinned root |
+| `deploy/compose/integration/pquantproxy/guard-authz.yaml.tmpl` | Guard behind Envoy, NGINX and Traefik |
+| `deploy/compose/integration/keycloak/realm-pquantproxy.json` | Test realm with an OIDC web client, a service client and a SAML SP |
 
 ## Guard config
 
@@ -93,11 +93,11 @@ idps:
     issuers: ["https://login.example.com/realms/corp"]
     saml_entity_ids: ["https://login.example.com/realms/corp"]
     countersigned_by:
-      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
       roots: [trust/keycloak/root.jwk]
 ```
 
-`pqproxy init guard -trust pq-edge/trust-bundle ...` writes this for you.
+`pquantproxy init guard -trust pq-edge/trust-bundle ...` writes this for you.
 
 ## What the client sees
 

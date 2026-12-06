@@ -3,7 +3,7 @@
 //
 //	{"payload": "<b64url(JSON)>", "signatures": [{"alg", "kid", "sig"}]}
 //
-// Each signature is over the ASCII bytes "pqproxy-keyset-v1." + payload,
+// Each signature is over the ASCII bytes "pquantproxy-keyset-v1." + payload,
 // made by an SLH-DSA root key whose public half guards pin. A document is
 // valid if at least one signature verifies with a pinned root, so a root
 // can be replaced by publishing with both the old and the new root for a
@@ -23,14 +23,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Format constants.
 const (
 	Version       = 1
-	SigningPrefix = "pqproxy-keyset-v1."
+	SigningPrefix = "pquantproxy-keyset-v1."
 	MaxSize       = 1 << 20 // largest document accepted
 	MaxKeys       = 64
 	MaxSignatures = 8
@@ -51,7 +51,7 @@ var (
 	ErrIDPMismatch  = errors.New("the key set is for a different IdP")
 )
 
-// Result maps an error to a pqproxy_keyset_fetch_total result label.
+// Result maps an error to a pquantproxy_keyset_fetch_total result label.
 func Result(err error) string {
 	switch {
 	case err == nil:
@@ -288,7 +288,7 @@ func Build(p Payload) ([]byte, error) {
 // new document. A signature by the same root is replaced.
 func AddSignature(ctx context.Context, raw []byte, root keys.Signer) ([]byte, error) {
 	if !slices.Contains(RootAlgorithms, root.Algorithm()) {
-		return nil, fmt.Errorf("root key %s is %s; roots must be SLH-DSA (create one with: pqproxy root init)", root.KID(), root.Algorithm())
+		return nil, fmt.Errorf("root key %s is %s; roots must be SLH-DSA (create one with: pquantproxy root init)", root.KID(), root.Algorithm())
 	}
 	s, err := Parse(raw, true)
 	if err != nil {
@@ -318,7 +318,7 @@ func WriteRootPublic(path string, pk keys.PublicKey) error {
 	return os.WriteFile(path, append(b, '\n'), 0o644) //nolint:gosec // a public key, meant to be copied to guards
 }
 
-// ReadRoot reads a root public key file written by pqproxy root init.
+// ReadRoot reads a root public key file written by pquantproxy root init.
 func ReadRoot(path string) (keys.PublicKey, error) {
 	b, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
@@ -326,7 +326,7 @@ func ReadRoot(path string) (keys.PublicKey, error) {
 	}
 	j, err := jose.ParseJWK(bytes.TrimSpace(b))
 	if err != nil {
-		return keys.PublicKey{}, fmt.Errorf("%s is not a root public key (expected the root.pub file from pqproxy root init): %w", path, err)
+		return keys.PublicKey{}, fmt.Errorf("%s is not a root public key (expected the root.pub file from pquantproxy root init): %w", path, err)
 	}
 	pk, err := j.PublicKey(RootAlgorithms)
 	if err != nil {

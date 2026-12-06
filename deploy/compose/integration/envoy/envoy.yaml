@@ -47,7 +47,7 @@ static_resources:
                       failure_mode_allow: false
                       grpc_service:
                         envoy_grpc:
-                          cluster_name: pqproxy-guards
+                          cluster_name: pquantproxy-guards
                           retry_policy:
                             num_retries: 2
                             retry_back_off: {base_interval: 0.01s, max_interval: 0.05s}
@@ -62,7 +62,7 @@ static_resources:
       load_assignment:
         cluster_name: echo-api
         endpoints: [{lb_endpoints: [{endpoint: {address: {socket_address: {address: echo-api, port_value: 8080}}}}]}]
-    - name: pqproxy-guards
+    - name: pquantproxy-guards
       type: STRICT_DNS
       connect_timeout: 0.25s
       typed_extension_protocol_options:
@@ -82,7 +82,7 @@ static_resources:
         base_ejection_time: 5s
         max_ejection_percent: 100
       load_assignment:
-        cluster_name: pqproxy-guards
+        cluster_name: pquantproxy-guards
         endpoints:
           - lb_endpoints:
               - endpoint: {address: {socket_address: {address: guard-authz-1, port_value: 9191}}}

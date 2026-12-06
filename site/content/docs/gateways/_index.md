@@ -8,7 +8,7 @@ API call, and decides allow, monitor pass or deny. It can sit next to the
 gateway you already run, or carry the traffic itself. This section shows
 how to plug it into each gateway.
 
-`pqproxy init guard -gateway <name>` writes the guard's config and the
+`pquantproxy init guard -gateway <name>` writes the guard's config and the
 gateway snippet for you. The repository's `deploy/` folder has the same
 files for each gateway (and a systemd unit), kept identical to the
 command's output by a test, so you can read them before you install
@@ -20,15 +20,15 @@ anything.
 | --- | --- | --- | --- |
 | ext_authz gRPC | Envoy, Istio, Envoy Gateway | Envoy's `ext_authz` v3 filter calls the guard over gRPC | `authz.grpc_listen` (port 9191 by convention) |
 | HTTP forward-auth | NGINX, Traefik, Caddy | The gateway sends a subrequest to `GET` or `POST /authz` | `authz.http_listen` (port 8080 by convention) |
-| Inline | pqproxy itself | No gateway: pqproxy is the reverse proxy | `listen`, `tls` and `upstreams` on the route |
+| Inline | pquantproxy itself | No gateway: pquantproxy is the reverse proxy | `listen`, `tls` and `upstreams` on the route |
 
 ```mermaid
 flowchart LR
   C[Client] --> G[Gateway]
-  G -- "ext_authz gRPC or /authz" --> P[pqproxy guard]
+  G -- "ext_authz gRPC or /authz" --> P[pquantproxy guard]
   P -- "allow / deny + headers" --> G
   G --> A[App]
-  C2[Client] --> I["pqproxy guard (inline)"] --> A2[App]
+  C2[Client] --> I["pquantproxy guard (inline)"] --> A2[App]
 ```
 
 With a gateway, set `front: authz` on the guard route and turn on one or
@@ -47,15 +47,15 @@ routes:
     match: {host: api.example.com}
 ```
 
-The fastest way to get a working config is to let pqproxy write it:
+The fastest way to get a working config is to let pquantproxy write it:
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
 ```
 
 `-gateway` takes `envoy`, `istio`, `envoy-gateway`, `nginx`, `traefik`,
 `caddy` or `none` (none: the inline guard). The folder gets a
-`pqproxy.yaml`, the gateway snippet and a `NEXT_STEPS.md`. The guard starts
+`pquantproxy.yaml`, the gateway snippet and a `NEXT_STEPS.md`. The guard starts
 in monitor mode.
 
 ## What the gateway gets back
@@ -105,7 +105,7 @@ service provider rejects the extra field, put an inline guard on the ACS
 path only:
 
 ```sh
-pqproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
+pquantproxy init guard -dir pq-guard-acs -gateway none -trust pq-edge/trust-bundle \
   -app-host app.example.com -app-url http://127.0.0.1:3000
 ```
 
@@ -116,14 +116,14 @@ and send that path to the inline guard.
 
 **Failure mode.** If every guard is down and any route or policy rule
 enforces, the gateway must block requests. Let it fail open only while
-everything is in monitor mode. `pqproxy check` prints which way your config
+everything is in monitor mode. `pquantproxy check` prints which way your config
 needs, and the [Helm chart](/docs/kubernetes/) sets it for you
 (`failureModeAllow: auto`). Break-glass: switch the rules to monitor and
 redeploy.
 
 ```sh
-pqproxy check -config pq-guard/pqproxy.yaml
-pqproxy monitor -config pq-guard/pqproxy.yaml -route app
+pquantproxy check -config pq-guard/pquantproxy.yaml
+pquantproxy monitor -config pq-guard/pquantproxy.yaml -route app
 ```
 
 **Header size.** A countersigned token makes a large request header (about
@@ -132,7 +132,7 @@ enough. NGINX's default 8k is not; the generated snippet sets 16k (32k when
 SLH-DSA is accepted). Ask `check` to compare your gateway's limit:
 
 ```sh
-pqproxy check -config pq-guard/pqproxy.yaml -gateway-limit 8k
+pquantproxy check -config pq-guard/pquantproxy.yaml -gateway-limit 8k
 ```
 
 **Trusted proxies.** The forward-auth door reads `X-Forwarded-*` and
@@ -156,8 +156,8 @@ failure mode. See [sizing](/docs/operations/sizing/) and
 **Then roll out.** Watch coverage while in monitor mode, then enforce:
 
 ```sh
-pqproxy coverage -admin http://127.0.0.1:9090
-pqproxy enforce -config pq-guard/pqproxy.yaml -route app
+pquantproxy coverage -admin http://127.0.0.1:9090
+pquantproxy enforce -config pq-guard/pquantproxy.yaml -route app
 ```
 
 See [rollout](/docs/rollout/).

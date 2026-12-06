@@ -3,14 +3,14 @@ title: "Identity providers"
 weight: 50
 ---
 
-pqproxy works with your identity provider (IdP) as it is. You don't change
+pquantproxy works with your identity provider (IdP) as it is. You don't change
 the IdP or your apps. This section explains how an IdP is described to
-pqproxy, the two ways a login can carry a post-quantum signature, and what
+pquantproxy, the two ways a login can carry a post-quantum signature, and what
 to set up for each IdP we know about.
 
 ## The IdP registry
 
-Every pqproxy config has an `idps:` list, one entry per IdP you run. Policy
+Every pquantproxy config has an `idps:` list, one entry per IdP you run. Policy
 rules, the decision log, metrics and the evidence report all use the
 entry's `name`.
 
@@ -19,8 +19,8 @@ idps:
   - name: corp                                   # used in rules, logs and metrics
     issuers: ["https://login.example.com/realms/corp"]   # JWT iss values
     saml_entity_ids: ["https://login.example.com/realms/corp"]  # SAML <Issuer> values
-    countersigned_by:                            # a pqproxy edge signs for this IdP
-      keyset_url: https://login.example.com/.well-known/pqproxy/keyset
+    countersigned_by:                            # a pquantproxy edge signs for this IdP
+      keyset_url: https://login.example.com/.well-known/pquantproxy/keyset
       roots: [trust/corp/root.jwk]
 ```
 
@@ -29,30 +29,30 @@ idps:
 | `name` | Short name used in `policy.rules[].match.idp`, logs and metrics. |
 | `issuers` | JWT `iss` values this IdP uses. The guard uses them to tell IdPs apart. |
 | `saml_entity_ids` | SAML `<Issuer>` values this IdP uses. |
-| `countersigned_by` | A pqproxy edge signs for this IdP. Guards get the edge's public keys from `keyset_url` plus pinned `roots`, or from `keys_dir`. |
+| `countersigned_by` | A pquantproxy edge signs for this IdP. Guards get the edge's public keys from `keyset_url` plus pinned `roots`, or from `keys_dir`. |
 | `native` | The IdP signs ML-DSA tokens itself (RFC 9964). Needs `issuers` and `native.audiences`. |
 
 An entry may have both `countersigned_by` and `native`. On a process with a
-guard route, every entry needs at least one of them; `pqproxy check` tells
+guard route, every entry needs at least one of them; `pquantproxy check` tells
 you if one is missing. An edge-only process does not need them. See the
 [configuration reference](/docs/reference/config/) for every field.
 
-You rarely write a guard's entry by hand. `pqproxy init edge` writes a
+You rarely write a guard's entry by hand. `pquantproxy init edge` writes a
 trust bundle (`trust-bundle/idp.json`) with the right entry, and
-`pqproxy init guard -trust <folder>` copies it in.
+`pquantproxy init guard -trust <folder>` copies it in.
 
 ## Two ways to get a post-quantum signature
 
 ```mermaid
 flowchart LR
   subgraph C["Countersignature path (any IdP)"]
-    A1[Client] --> E[pqproxy edge] --> I1[IdP]
+    A1[Client] --> E[pquantproxy edge] --> I1[IdP]
     E -. "countersigned token or SAML form" .-> A1
   end
   subgraph N["Native token path (IdP signs ML-DSA)"]
     A2[Client] --> I2[IdP that signs ML-DSA]
   end
-  A1 --> G[pqproxy guard] --> App[App or API]
+  A1 --> G[pquantproxy guard] --> App[App or API]
   A2 --> G
 ```
 
@@ -76,7 +76,7 @@ idps:
     native:
       jwks_url: https://demo-idp-native:9000/jwks.json   # optional: found by discovery otherwise
       audiences: [orders-api]                            # required
-      cache_dir: /var/lib/pqproxy                        # keep the last good JWKS for restarts
+      cache_dir: /var/lib/pquantproxy                        # keep the last good JWKS for restarts
 ```
 
 Native accepts ML-DSA-65 and ML-DSA-87 by default (`native.algorithms`).
@@ -145,7 +145,7 @@ SAML and WS-Federation forms do not need a path. The edge looks in every
 
 "Tested in CI" means the integration stack in `deploy/compose/integration`
 runs real logins through it on every change. "Documented" means the setup
-follows from how pqproxy works and the IdP's published endpoints, but no
+follows from how pquantproxy works and the IdP's published endpoints, but no
 test runs against that IdP.
 
 ## Hosted IdPs: where the edge can run
@@ -161,7 +161,7 @@ Whether a hosted IdP accepts traffic forwarded this way depends on the
 vendor (custom domain support, Host header, IP allowlists, bot
 protection). We have not tested any hosted IdP. Try it in monitor mode
 first: requests that miss the edge show up as `missing` in the decision
-log and in `pqproxy coverage` before anything is blocked.
+log and in `pquantproxy coverage` before anything is blocked.
 
 ## Known issues
 
@@ -170,14 +170,14 @@ log and in `pqproxy coverage` before anything is blocked.
   add the path from the discovery document to `token_paths`.
 - **Hosted IdPs may change paths or response shapes.** A change shows up
   as `missing` in monitor mode before it breaks enforcement. Fix: watch
-  `pqproxy_decisions_total{decision="monitor_pass"}` and keep new IdP
+  `pquantproxy_decisions_total{decision="monitor_pass"}` and keep new IdP
   routes in monitor until coverage is complete.
 - **SAML artifact binding, redirect binding and `multipart/form-data`
   posts are not countersigned.** Only the browser POST binding is. Fix:
   switch the SP connection to the POST binding.
 - **Wrapped access tokens are several kilobytes larger.** Some load
   balancers refuse large headers. Fix: run
-  `pqproxy check -config pqproxy.yaml -gateway-limit 8k` to see whether
+  `pquantproxy check -config pquantproxy.yaml -gateway-limit 8k` to see whether
   your limit is enough, then raise it; or set `wrap: false` on the edge
   route so the token stays unchanged and clients send the countersignature
   in a separate `PQ-Countersig` header.

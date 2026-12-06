@@ -1,0 +1,21 @@
+# Guards behind Envoy Gateway (SecurityPolicy extAuth), monitor mode.
+idps:
+  - name: corp
+    issuers: ["https://login.example.com"]
+    countersigned_by: {keys_dir: /etc/pquantproxy/trust/corp}
+trust: {secretName: pquantproxy-trust}
+policies:
+  - name: storefront
+    namespace: shop
+    targetRefs:
+      - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: storefront}
+  - name: storefront-sso
+    namespace: shop
+    forms: true
+    targetRefs:
+      - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: storefront-sso}
+envoyGateway: {enabled: true}
+guard:
+  hpa: {enabled: false}
+  replicas: 2
+  topologySpread: hostname

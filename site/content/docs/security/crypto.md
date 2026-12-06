@@ -3,9 +3,9 @@ title: "Cryptography"
 weight: 20
 ---
 
-This page lists every algorithm pqproxy uses, with its parameters, encoding
+This page lists every algorithm pquantproxy uses, with its parameters, encoding
 and the reason it was chosen. If you change any of it, follow the crypto
-change policy in [CONTRIBUTING.md](https://github.com/sullom101/pqproxy/blob/main/CONTRIBUTING.md): two reviewers and
+change policy in [CONTRIBUTING.md](https://github.com/sullom101/pquantproxy/blob/main/CONTRIBUTING.md): two reviewers and
 updated test vectors.
 
 Standards referenced:
@@ -25,12 +25,12 @@ Standards referenced:
 | SLH-DSA-SHAKE-128s, -256s | `github.com/cloudflare/circl/sign/slhdsa` | NIST ACVP vectors (`make vectors`) |
 | SHA-256, SHA-384, HMAC-SHA256 | Go standard library | Go's own tests |
 
-pqproxy has no cryptographic code of its own beyond encoding and checks.
-Builds with `GOFIPS140=v1.26.0` (the `pqproxy-fips` variant) use the Go
+pquantproxy has no cryptographic code of its own beyond encoding and checks.
+Builds with `GOFIPS140=v1.26.0` (the `pquantproxy-fips` variant) use the Go
 Cryptographic Module for ML-KEM, ML-DSA and the hashes. circl's SLH-DSA is
 not part of that module. In FIPS mode the `pq-preferred` classical
 fallback is P-256, because FIPS mode doesn't allow X25519 on its own.
-For the same reason, `pqproxy scan` from the FIPS build can't test X25519;
+For the same reason, `pquantproxy scan` from the FIPS build can't test X25519;
 run scans with the standard build. See [FIPS build](/docs/security/fips/).
 
 ## TLS key exchange
@@ -70,7 +70,7 @@ All signatures are **pure** (no pre-hash) with an **empty context string**,
 the convention RFC 9964 uses for JOSE. Domain separation comes from the
 signed bytes instead: a JWS signing input always starts with a protected
 header carrying `typ`, and key sets start with the prefix
-`pqproxy-keyset-v1.`. ML-DSA signing is hedged (fresh randomness mixed in);
+`pquantproxy-keyset-v1.`. ML-DSA signing is hedged (fresh randomness mixed in);
 SLH-DSA signing is hedged too.
 
 AWS KMS signs with `SigningAlgorithm: ML_DSA_SHAKE_256` and
@@ -93,10 +93,10 @@ a key set can't put a different key behind a known `kid`.
 
 | Backend | What is stored | Notes |
 | --- | --- | --- |
-| Local folder | `<kid>.seed`: the 32-byte ML-DSA seed (FIPS 204 `ξ`), or the SLH-DSA private key; `<kid>.pub`: the public key | Seed files must be mode 0600; pqproxy refuses group- or world-readable seeds. Public exports never copy seeds. |
+| Local folder | `<kid>.seed`: the 32-byte ML-DSA seed (FIPS 204 `ξ`), or the SLH-DSA private key; `<kid>.pub`: the public key | Seed files must be mode 0600; pquantproxy refuses group- or world-readable seeds. Public exports never copy seeds. |
 | AWS KMS | Nothing local | Key specs `ML_DSA_44`, `ML_DSA_65`, `ML_DSA_87`. The private key never leaves KMS. |
-| Vault Transit | Nothing local | Vault signs. pqproxy follows the key's latest version. |
-| Vault KV | The seed, in a KV v2 secret | pqproxy reads it into memory and signs locally. |
+| Vault Transit | Nothing local | Vault signs. pquantproxy follows the key's latest version. |
+| Vault KV | The seed, in a KV v2 secret | pquantproxy reads it into memory and signs locally. |
 
 ## Countersignature (version 2)
 
@@ -154,7 +154,7 @@ configured), `exp` and `nbf`.
  "signatures": [{"alg": "SLH-DSA-SHAKE-256s", "kid": "slh-dsa-shake-256s-...", "sig": "<base64url>"}]}
 ```
 
-Each signature is over the ASCII bytes `pqproxy-keyset-v1.` followed by
+Each signature is over the ASCII bytes `pquantproxy-keyset-v1.` followed by
 the payload string exactly as sent (still base64url). The payload holds
 `v` (1), `issuer`, `idp`, `seq`, `iat`, `exp`, and up to 64 `keys`, each
 with `kty` (`AKP`), `alg`, `kid`, `pub`, `status` (`next`, `active` or

@@ -8,4 +8,4 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/ /usr/local/bin/
 # Numeric, so Kubernetes can check runAsNonRoot (it cannot resolve names).
 USER 65532:65532
-ENTRYPOINT ["pqproxy"]
+ENTRYPOINT ["pquantproxy"]

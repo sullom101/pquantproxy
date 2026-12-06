@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 func TestGenerateLoadSign(t *testing.T) {
@@ -199,7 +199,7 @@ func TestExportNeverCopiesSeeds(t *testing.T) {
 
 func TestLoadErrors(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := Load(filepath.Join(dir, "none")); err == nil || !strings.Contains(err.Error(), "pqproxy keys generate") {
+	if _, err := Load(filepath.Join(dir, "none")); err == nil || !strings.Contains(err.Error(), "pquantproxy keys generate") {
 		t.Fatal(err)
 	}
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "no keys") {
@@ -215,7 +215,7 @@ func TestLoadErrors(t *testing.T) {
 		"supported algorithm": func() {
 			os.WriteFile(filepath.Join(dir, "rsa-abc.pub"), []byte("x"), 0o600) //nolint:errcheck,gosec // test setup
 		},
-		"not a pqproxy key id": func() { os.WriteFile(filepath.Join(dir, "x.pub"), []byte("x"), 0o600) }, //nolint:errcheck,gosec // test setup
+		"not a pquantproxy key id": func() { os.WriteFile(filepath.Join(dir, "x.pub"), []byte("x"), 0o600) }, //nolint:errcheck,gosec // test setup
 		"does not match the key": func() {
 			b, _ := os.ReadFile(filepath.Join(dir, kid+".pub"))                      //nolint:gosec // test reads inside t.TempDir()
 			os.WriteFile(filepath.Join(dir, "ml-dsa-44-bbbbbbbbbbbb.pub"), b, 0o600) //nolint:errcheck,gosec // test setup

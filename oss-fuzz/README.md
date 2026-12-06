@@ -1,6 +1,6 @@
 # OSS-Fuzz
 
-Files for applying pqproxy to [OSS-Fuzz](https://google.github.io/oss-fuzz/)
+Files for applying pquantproxy to [OSS-Fuzz](https://google.github.io/oss-fuzz/)
 once the repository is public. Nothing here has been submitted.
 
 | File | Purpose |
@@ -12,10 +12,10 @@ once the repository is public. Nothing here has been submitted.
 To try it locally with an OSS-Fuzz checkout:
 
 ```sh
-cp -r oss-fuzz ../oss-fuzz/projects/pqproxy
+cp -r oss-fuzz ../oss-fuzz/projects/pquantproxy
 cd ../oss-fuzz
-python3 infra/helper.py build_fuzzers pqproxy
-python3 infra/helper.py run_fuzzer pqproxy FuzzVerify
+python3 infra/helper.py build_fuzzers pquantproxy
+python3 infra/helper.py run_fuzzer pquantproxy FuzzVerify
 ```
 
 The nightly `fuzz.yml` workflow runs the same targets for 10 minutes each

@@ -4,7 +4,7 @@ weight: 70
 ---
 
 **Status: documented, not tested in CI.** The native token path is tested
-in CI with pqproxy's demo native ML-DSA IdP, not with Authelia. Roll it out
+in CI with pquantproxy's demo native ML-DSA IdP, not with Authelia. Roll it out
 in monitor mode first.
 
 Authelia is self-hosted and acts as an OpenID Connect provider. Like
@@ -13,7 +13,7 @@ Authelia is self-hosted and acts as an OpenID Connect provider. Like
 - **Native token path**, if your Authelia version signs access tokens as
   JWTs with ML-DSA (RFC 9964) and publishes the keys in its JWKS. No edge
   is needed. Check your version's release notes before relying on this.
-- **Countersignature path** in every other case: a pqproxy edge in front of
+- **Countersignature path** in every other case: a pquantproxy edge in front of
   Authelia countersigns its token responses.
 
 ## Native token path
@@ -29,7 +29,7 @@ idps:
     issuers: ["https://auth.example.com"]
     native:
       audiences: [orders-api]          # required
-      cache_dir: /var/lib/pqproxy
+      cache_dir: /var/lib/pquantproxy
 ```
 
 With `jwks_url` empty, the guard finds the JWKS through OIDC discovery of
@@ -65,7 +65,7 @@ bundle), `native`, or both.
 ## Authelia as a forward-auth portal
 
 Authelia is often used as a forward-auth portal for NGINX or Traefik,
-with session cookies instead of tokens. pqproxy does not check session
+with session cookies instead of tokens. pquantproxy does not check session
 cookies. The guard checks bearer tokens, SAML and WS-Federation form posts,
 and SCIM calls. A request with none of these goes to the app without a
 decision, and the app's own login check still applies.

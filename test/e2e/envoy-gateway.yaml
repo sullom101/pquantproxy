@@ -9,7 +9,7 @@ metadata:
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
-metadata: {name: pqproxy-e2e}
+metadata: {name: pquantproxy-e2e}
 spec:
   controllerName: gateway.envoyproxy.io/gatewayclass-controller
 ---
@@ -17,7 +17,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata: {name: eg, namespace: e2e-eg}
 spec:
-  gatewayClassName: pqproxy-e2e
+  gatewayClassName: pquantproxy-e2e
   listeners:
     - {name: http, protocol: HTTP, port: 8080}
 ---
@@ -40,7 +40,7 @@ spec:
     spec:
       containers:
         - name: echo-api
-          image: pqproxy-test:dev
+          image: pquantproxy-test:dev
           imagePullPolicy: Never
           command: [echoapi, -listen, ":8080"]
           ports: [{containerPort: 8080}]

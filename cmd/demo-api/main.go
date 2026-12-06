@@ -14,13 +14,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 func main() {
-	listen := flag.String("listen", ":9100", "listen address (plain HTTP: put pqproxy -role guard in front)")
+	listen := flag.String("listen", ":9100", "listen address (plain HTTP: put pquantproxy -role guard in front)")
 	idp := flag.String("idp", "http://localhost:9000", "IdP base URL, used to fetch its RSA public key")
 	scim := flag.String("scim-token", "demo-scim-token", "static bearer token for /scim/v2")
 	nativeIDP := flag.String("native-idp", "", "base URL of a demo IdP started with -native-alg; its ML-DSA tokens are accepted too")

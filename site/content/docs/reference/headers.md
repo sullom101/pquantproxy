@@ -3,7 +3,7 @@ title: "HTTP headers"
 weight: 40
 ---
 
-Every HTTP header, form field and JSON field pqproxy reads or writes.
+Every HTTP header, form field and JSON field pquantproxy reads or writes.
 Names are checked against the constants in the code
 (`internal/countersign`, `internal/proxy`, `internal/authz/forward`,
 `internal/authz/extauthz`, `internal/decision`). HTTP header names are
@@ -19,7 +19,7 @@ case-insensitive; gRPC (Envoy ext_authz) sees them in lower case.
 | `PQ-Verified-By` | guard → app | Set on allow: `countersig` or `native` |
 | `PQ-IdP` | guard → app | Set on allow: the IdP name from the registry |
 | `PQ-Monitor-Reason` | guard → app | Set on a monitor pass: the [reason code](/docs/reference/reason-codes/) the request would have been denied with |
-| `PQ-TLS-Group` | inline edge or guard → upstream | The TLS key exchange group the client used on pqproxy's own listener |
+| `PQ-TLS-Group` | inline edge or guard → upstream | The TLS key exchange group the client used on pquantproxy's own listener |
 | `X-PQ-Authorization` | guard (forward-auth) → NGINX | The `Authorization` value the app should get (the unwrapped token), for `auth_request_set $pq_auth $upstream_http_x_pq_authorization` |
 | `x-pq-tls-group` | gateway → guard | Optional: the key exchange group the client used. Trusted only when `authz.tls_group_header: true`; set that only if the gateway always sets or removes the header |
 | `X-Request-Id` | client → guard; guard → client on deny | Used as the decision's request ID if it is 1 to 128 printable characters without quotes or backslashes; otherwise a random one is made. Returned on deny responses |
@@ -35,7 +35,7 @@ set.
 
 With a gateway in front (Envoy, Istio, NGINX, Traefik, Caddy), the
 gateway applies the guard's header changes. Make sure the gateway passes
-them on; the snippets `pqproxy init guard -gateway ...` writes do this.
+them on; the snippets `pquantproxy init guard -gateway ...` writes do this.
 
 ## Forward-auth request headers (NGINX, Traefik, Caddy)
 

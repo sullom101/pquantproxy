@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/cbom"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/cbom"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // tlsServer starts an https server that accepts only the given groups.
@@ -175,7 +175,7 @@ func TestOIDCClassical(t *testing.T) {
 		"jwks     WARN  " + srv.URL + "/realms/corp: Signing key rsa1: RSA, 2048 bits (classical; a quantum computer could forge its signatures).",
 		"Signing key weak: RSA, 1024 bits. This is too small even against today's computers",
 		"tls      OK    " + strings.TrimPrefix(srv.URL, "https://") + ": Accepts post-quantum key exchange: X25519MLKEM768.",
-		"need: Put a pqproxy edge in front of the identity provider so its tokens get a post-quantum (ML-DSA) countersignature",
+		"need: Put a pquantproxy edge in front of the identity provider so its tokens get a post-quantum (ML-DSA) countersignature",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -190,7 +190,7 @@ func TestOIDCPostQuantum(t *testing.T) {
 	srv, pool := idp(t, []string{"ML-DSA-65"}, []any{akpJWK(t)})
 	r := Run(context.Background(), Options{Issuer: srv.URL + "/realms/corp", RootCAs: pool, Client: srv.Client()})
 	got := dump(r)
-	if !strings.Contains(got, "oidc     OK    ") || !strings.Contains(got, "(post-quantum).") || strings.Contains(got, "need: Put a pqproxy edge") {
+	if !strings.Contains(got, "oidc     OK    ") || !strings.Contains(got, "(post-quantum).") || strings.Contains(got, "need: Put a pquantproxy edge") {
 		t.Fatalf("got:\n%s", got)
 	}
 	bom, err := r.BOM.JSON(testMeta())
@@ -321,7 +321,7 @@ func TestProbeHeaders(t *testing.T) {
 }
 
 func testMeta() cbom.Meta {
-	return cbom.Meta{Tool: "pqproxy", Version: "test", Time: time.Unix(1_800_000_000, 0), Serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"}
+	return cbom.Meta{Tool: "pquantproxy", Version: "test", Time: time.Unix(1_800_000_000, 0), Serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"}
 }
 
 func TestPlainHTTP(t *testing.T) {

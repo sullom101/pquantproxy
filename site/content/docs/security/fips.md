@@ -3,7 +3,7 @@ title: "FIPS build"
 weight: 50
 ---
 
-Each release has a second variant, `pqproxy-fips`, for environments that
+Each release has a second variant, `pquantproxy-fips`, for environments that
 require FIPS 140-3 cryptography. It is the same source code built with the
 Go Cryptographic Module v1.26.0 (`GOFIPS140=v1.26.0`), which also turns
 FIPS 140-3 mode on by default. Use the standard build unless you have that
@@ -13,8 +13,8 @@ requirement.
 
 | Artifact | Name |
 | --- | --- |
-| Archives (Linux amd64 and arm64 only) | `pqproxy-fips_${VERSION}_linux_amd64.tar.gz`, `pqproxy-fips_${VERSION}_linux_arm64.tar.gz` |
-| Container image | `ghcr.io/sullom101/pqproxy-fips:${VERSION}` |
+| Archives (Linux amd64 and arm64 only) | `pquantproxy-fips_${VERSION}_linux_amd64.tar.gz`, `pquantproxy-fips_${VERSION}_linux_arm64.tar.gz` |
+| Container image | `ghcr.io/sullom101/pquantproxy-fips:${VERSION}` |
 | Version string | `${VERSION}-fips` |
 
 Archives and images are signed and come with SBOMs and provenance, like the
@@ -23,17 +23,17 @@ standard build: see [Verify a release](/docs/security/verify-release/).
 To build it yourself from source:
 
 ```bash
-CGO_ENABLED=0 GOFIPS140=v1.26.0 go build -trimpath -o pqproxy ./cmd/pqproxy
+CGO_ENABLED=0 GOFIPS140=v1.26.0 go build -trimpath -o pquantproxy ./cmd/pquantproxy
 ```
 
 Check which build you are running:
 
 ```bash
-pqproxy version
+pquantproxy version
 ```
 
 The FIPS build prints `FIPS 140-3 mode: on (Go Cryptographic Module)`.
-`pqproxy version -json` has `"fips_mode": true`.
+`pquantproxy version -json` has `"fips_mode": true`.
 
 ## What the Go Cryptographic Module covers
 
@@ -71,15 +71,15 @@ both builds.
 
 If old clients only offer X25519 and you depend on the `pq-preferred`
 fallback during migration, they fail the handshake with the FIPS build.
-Find them first on the standard build: `pqproxy_tls_handshakes_total` counts
+Find them first on the standard build: `pquantproxy_tls_handshakes_total` counts
 handshakes by `group` and has a `pq` label that shows the classical ones.
 
-**`pqproxy scan` can't test X25519.** The FIPS build can't offer X25519
+**`pquantproxy scan` can't test X25519.** The FIPS build can't offer X25519
 alone, so the scan skips that probe and says so in an INFO row. Run scans
 with the standard build:
 
 ```bash
-docker run --rm ghcr.io/sullom101/pqproxy:${VERSION} \
+docker run --rm ghcr.io/sullom101/pquantproxy:${VERSION} \
   scan -issuer https://login.example.com/realms/corp
 ```
 

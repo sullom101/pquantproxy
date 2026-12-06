@@ -9,7 +9,7 @@ Okta-shaped SAML sample response, but no test runs against Okta. Roll it
 out in monitor mode first.
 
 Okta signs tokens and SAML responses with classical keys. Use the
-countersignature path: a pqproxy edge countersigns what Okta returns, and
+countersignature path: a pquantproxy edge countersigns what Okta returns, and
 guards in front of your apps check it.
 
 ## Where the edge can run
@@ -52,7 +52,7 @@ listen: :8443
 tls: {certificates: [{hosts: [login-pq.example.com], cert: tls/cert.pem, key: tls/key.pem}]}
 signer:
   type: aws-kms
-  aws_kms: {key_id: arn:aws:kms:eu-west-1:111122223333:alias/pqproxy-edge}
+  aws_kms: {key_id: arn:aws:kms:eu-west-1:111122223333:alias/pquantproxy-edge}
 keyset:
   publish:
     root: {dir: root}
@@ -77,7 +77,7 @@ idps:
     issuers: ["https://corp.okta.com/oauth2/default"]
     saml_entity_ids: ["http://www.okta.com/<app-entity-id>"]   # if you use Okta SAML apps
     countersigned_by:
-      keyset_url: https://login-pq.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://login-pq.example.com/.well-known/pquantproxy/keyset
       roots: [trust/okta-staff/root.jwk]
 policy:
   rules:
@@ -86,8 +86,8 @@ policy:
 
 Copy the `iss` and SAML `<Issuer>` values from real tokens and assertions
 from your org. Switch to enforce with
-`pqproxy enforce -config pqproxy.yaml -idp okta-staff` once
-`pqproxy coverage` shows the route is ready.
+`pquantproxy enforce -config pquantproxy.yaml -idp okta-staff` once
+`pquantproxy coverage` shows the route is ready.
 
 ## Known issues
 

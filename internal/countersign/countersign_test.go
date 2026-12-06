@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 const tok = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"

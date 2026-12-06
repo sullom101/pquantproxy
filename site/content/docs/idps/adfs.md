@@ -16,9 +16,9 @@ can sit directly in front of it.
 
 ```mermaid
 flowchart LR
-  B[Browser] -- "post-quantum TLS" --> E["pqproxy edge<br/>sts.example.com"]
+  B[Browser] -- "post-quantum TLS" --> E["pquantproxy edge<br/>sts.example.com"]
   E -- "https" --> F[AD FS servers]
-  B -- "form post" --> G[pqproxy guard] --> SP[App: SAML or WS-Fed SP]
+  B -- "form post" --> G[pquantproxy guard] --> SP[App: SAML or WS-Fed SP]
 ```
 
 Put the edge where clients reach the federation service name (for example
@@ -55,8 +55,8 @@ signer:
   type: vault-kv
   vault:
     address: https://vault.internal:8200
-    auth: {method: approle, role_id: pqproxy-edge, secret_id_file: /run/secrets/vault-secret-id}
-    kv: {mount: secret, path: pqproxy/adfs-edge}
+    auth: {method: approle, role_id: pquantproxy-edge, secret_id_file: /run/secrets/vault-secret-id}
+    kv: {mount: secret, path: pquantproxy/adfs-edge}
 keyset:
   publish:
     root: {dir: root}
@@ -87,7 +87,7 @@ idps:
     issuers: ["https://sts.example.com/adfs"]
     saml_entity_ids: ["http://sts.example.com/adfs/services/trust"]
     countersigned_by:
-      keyset_url: https://sts.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://sts.example.com/.well-known/pquantproxy/keyset
       roots: [trust/adfs/root.jwk]
 policy:
   rules:

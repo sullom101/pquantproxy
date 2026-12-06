@@ -30,15 +30,15 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 
-	"github.com/sullom101/pqproxy/internal/authz/extauthz"
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/proxy"
+	"github.com/sullom101/pquantproxy/internal/authz/extauthz"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/proxy"
 )
 
 const (
@@ -349,7 +349,7 @@ func TestFailureOneGuardDies(t *testing.T) {
 }
 
 // Row: all guards down. A monitor-only deployment may fail open; one that
-// enforces must fail closed, and check says which (cmd/pqproxy tests that).
+// enforces must fail closed, and check says which (cmd/pquantproxy tests that).
 func TestFailureAllGuardsDown(t *testing.T) {
 	for _, c := range []struct {
 		mode string
@@ -514,7 +514,7 @@ func TestFailureKeysetFetchFails(t *testing.T) {
 	first := scrape()
 	time.Sleep(1100 * time.Millisecond)
 	if second := scrape(); second < first+1 {
-		t.Fatalf("pqproxy_keyset_age_seconds did not grow while the edge was down: %v then %v", first, second)
+		t.Fatalf("pquantproxy_keyset_age_seconds did not grow while the edge was down: %v then %v", first, second)
 	}
 	if c := w.ask(t, tok); c != http.StatusOK {
 		t.Fatalf("cached key set not used: %d", c)

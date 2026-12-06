@@ -27,10 +27,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/cbom"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/cbom"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Status of a finding.
@@ -54,7 +54,7 @@ type Row struct {
 // Result is what a scan found.
 type Result struct {
 	Rows []Row `json:"rows"`
-	// Needs lists what a pqproxy rollout here needs, in plain words.
+	// Needs lists what a pquantproxy rollout here needs, in plain words.
 	Needs []string `json:"needs"`
 	// Failed is true when a target could not be read at all.
 	Failed bool          `json:"failed"`
@@ -173,7 +173,7 @@ func Run(ctx context.Context, o Options) *Result {
 			what = "SAML assertions"
 		}
 		// The most important step goes first.
-		s.r.Needs = slices.Insert(s.r.Needs, 0, "Put a pqproxy edge in front of the identity provider so its "+what+" get a post-quantum (ML-DSA) countersignature: pqproxy init edge. The identity provider itself does not change.")
+		s.r.Needs = slices.Insert(s.r.Needs, 0, "Put a pquantproxy edge in front of the identity provider so its "+what+" get a post-quantum (ML-DSA) countersignature: pquantproxy init edge. The identity provider itself does not change.")
 	}
 	return s.r
 }
@@ -247,13 +247,13 @@ func (s *scanner) oidc(u *url.URL) {
 		return
 	}
 	if d.Issuer != "" && strings.TrimRight(d.Issuer, "/") != strings.TrimRight(target, "/") {
-		s.add(target, "oidc", Warn, "The discovery document names a different issuer (%s). Use exactly that value as -issuer and in the pqproxy config.", d.Issuer)
+		s.add(target, "oidc", Warn, "The discovery document names a different issuer (%s). Use exactly that value as -issuer and in the pquantproxy config.", d.Issuer)
 	}
 	var pq, classical []string
 	for _, a := range d.Algs {
 		alg := cbom.JOSE(a, 0)
 		if a == "none" {
-			s.add(target, "oidc", Warn, "The identity provider offers unsigned ID tokens (alg none). Turn that off; pqproxy never accepts them.")
+			s.add(target, "oidc", Warn, "The identity provider offers unsigned ID tokens (alg none). Turn that off; pquantproxy never accepts them.")
 			continue
 		}
 		if alg.PostQuantum() {
@@ -293,7 +293,7 @@ func (s *scanner) oidc(u *url.URL) {
 		return
 	}
 	if len(jwks) == 0 {
-		s.add(target, "jwks", Warn, "The key set at %s has no keys pqproxy recognises.", ju)
+		s.add(target, "jwks", Warn, "The key set at %s has no keys pquantproxy recognises.", ju)
 	}
 	pqKeys := 0
 	for _, k := range jwks {
@@ -371,7 +371,7 @@ func (s *scanner) tls(u *url.URL) {
 	var version uint16
 	var lastErr error
 	if fipsMode() {
-		s.add(u.Host, "tls", Info, "This pqproxy build runs in FIPS 140-3 mode, which can't test X25519 on its own, so a server that accepts only X25519 shows as \"Could not check\". Scan with the standard build to see every group.")
+		s.add(u.Host, "tls", Info, "This pquantproxy build runs in FIPS 140-3 mode, which can't test X25519 on its own, so a server that accepts only X25519 shows as \"Could not check\". Scan with the standard build to see every group.")
 	}
 	for _, g := range Groups {
 		if g == tls.X25519 && fipsMode() {
@@ -408,7 +408,7 @@ func (s *scanner) tls(u *url.URL) {
 		s.add(u.Host, "tls", OK, "Accepts post-quantum key exchange: %s.", strings.Join(pq, ", "))
 	} else {
 		s.add(u.Host, "tls", Warn, "No post-quantum key exchange. Traffic recorded today could be decrypted later by a quantum computer.")
-		s.need(fmt.Sprintf("Turn on X25519MLKEM768 key exchange on the TLS server for %s (Go 1.24+, OpenSSL 3.5+ and current browsers support it), or put pqproxy's TLS listener in front.", u.Host))
+		s.need(fmt.Sprintf("Turn on X25519MLKEM768 key exchange on the TLS server for %s (Go 1.24+, OpenSSL 3.5+ and current browsers support it), or put pquantproxy's TLS listener in front.", u.Host))
 	}
 	if len(classical) > 0 {
 		s.add(u.Host, "tls", Info, "Also accepts classical key exchange: %s (needed for older clients).", strings.Join(classical, ", "))
@@ -597,7 +597,7 @@ func (s *scanner) probe(u *url.URL, n int) (int, error) {
 		return 0, err
 	}
 	if n > 0 {
-		req.Header.Set("PQ-Countersig", "pqproxy-scan-test."+strings.Repeat("A", n-len("pqproxy-scan-test.")))
+		req.Header.Set("PQ-Countersig", "pquantproxy-scan-test."+strings.Repeat("A", n-len("pquantproxy-scan-test.")))
 	}
 	resp, err := s.o.Client.Do(req)
 	if err != nil {

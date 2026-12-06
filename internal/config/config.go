@@ -1,6 +1,6 @@
-// Package config defines the pqproxy version 2 configuration file.
+// Package config defines the pquantproxy version 2 configuration file.
 //
-// One file describes one pqproxy process: where it listens, how it signs,
+// One file describes one pquantproxy process: where it listens, how it signs,
 // which identity providers (IdPs) it trusts, the policy that decides what is
 // blocked, and the routes it serves. Files are YAML or JSON, chosen by the
 // file extension.
@@ -34,8 +34,8 @@ const (
 
 // Front doors of a guard route.
 const (
-	FrontInline = "inline" // pqproxy is the reverse proxy in front of the app
-	FrontAuthz  = "authz"  // a gateway (Envoy, NGINX, Traefik, Caddy) asks pqproxy
+	FrontInline = "inline" // pquantproxy is the reverse proxy in front of the app
+	FrontAuthz  = "authz"  // a gateway (Envoy, NGINX, Traefik, Caddy) asks pquantproxy
 )
 
 // Policy modes.
@@ -67,7 +67,7 @@ const (
 
 // Config is a whole version 2 configuration file.
 type Config struct {
-	Version        int      `json:"version" doc:"Format version. Must be 2. Convert a pqproxy 0.2 file with: pqproxy config migrate -in old.json -out new.yaml"`
+	Version        int      `json:"version" doc:"Format version. Must be 2. Convert a pq-auth-proxy 0.2 file with: pquantproxy config migrate -in old.json -out new.yaml"`
 	Profile        string   `json:"profile,omitempty" doc:"default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default."`
 	Admin          string   `json:"admin,omitempty" doc:"Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to \"off\" to disable."`
 	DrainDelay     Duration `json:"drain_delay,omitempty" doc:"On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s."`
@@ -77,7 +77,7 @@ type Config struct {
 	Listen string `json:"listen,omitempty" doc:"Address of the inline listener (edge, egress, inline guard). Omit when only the authz front doors are used."`
 	TLS    *TLS   `json:"tls,omitempty" doc:"TLS for the inline listener."`
 
-	Authz *Authz `json:"authz,omitempty" doc:"Front doors for gateways that ask pqproxy whether to let a request through. Omit when only inline is used."`
+	Authz *Authz `json:"authz,omitempty" doc:"Front doors for gateways that ask pquantproxy whether to let a request through. Omit when only inline is used."`
 
 	Signer *Signer `json:"signer,omitempty" doc:"How this process signs (edge, egress, key-set publisher)."`
 	Keyset *Keyset `json:"keyset,omitempty" doc:"Key-set publishing (edge only)."`
@@ -134,7 +134,7 @@ type Signer struct {
 
 // LocalSigner keeps seeds in a folder.
 type LocalSigner struct {
-	Dir string `json:"dir" cfg:"path" doc:"Key folder created by: pqproxy keys generate -dir <folder>."`
+	Dir string `json:"dir" cfg:"path" doc:"Key folder created by: pquantproxy keys generate -dir <folder>."`
 }
 
 // AWSKMS signs with an AWS KMS ML-DSA key.
@@ -149,7 +149,7 @@ type AWSKMS struct {
 type Vault struct {
 	Address   string        `json:"address" doc:"Vault address, for example https://vault:8200."`
 	CA        string        `json:"ca,omitempty" cfg:"path" doc:"CA bundle for Vault's certificate. Default: system roots."`
-	Auth      VaultAuth     `json:"auth,omitzero" doc:"How pqproxy logs in to Vault."`
+	Auth      VaultAuth     `json:"auth,omitzero" doc:"How pquantproxy logs in to Vault."`
 	TokenFile string        `json:"token_file,omitempty" cfg:"secret,path" doc:"File holding a Vault token, for auth method token. ${ENV_VAR} is expanded."`
 	Transit   *VaultTransit `json:"transit,omitempty" doc:"Transit key, for type vault-transit."`
 	KV        *VaultKV      `json:"kv,omitempty" doc:"KV v2 secret holding the seed, for type vault-kv."`
@@ -183,7 +183,7 @@ type Keyset struct {
 
 // KeysetPublish says where and how the key set is published.
 type KeysetPublish struct {
-	Path     string   `json:"path,omitempty" doc:"URL path, served on the listener and the admin server. Default: /.well-known/pqproxy/keyset."`
+	Path     string   `json:"path,omitempty" doc:"URL path, served on the listener and the admin server. Default: /.well-known/pquantproxy/keyset."`
 	Validity Duration `json:"validity,omitempty" doc:"How long a published key set stays valid. Default: 168h."`
 	Root     Root     `json:"root,omitzero" doc:"Where the SLH-DSA root key that signs the key set lives."`
 }
@@ -191,8 +191,8 @@ type KeysetPublish struct {
 // Root is the SLH-DSA key-set root.
 type Root struct {
 	Type    string        `json:"type,omitempty" doc:"local or vault-transit (slh-dsa key). Default: local."`
-	Dir     string        `json:"dir,omitempty" cfg:"path" doc:"Root key folder created by: pqproxy root init -dir <folder>. The edge signs the key set itself (online root)."`
-	File    string        `json:"file,omitempty" cfg:"path" doc:"Instead of dir: a key set signed offline with pqproxy root sign. The edge serves it as is; re-sign it before it expires (pqproxy check warns 14 days ahead)."`
+	Dir     string        `json:"dir,omitempty" cfg:"path" doc:"Root key folder created by: pquantproxy root init -dir <folder>. The edge signs the key set itself (online root)."`
+	File    string        `json:"file,omitempty" cfg:"path" doc:"Instead of dir: a key set signed offline with pquantproxy root sign. The edge serves it as is; re-sign it before it expires (pquantproxy check warns 14 days ahead)."`
 	Transit *VaultTransit `json:"transit,omitempty" doc:"Transit key, for type vault-transit (uses signer.vault for the address and login)."`
 }
 
@@ -201,7 +201,7 @@ type IDP struct {
 	Name            string           `json:"name" doc:"Short name used in policy rules, logs and metrics."`
 	Issuers         []string         `json:"issuers,omitzero" doc:"JWT iss values this IdP uses."`
 	SAMLEntityIDs   []string         `json:"saml_entity_ids,omitzero" doc:"SAML <Issuer> values this IdP uses."`
-	CountersignedBy *CountersignedBy `json:"countersigned_by,omitempty" doc:"A pqproxy edge signs for this IdP."`
+	CountersignedBy *CountersignedBy `json:"countersigned_by,omitempty" doc:"A pquantproxy edge signs for this IdP."`
 	Native          *Native          `json:"native,omitempty" doc:"The IdP signs ML-DSA tokens itself (RFC 9964)."`
 }
 
@@ -212,7 +212,7 @@ type CountersignedBy struct {
 	KeysDir    string   `json:"keys_dir,omitempty" cfg:"path" doc:"Folder of public keys copied from the edge, instead of keyset_url (no network needed)."`
 	Algorithms []string `json:"algorithms,omitzero" doc:"Countersignature algorithms accepted from this edge. Default: ML-DSA-44, ML-DSA-65, ML-DSA-87. Add SLH-DSA-SHAKE-128s for back-channel break-glass routes."`
 	CA         string   `json:"ca,omitempty" cfg:"path" doc:"CA bundle for the edge's certificate, for keyset_url. Default: system roots."`
-	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pqproxy if it exists and is writable, else ./cache."`
+	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pquantproxy if it exists and is writable, else ./cache."`
 }
 
 // Native configures native ML-DSA token verification.
@@ -254,11 +254,11 @@ type Match struct {
 	Host       string `json:"host,omitempty" doc:"Request host name."`
 }
 
-// Route is one host and path prefix and the role pqproxy plays for it.
+// Route is one host and path prefix and the role pquantproxy plays for it.
 type Route struct {
 	Name  string     `json:"name,omitempty" doc:"Short name used in policy rules, logs and metrics. Default: route-<n>."`
 	Role  string     `json:"role" doc:"edge (in front of an IdP), guard (in front of an app or API) or egress (beside a client that calls out)."`
-	Front string     `json:"front,omitempty" doc:"Guard only: inline (pqproxy proxies the traffic) or authz (a gateway asks pqproxy). Default: authz when authz is set and listen is not, else inline."`
+	Front string     `json:"front,omitempty" doc:"Guard only: inline (pquantproxy proxies the traffic) or authz (a gateway asks pquantproxy). Default: authz when authz is set and listen is not, else inline."`
 	Match RouteMatch `json:"match,omitzero" doc:"Which requests belong to this route."`
 	Mode  string     `json:"mode,omitempty" doc:"Shorthand for a policy rule for this route: monitor, enforce or off."`
 
@@ -293,7 +293,7 @@ type RouteMatch struct {
 
 // DecisionLog configures the decision log.
 type DecisionLog struct {
-	Path               string   `json:"path,omitempty" cfg:"path" doc:"stdout, or a file such as /var/log/pqproxy/decisions.jsonl. Default: stdout."`
+	Path               string   `json:"path,omitempty" cfg:"path" doc:"stdout, or a file such as /var/log/pquantproxy/decisions.jsonl. Default: stdout."`
 	MaxSize            Size     `json:"max_size,omitempty" doc:"Rotate the file at this size. Default: 100MiB."`
 	MaxFiles           int      `json:"max_files,omitempty" doc:"Rotated files kept. Default: 10."`
 	SampleAllowed      *float64 `json:"sample_allowed,omitempty" doc:"Share of allowed decisions logged, from 0 to 1. Denies and monitor passes are always logged. Default: 1."`

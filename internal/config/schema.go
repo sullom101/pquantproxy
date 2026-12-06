@@ -76,7 +76,7 @@ func describe(t reflect.Type, prefix string, out *[]FieldDoc) {
 func JSONSchema() ([]byte, error) {
 	s := schemaOf(reflect.TypeFor[Config]())
 	s["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-	s["title"] = "pqproxy configuration, version 2"
+	s["title"] = "pquantproxy configuration, version 2"
 	s["required"] = []string{"version"}
 	return json.MarshalIndent(s, "", "  ")
 }

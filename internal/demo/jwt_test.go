@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 func TestVerifyNative(t *testing.T) {

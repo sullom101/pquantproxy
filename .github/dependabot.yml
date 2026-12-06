@@ -32,6 +32,6 @@ updates:
     schedule:
       interval: monthly
   - package-ecosystem: helm
-    directory: /charts/pqproxy
+    directory: /charts/pquantproxy
     schedule:
       interval: monthly

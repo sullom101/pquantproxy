@@ -1,5 +1,5 @@
 config has 2 problems:
   - routes[0].front: route "g" uses the authz front door, but there is no authz section
     Fix: add authz: {grpc_listen: ":9191"} (Envoy) or authz: {http_listen: ":8080"} (NGINX, Traefik, Caddy)
-  - routes[0].upstreams: route "g" uses the authz front door, so the gateway sends traffic to the app, not pqproxy
+  - routes[0].upstreams: route "g" uses the authz front door, so the gateway sends traffic to the app, not pquantproxy
     Fix: remove upstreams, or set front: inline

@@ -1,9 +1,0 @@
-Route reports: not set -> monitor in <config>.
-From now on, requests for route reports without a valid post-quantum signature pass and are logged as monitor_pass.
-
-A running pqproxy re-reads <config> within 30s. To apply it now:
-  kill -HUP $(pgrep -x pqproxy)
-On Kubernetes:
-  helm upgrade pqproxy charts/pqproxy --reuse-values --set-file config=<config>
-To undo:
-  pqproxy enforce -config <config> -route reports

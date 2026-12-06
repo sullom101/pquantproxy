@@ -1,4 +1,4 @@
-# Contributing to pqproxy
+# Contributing to pquantproxy
 
 Thanks for helping. This page says how to get a change merged.
 
@@ -29,7 +29,7 @@ Podman push to the throwaway local registry over HTTP, as Docker does by
 default:
 
 ```sh
-podman machine ssh "printf '[[registry]]\nlocation = \"127.0.0.1:5005\"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-pqproxy-release-local.conf"
+podman machine ssh "printf '[[registry]]\nlocation = \"127.0.0.1:5005\"\ninsecure = true\n' | sudo tee /etc/containers/registries.conf.d/50-pquantproxy-release-local.conf"
 ```
 
 ```sh

@@ -23,18 +23,18 @@ restart.
 
 ## Write the key
 
-`pqproxy keys generate -vault-kv` creates a key and stores it as a new
+`pquantproxy keys generate -vault-kv` creates a key and stores it as a new
 version of the secret. It uses the standard Vault CLI variables:
 
 ```sh
 export VAULT_ADDR=https://vault.internal:8200
 export VAULT_TOKEN=...                    # a token that may write the secret
 export VAULT_CACERT=trust/vault-ca.pem    # if Vault's certificate is private
-pqproxy keys generate -vault-kv secret/pqproxy/edge
+pquantproxy keys generate -vault-kv secret/pquantproxy/edge
 ```
 
 ```text
-Wrote key ml-dsa-65-... (ML-DSA-65) to Vault as version 1 of secret/pqproxy/edge. Running proxies switch to it within a minute.
+Wrote key ml-dsa-65-... (ML-DSA-65) to Vault as version 1 of secret/pquantproxy/edge. Running proxies switch to it within a minute.
 ```
 
 The argument is `MOUNT/PATH`. The secret holds the algorithm, the seed
@@ -43,7 +43,7 @@ The argument is `MOUNT/PATH`. The secret holds the algorithm, the seed
 ## Give the proxy access
 
 ```hcl
-path "secret/data/pqproxy/edge" {
+path "secret/data/pquantproxy/edge" {
   capabilities = ["read"]
 }
 ```
@@ -58,11 +58,11 @@ signer:
   type: vault-kv
   vault:
     address: https://vault.internal:8200
-    auth: {method: approle, role_id: pqproxy-edge, secret_id_file: /run/secrets/vault-secret-id}
-    kv: {mount: secret, path: pqproxy/edge}    # mount defaults to secret
+    auth: {method: approle, role_id: pquantproxy-edge, secret_id_file: /run/secrets/vault-secret-id}
+    kv: {mount: secret, path: pquantproxy/edge}    # mount defaults to secret
 ```
 
-The CI config (`deploy/compose/integration/pqproxy/edge-vault.yaml`) uses a
+The CI config (`deploy/compose/integration/pquantproxy/edge-vault.yaml`) uses a
 token file instead:
 
 ```yaml
@@ -71,7 +71,7 @@ signer:
   vault:
     address: http://127.0.0.1:8200          # plain http is allowed only to localhost
     token_file: /it/vault-token
-    kv: {mount: secret, path: pqproxy/edge-vault}
+    kv: {mount: secret, path: pquantproxy/edge-vault}
 ```
 
 `auth.method` is `token` (default, with `token_file`), `kubernetes` (with
@@ -79,7 +79,7 @@ signer:
 is re-read every minute. See [Vault Transit](/docs/keys/vault-transit/#logging-in-to-vault)
 for renewal details; they are the same.
 
-`pqproxy init edge -signer vault-kv -vault-addr https://vault.internal:8200 -vault-key secret/pqproxy/edge`
+`pquantproxy init edge -signer vault-kv -vault-addr https://vault.internal:8200 -vault-key secret/pquantproxy/edge`
 writes this config. With the Helm chart, set `signer.type: vault-kv`,
 `signer.vault.address`, `signer.vault.authRole` and `signer.vault.kvPath`.
 
@@ -88,7 +88,7 @@ writes this config. With the Helm chart, set `signer.type: vault-kv`,
 Run `keys generate` again:
 
 ```sh
-pqproxy keys generate -vault-kv secret/pqproxy/edge
+pquantproxy keys generate -vault-kv secret/pquantproxy/edge
 ```
 
 Running proxies check the secret every minute and switch to the new
@@ -105,7 +105,7 @@ minute). In between, enforcing guards can reject a few new logins with
 | Symptom | Fix |
 | --- | --- |
 | `set VAULT_ADDR and VAULT_TOKEN` from `keys generate` | Export both before running it |
-| `-vault-kv ... must be MOUNT/PATH` | Write it like `secret/pqproxy/edge` |
+| `-vault-kv ... must be MOUNT/PATH` | Write it like `secret/pquantproxy/edge` |
 | `reading Vault KV secret ...` with 403 | Grant `read` on `<mount>/data/<path>` |
 | `vault KV secret ... says kid X, but the seed is key Y` | The secret was edited by hand. Write a fresh one with `keys generate -vault-kv` |
 | `cannot re-read the Vault KV secret; still signing with the current key` in the log | Vault is unreachable; signing continues with the key in memory. Fix Vault access |

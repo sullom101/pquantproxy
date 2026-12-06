@@ -1,5 +1,5 @@
 config has 2 problems:
   - keyset.publish.root.dir: a local root needs a folder (online signing) or a pre-signed file
-    Fix: set keyset.publish.root.dir: root, and create the root with: pqproxy root init -dir root
+    Fix: set keyset.publish.root.dir: root, and create the root with: pquantproxy root init -dir root
   - keyset.publish: only an edge publishes a key set, and this config has no edge route
     Fix: add an edge route, or remove keyset.publish

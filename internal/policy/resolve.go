@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/saml"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/saml"
 )
 
 // Protocols.
@@ -102,7 +102,7 @@ type Identity struct {
 // the classical signature against the issuer named in the token. An
 // attacker who forges Okta's RSA signature but labels the token as coming
 // from a monitored partner IdP fails the app's own check, since the app
-// looks up the partner's keys. `pqproxy check` warns when a monitor rule
+// looks up the partner's keys. `pquantproxy check` warns when a monitor rule
 // targets an IdP whose issuers overlap an enforced IdP, because then the
 // label alone could move a request to the weaker rule.
 func Resolve(reg *Registry, path string, ev Evidence) Identity {

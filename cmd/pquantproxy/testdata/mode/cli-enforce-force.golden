@@ -1,0 +1,12 @@
+Enforcing despite (-force):
+  - In the last 24 hours, 4 requests for route billing had no valid post-quantum signature and passed only because of monitor mode. Enforce would block them. From: nightly-batch (4).
+Route billing: monitor -> enforce in <config>.
+In the last 24 hours the guards checked 124 requests for it; 4 would now be blocked.
+From now on, requests for route billing without a valid post-quantum signature are blocked (401 or 403) instead of passing.
+
+A running pquantproxy re-reads <config> within 30s. To apply it now:
+  kill -HUP $(pgrep -x pquantproxy)
+On Kubernetes:
+  helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=<config>
+To undo:
+  pquantproxy monitor -config <config> -route billing

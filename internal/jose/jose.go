@@ -1,6 +1,6 @@
-// Package jose is the small subset of JOSE that pqproxy needs: compact JWS
+// Package jose is the small subset of JOSE that pquantproxy needs: compact JWS
 // with a strict protected header, and JWK parsing for post-quantum "AKP"
-// keys (RFC 9964). RSA and EC JWKs are parsed only so `pqproxy scan` can
+// keys (RFC 9964). RSA and EC JWKs are parsed only so `pquantproxy scan` can
 // report them; they are never used to verify anything.
 //
 // Every parser here rejects input before any cryptography runs when it is
@@ -55,7 +55,7 @@ func DecodeB64URL(s string) ([]byte, error) {
 	return b64.DecodeString(s)
 }
 
-// Header is the protected header pqproxy reads and writes.
+// Header is the protected header pquantproxy reads and writes.
 type Header struct {
 	Alg string `json:"alg"`
 	KID string `json:"kid,omitempty"`

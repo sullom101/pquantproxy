@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 type clock struct{ t time.Time }

@@ -17,8 +17,8 @@ a real Envoy and a real cluster are written as integration and e2e tests
 - Keep a **PodDisruptionBudget** so a drain never takes the guards below 2.
 - Give guards a **cache folder**, so they start without network.
 - Decide **which way the gateway fails** when no guard answers:
-  `pqproxy check` tells you, and the chart sets it for you.
-- Before `pqproxy enforce`, it checks that at least 2 guard copies run.
+  `pquantproxy check` tells you, and the chart sets it for you.
+- Before `pquantproxy enforce`, it checks that at least 2 guard copies run.
 
 ## Guards
 
@@ -32,7 +32,7 @@ or answers `UNAVAILABLE`.
 | `guard.pdb.minAvailable` | `2` | `kubectl drain` waits instead of taking guards below 2 |
 | `guard.topologySpread` | `zone` | `maxSkew: 1` across `topology.kubernetes.io/zone` (`whenUnsatisfiable: ScheduleAnyway`); `hostname` or `none` also work |
 | `guard.hpa.enabled` | `true` | Scales on CPU between `minReplicas: 3` and `maxReplicas: 10`, at 70% of requests |
-| `guard.resources.limits.memory` | `256Mi` | Passed to pqproxy as `PQPROXY_MEMORY_LIMIT_MIB`; Go keeps the heap under 90% of it |
+| `guard.resources.limits.memory` | `256Mi` | Passed to pquantproxy as `PQUANTPROXY_MEMORY_LIMIT_MIB`; Go keeps the heap under 90% of it |
 
 Readiness and liveness use the admin port: `/readyz` every 2 s
 (2 failures take the pod out), `/healthz` every 10 s.
@@ -51,9 +51,9 @@ This is the one place where monitor and enforce behave differently:
 | `failure_mode_allow: true` (fail open) | Requests pass unchecked | No rule enforces |
 | `failure_mode_allow: false` (fail closed) | Requests get 403 | Any rule enforces |
 
-pqproxy decides this from your config: the gateway may fail open only
+pquantproxy decides this from your config: the gateway may fail open only
 when no guard route, policy default or policy rule enforces.
-`pqproxy check -config pqproxy.yaml` prints which way it must be set. The
+`pquantproxy check -config pquantproxy.yaml` prints which way it must be set. The
 chart's `failureModeAllow: auto` computes it, writes it into Envoy Gateway
 SecurityPolicies (`extAuth.failOpen`), and prints the Istio
 `extensionProviders` entry with the right `failOpen` value in the install
@@ -63,8 +63,8 @@ If every guard is down while you enforce, use break-glass: switch the
 rule back to monitor and redeploy.
 
 ```sh
-pqproxy monitor -config pqproxy.yaml -route billing
-helm upgrade pqproxy charts/pqproxy --reuse-values --set-file config=pqproxy.yaml
+pquantproxy monitor -config pquantproxy.yaml -route billing
+helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=pquantproxy.yaml
 ```
 
 Then re-check: with no enforcing rule, `failureModeAllow: auto` lets the
@@ -79,7 +79,7 @@ queued decision log line, and exits 0. Details are on
 
 On Kubernetes 1.30 and later the chart adds a `preStop` sleep of 5 s, so
 the pod leaves the Service endpoints before draining starts. On 1.29 it
-relies on pqproxy's own `drain_delay`. `terminationGracePeriodSeconds` is
+relies on pquantproxy's own `drain_delay`. `terminationGracePeriodSeconds` is
 45 s, longer than the drain.
 
 ```sh
@@ -91,12 +91,12 @@ kubectl drain node-a --ignore-daemonsets
 
 Guards fetch each edge's signed key set every 60 seconds and keep the last
 good one on disk (`idps[].countersigned_by.cache_dir`, default
-`/var/lib/pqproxy` if writable, else `./cache`). Native JWKS are cached
+`/var/lib/pquantproxy` if writable, else `./cache`). Native JWKS are cached
 only if you set `idps[].native.cache_dir`.
 
 | What fails | What the guard does |
 | --- | --- |
-| The edge or key-set URL is unreachable | Keeps using the cached key set. After 1 hour `/status` shows `"stale": true` and `pqproxy_keyset_age_seconds` passes 3600 |
+| The edge or key-set URL is unreachable | Keeps using the cached key set. After 1 hour `/status` shows `"stale": true` and `pquantproxy_keyset_age_seconds` passes 3600 |
 | The key set expires | Still uses it, with an alert; `/readyz` stays ready. An expired key set never causes an outage |
 | A guard restarts with no network | Loads the cache and is ready |
 | A guard starts with no network and no cache | `/readyz` answers 503 "waiting for the first key set"; checks for that IdP get `keyset_unavailable` (503 in enforce) |
@@ -116,7 +116,7 @@ Edges are stateless too. The chart runs `edge.replicas: 2` with
 
 If the edge cannot sign (for example, KMS is down), it passes the IdP's
 response through unsigned and counts
-`pqproxy_countersign_total{result="error"}`. Guards in monitor let those
+`pquantproxy_countersign_total{result="error"}`. Guards in monitor let those
 logins through; guards in enforce block them. With AWS KMS, set
 `signer.aws_kms.fallback_key_id` (chart: `signer.awsKms.fallbackKeyId`),
 usually a key in another region: after two failures in a row the edge
@@ -126,17 +126,17 @@ Each edge copy publishes its own key set. The sequence number grows with
 the clock (or the `keyset-seq` file in a local key folder), so copies stay
 close. A guard never goes back to a lower `seq`: if it fetches an older
 copy, it keeps the one it has and counts
-`pqproxy_keyset_fetch_total{result="rollback"}`.
+`pquantproxy_keyset_fetch_total{result="rollback"}`.
 
 ## Before you enforce
 
-`pqproxy enforce` refuses (unless `-force`) when fewer than 2 guard copies
+`pquantproxy enforce` refuses (unless `-force`) when fewer than 2 guard copies
 run. It counts copies from `-replicas`, else `replicaCount` in
 `-helm-values`, else how many guards answered on `-admin`.
-`pqproxy check -replicas N` warns about the same thing.
+`pquantproxy check -replicas N` warns about the same thing.
 
 ```sh
-pqproxy enforce -config pqproxy.yaml -route billing \
+pquantproxy enforce -config pquantproxy.yaml -route billing \
   -admin http://guard-0:9090,http://guard-1:9090,http://guard-2:9090
 ```
 

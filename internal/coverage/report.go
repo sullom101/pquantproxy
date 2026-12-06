@@ -1,7 +1,7 @@
 // Package coverage counts guard decisions in memory and reports how much
 // traffic carries a valid post-quantum signature: since start and over
 // rolling windows (1 h, 24 h), per IdP, route and protocol, with the top
-// clients. The admin server serves the report at /coverage; pqproxy coverage
+// clients. The admin server serves the report at /coverage; pquantproxy coverage
 // merges the reports of several guards.
 //
 // What it trusts: decisions made by this process. It never sees tokens or

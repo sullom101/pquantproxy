@@ -6,7 +6,7 @@
 /dist/
 coverage.out
 /cache/
-/pqproxy
+/pquantproxy
 /deploy/compose/integration/.run/
 /test/e2e/.run/
 /site/public/

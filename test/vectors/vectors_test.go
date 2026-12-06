@@ -19,8 +19,8 @@ import (
 	circl "github.com/cloudflare/circl/sign/slhdsa"
 	"github.com/cloudflare/circl/xof"
 
-	"github.com/sullom101/pqproxy/internal/slhdsa"
-	"github.com/sullom101/pqproxy/pkg/verify"
+	"github.com/sullom101/pquantproxy/internal/slhdsa"
+	"github.com/sullom101/pquantproxy/pkg/verify"
 )
 
 type acvpFile struct {
@@ -94,7 +94,7 @@ func TestVectorsACVP(t *testing.T) {
 			ok, reason := Support(doc.Algorithm, doc.Mode, g)
 			if !ok {
 				if Required(doc.Algorithm, doc.Mode, g) {
-					t.Errorf("%s: a group pqproxy relies on was skipped: %s", name, reason)
+					t.Errorf("%s: a group pquantproxy relies on was skipped: %s", name, reason)
 				}
 				tl.skipped++
 				tl.reasons[reason]++
@@ -190,7 +190,7 @@ func runACVP(t *testing.T, alg, mode string, g Group, tc acvpTest) {
 		var sig []byte
 		var err error
 		if g.str("preHash") == "pure" && g.str("deterministic") == "true" {
-			// The path pqproxy uses, through internal/slhdsa.
+			// The path pquantproxy uses, through internal/slhdsa.
 			sk, kerr := slhdsa.NewPrivateKey(slhdsa.Param(ps), tc.hex(t, "sk"))
 			if kerr != nil {
 				t.Fatalf("tcId %v: %v", id, kerr)
@@ -332,7 +332,7 @@ func TestVectorsWycheproof(t *testing.T) {
 	}
 }
 
-// TestVectorsCountersig checks the pqproxy wire-format vectors through the
+// TestVectorsCountersig checks the pquantproxy wire-format vectors through the
 // public verification package.
 func TestVectorsCountersig(t *testing.T) {
 	var vf struct {
@@ -352,7 +352,7 @@ func TestVectorsCountersig(t *testing.T) {
 			Result string `json:"result"`
 		} `json:"cases"`
 	}
-	load(t, filepath.Join("pqproxy", "countersig-v2.json"), &vf)
+	load(t, filepath.Join("pquantproxy", "countersig-v2.json"), &vf)
 	var pks []verify.PublicKey
 	for _, k := range vf.Keys {
 		raw, _ := verify.DecodeKey(k.Pub)

@@ -17,16 +17,16 @@ import (
 	"time"
 
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/coverage"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/metrics"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/metrics"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 type fixture struct {
@@ -62,7 +62,7 @@ func newFixture(t *testing.T) *fixture {
 	if err := selfsigned.Write(filepath.Join(dir, "tls"), []string{"localhost"}); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{dir: dir, cfg: filepath.Join(dir, "pqproxy.yaml"), log: filepath.Join(dir, "decisions.jsonl"), reload: make(chan struct{}), done: make(chan error, 1), m: metrics.NewSet(metrics.NewRegistry())}
+	f := &fixture{dir: dir, cfg: filepath.Join(dir, "pquantproxy.yaml"), log: filepath.Join(dir, "decisions.jsonl"), reload: make(chan struct{}), done: make(chan error, 1), m: metrics.NewSet(metrics.NewRegistry())}
 	f.write(t, "monitor")
 	return f
 }
@@ -176,10 +176,10 @@ func TestAdminEndpoints(t *testing.T) {
 	}
 	_, m := f.admin(t, "/metrics")
 	for _, want := range []string{
-		`pqproxy_build_info{version="test",commit="c0ffee"`,
-		`pqproxy_policy_mode{rule="default",mode="monitor"} 1`,
-		`pqproxy_policy_mode{rule="route:app",mode="monitor"} 1`,
-		`pqproxy_upstream_up{route="app",upstream="http://127.0.0.1:1"}`,
+		`pquantproxy_build_info{version="test",commit="c0ffee"`,
+		`pquantproxy_policy_mode{rule="default",mode="monitor"} 1`,
+		`pquantproxy_policy_mode{rule="route:app",mode="monitor"} 1`,
+		`pquantproxy_upstream_up{route="app",upstream="http://127.0.0.1:1"}`,
 	} {
 		if !strings.Contains(m, want) {
 			t.Errorf("/metrics lacks %s:\n%s", want, m)
@@ -194,7 +194,7 @@ func TestAdminEndpoints(t *testing.T) {
 	_ = conn.Close()
 	waitFor(t, "handshake metric", func() bool {
 		_, m := f.admin(t, "/metrics")
-		return strings.Contains(m, `pqproxy_tls_handshakes_total{listener="inline",group="X25519MLKEM768",pq="true"} 1`)
+		return strings.Contains(m, `pquantproxy_tls_handshakes_total{listener="inline",group="X25519MLKEM768",pq="true"} 1`)
 	})
 	if _, ok := f.srv.Load().Addrs()["tunnel/0"]; !ok {
 		t.Error("tunnel listener missing")
@@ -387,7 +387,7 @@ func TestDecisionsCountedAndLogged(t *testing.T) {
 		t.Fatalf("got %d, want 401", resp.StatusCode)
 	}
 	if v := f.m.Decisions.Value("app", "unknown", "oidc", "deny", "missing", "none"); v != 1 {
-		t.Fatalf("pqproxy_decisions_total = %v", v)
+		t.Fatalf("pquantproxy_decisions_total = %v", v)
 	}
 	code, body := f.admin(t, "/coverage")
 	var cov coverage.Report

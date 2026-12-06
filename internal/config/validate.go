@@ -43,16 +43,16 @@ func (c *Config) validate() []Problem {
 	v := &validator{}
 	if c.Version != 2 {
 		if c.Version == 0 {
-			v.add("version", "the version is missing", "add \"version: 2\" at the top. A pqproxy 0.2 file converts with: pqproxy config migrate -in old.json -out new.yaml")
+			v.add("version", "the version is missing", "add \"version: 2\" at the top. A pq-auth-proxy 0.2 file converts with: pquantproxy config migrate -in old.json -out new.yaml")
 		} else {
-			v.add("version", fmt.Sprintf("version %d is not supported", c.Version), "set version: 2. A pqproxy 0.2 file converts with: pqproxy config migrate -in old.json -out new.yaml")
+			v.add("version", fmt.Sprintf("version %d is not supported", c.Version), "set version: 2. A pq-auth-proxy 0.2 file converts with: pquantproxy config migrate -in old.json -out new.yaml")
 		}
 	}
 	if !slices.Contains([]string{ProfileDefault, ProfileCNSA2}, c.Profile) {
 		v.add("profile", fmt.Sprintf("%q is not a profile", c.Profile), "set profile to default or cnsa2")
 	}
 	if len(c.Routes) == 0 && len(c.Tunnels) == 0 {
-		v.add("routes", "nothing to run: there are no routes and no tunnels", "add at least one entry under routes (or tunnels). Start from: pqproxy init")
+		v.add("routes", "nothing to run: there are no routes and no tunnels", "add at least one entry under routes (or tunnels). Start from: pquantproxy init")
 	}
 	if c.ClockSkew.D() > maxClockSkew || c.ClockSkew < 0 {
 		v.add("clock_skew", fmt.Sprintf("%s is more than the 5m maximum", c.ClockSkew), "set clock_skew to 5m or less, and fix the clocks with NTP")
@@ -97,7 +97,7 @@ func (c *Config) validateTLS(v *validator) {
 		v.add("tls.policy", fmt.Sprintf("profile cnsa2 requires ML-KEM-1024 key exchange, but tls.policy is %q", c.TLS.Policy), "remove tls.policy (the profile sets cnsa2) or set it to cnsa2")
 	}
 	if len(c.TLS.Certificates) == 0 {
-		v.add("tls.certificates", "the listener has no certificate", "add one: certificates: [{cert: tls/cert.pem, key: tls/key.pem}]. For a test certificate run: pqproxy init")
+		v.add("tls.certificates", "the listener has no certificate", "add one: certificates: [{cert: tls/cert.pem, key: tls/key.pem}]. For a test certificate run: pquantproxy init")
 	}
 	for i, cert := range c.TLS.Certificates {
 		f := fmt.Sprintf("tls.certificates[%d]", i)
@@ -157,7 +157,7 @@ func (c *Config) validateSigner(v *validator) {
 	switch s.Type {
 	case SignerLocal:
 		if s.Local == nil || s.Local.Dir == "" {
-			v.add("signer.local.dir", "a local signer needs a key folder", "set signer.local.dir: keys, and create the key with: pqproxy keys generate -dir keys")
+			v.add("signer.local.dir", "a local signer needs a key folder", "set signer.local.dir: keys, and create the key with: pquantproxy keys generate -dir keys")
 		}
 	case SignerAWSKMS:
 		if s.AWSKMS == nil || s.AWSKMS.KeyID == "" {
@@ -208,7 +208,7 @@ func (c *Config) validateKeyset(v *validator) {
 	}
 	p := c.Keyset.Publish
 	if !strings.HasPrefix(p.Path, "/") {
-		v.add("keyset.publish.path", fmt.Sprintf("%q must start with /", p.Path), "use the default /.well-known/pqproxy/keyset")
+		v.add("keyset.publish.path", fmt.Sprintf("%q must start with /", p.Path), "use the default /.well-known/pquantproxy/keyset")
 	}
 	if p.Validity.D() < time.Hour {
 		v.add("keyset.publish.validity", fmt.Sprintf("%s is too short; guards would reject the key set between refreshes", p.Validity), "set validity to 24h or more (168h is usual)")
@@ -218,9 +218,9 @@ func (c *Config) validateKeyset(v *validator) {
 	}
 	switch {
 	case p.Root.Type == SignerLocal && p.Root.Dir == "" && p.Root.File == "":
-		v.add("keyset.publish.root.dir", "a local root needs a folder (online signing) or a pre-signed file", "set keyset.publish.root.dir: root, and create the root with: pqproxy root init -dir root")
+		v.add("keyset.publish.root.dir", "a local root needs a folder (online signing) or a pre-signed file", "set keyset.publish.root.dir: root, and create the root with: pquantproxy root init -dir root")
 	case p.Root.Dir != "" && p.Root.File != "":
-		v.add("keyset.publish.root", "set dir or file, not both", "keep dir (the edge signs) or file (signed offline with pqproxy root sign)")
+		v.add("keyset.publish.root", "set dir or file, not both", "keep dir (the edge signs) or file (signed offline with pquantproxy root sign)")
 	case p.Root.Type != SignerLocal && p.Root.File != "":
 		v.add("keyset.publish.root.file", "a pre-signed file is only used with type local", "remove file, or set type: local")
 	}
@@ -260,7 +260,7 @@ func (c *Config) validateIDPs(v *validator) {
 		// A process without guard routes (a pure edge) uses the registry
 		// only to name the IdP it fronts; nothing is verified against it.
 		if d.CountersignedBy == nil && d.Native == nil && c.hasGuard() {
-			v.add(f, fmt.Sprintf("IdP %q has no way to be verified", d.Name), "add countersigned_by (a pqproxy edge signs for it) or native (it signs ML-DSA itself), or both")
+			v.add(f, fmt.Sprintf("IdP %q has no way to be verified", d.Name), "add countersigned_by (a pquantproxy edge signs for it) or native (it signs ML-DSA itself), or both")
 		}
 		if cb := d.CountersignedBy; cb != nil {
 			switch {
@@ -273,7 +273,7 @@ func (c *Config) validateIDPs(v *validator) {
 			}
 			if cb.KeysetURL != "" {
 				if u, err := url.Parse(cb.KeysetURL); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-					v.add(f+".countersigned_by.keyset_url", fmt.Sprintf("%q is not a URL", cb.KeysetURL), "write it like https://edge.internal/.well-known/pqproxy/keyset")
+					v.add(f+".countersigned_by.keyset_url", fmt.Sprintf("%q is not a URL", cb.KeysetURL), "write it like https://edge.internal/.well-known/pquantproxy/keyset")
 				}
 			}
 			for j, a := range cb.Algorithms {
@@ -408,14 +408,14 @@ func (c *Config) validateRoutes(v *validator) {
 					v.add(f+".front", fmt.Sprintf("route %q uses the authz front door, but there is no authz section", r.Name), "add authz: {grpc_listen: \":9191\"} (Envoy) or authz: {http_listen: \":8080\"} (NGINX, Traefik, Caddy)")
 				}
 				if len(r.Upstreams) > 0 {
-					v.add(f+".upstreams", fmt.Sprintf("route %q uses the authz front door, so the gateway sends traffic to the app, not pqproxy", r.Name), "remove upstreams, or set front: inline")
+					v.add(f+".upstreams", fmt.Sprintf("route %q uses the authz front door, so the gateway sends traffic to the app, not pquantproxy", r.Name), "remove upstreams, or set front: inline")
 				}
 			default:
-				v.add(f+".front", fmt.Sprintf("%q is not a front door", r.Front), "set front to inline (pqproxy proxies the traffic) or authz (a gateway asks pqproxy)")
+				v.add(f+".front", fmt.Sprintf("%q is not a front door", r.Front), "set front to inline (pquantproxy proxies the traffic) or authz (a gateway asks pquantproxy)")
 			}
 		case RoleEgress:
 			if c.Signer == nil {
-				v.add(f, fmt.Sprintf("egress route %q signs requests, but there is no signer", r.Name), "add signer: {local: {dir: keys}} and create the key with: pqproxy keys generate -dir keys")
+				v.add(f, fmt.Sprintf("egress route %q signs requests, but there is no signer", r.Name), "add signer: {local: {dir: keys}} and create the key with: pquantproxy keys generate -dir keys")
 			}
 			if c.Listen == "" {
 				v.add("listen", fmt.Sprintf("egress route %q needs a listener for the local client", r.Name), "add listen: 127.0.0.1:8480")
@@ -452,7 +452,7 @@ func (c *Config) validateEdge(v *validator, f string, r *Route) {
 		}
 	}
 	if c.Signer == nil {
-		v.add(f, fmt.Sprintf("edge route %q signs tokens, but there is no signer", r.Name), "add signer: {local: {dir: keys}} and create the key with: pqproxy keys generate -dir keys")
+		v.add(f, fmt.Sprintf("edge route %q signs tokens, but there is no signer", r.Name), "add signer: {local: {dir: keys}} and create the key with: pquantproxy keys generate -dir keys")
 	}
 	for j, p := range r.TokenPaths {
 		if !strings.HasPrefix(p, "/") {
@@ -470,10 +470,10 @@ func (c *Config) validateInline(v *validator, f string, r *Route) {
 			v.add("listen", fmt.Sprintf("route %q is served inline, but there is no listen address", r.Name), "add listen: \":8443\" and a tls section")
 		}
 	} else if c.TLS == nil && r.Role != RoleEgress {
-		v.add("tls", fmt.Sprintf("route %q accepts client connections, so the listener needs TLS", r.Name), "add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pqproxy init")
+		v.add("tls", fmt.Sprintf("route %q accepts client connections, so the listener needs TLS", r.Name), "add tls: {certificates: [{cert: tls/cert.pem, key: tls/key.pem}]}. For a test certificate run: pquantproxy init")
 	}
 	if len(r.Upstreams) == 0 {
-		v.add(f+".upstreams", fmt.Sprintf("route %q has no upstream", r.Name), "add upstreams: [\"http://127.0.0.1:8080\"] (the service behind pqproxy)")
+		v.add(f+".upstreams", fmt.Sprintf("route %q has no upstream", r.Name), "add upstreams: [\"http://127.0.0.1:8080\"] (the service behind pquantproxy)")
 	}
 	for j, u := range r.Upstreams {
 		pu, err := url.Parse(u)

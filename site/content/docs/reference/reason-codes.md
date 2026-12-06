@@ -6,7 +6,7 @@ weight: 50
 Every guard decision has a reason. The same string appears in the deny
 body, the `WWW-Authenticate` header, the `PQ-Monitor-Reason` header on a
 monitor pass, the decision log (`reason`), metrics
-(`pqproxy_decisions_total{reason=...}`) and the evidence report. The list
+(`pquantproxy_decisions_total{reason=...}`) and the evidence report. The list
 below is the full set defined in `internal/decision` (`decision.Reasons()`).
 
 ## The codes
@@ -17,10 +17,10 @@ The status is what the client gets when the rule is in **enforce**. In
 
 | Code | Meaning in plain words | Message in the deny body | HTTP (enforce) |
 | --- | --- | --- | --- |
-| `ok_countersig` | Verified pqproxy countersignature | (allowed) | passes |
+| `ok_countersig` | Verified pquantproxy countersignature | (allowed) | passes |
 | `ok_native` | Verified native ML-DSA token from the IdP | (allowed) | passes |
 | `missing` | No post-quantum signature on this login | The request had no post-quantum signature. | 401 |
-| `malformed` | The signature value couldn't be read (includes pqproxy 0.2 values) | The post-quantum signature could not be read. | 401 |
+| `malformed` | The signature value couldn't be read (includes pq-auth-proxy 0.2 values) | The post-quantum signature could not be read. | 401 |
 | `alg_not_allowed` | Signed with an algorithm, or a kind of signature, this route doesn't accept | The post-quantum signature uses an algorithm or kind this API does not accept. | 401 |
 | `unknown_kid` | Signed by a key this guard doesn't know, or doesn't trust for this IdP | The post-quantum signature was made with a key this API does not trust. | 401 |
 | `bad_signature` | The signature doesn't match: forged or altered | The post-quantum signature is not valid. | 401 |
@@ -33,7 +33,7 @@ The status is what the client gets when the rule is in **enforce**. In
 | `audience_mismatch` | Native token for another API | The token was issued for a different application. | 401 |
 | `too_large` | Request too large to check | The request is too large to check. | 413 |
 | `keyset_unavailable` | The guard has no keys for this IdP yet | The proxy cannot load the keys it needs to check signatures right now. | 503 |
-| `idp_forbidden` | No guard route covers this host and path | No pqproxy route covers this host and path. | 403 |
+| `idp_forbidden` | No guard route covers this host and path | No pquantproxy route covers this host and path. | 403 |
 | `policy_off` | Policy says don't check this path | (not checked) | passes |
 
 `idp_forbidden` is not in the plan's original list; it was added so a 403
@@ -52,12 +52,12 @@ Content-Type: application/json
 WWW-Authenticate: Bearer error="invalid_token", error_description="pq signature missing"
 X-Request-Id: 9f3c
 
-{"error":"pq_signature_required","reason":"missing","message":"This API requires a post-quantum signed login. The request had no post-quantum signature. Send the request through the pqproxy edge or egress.","request_id":"9f3c"}
+{"error":"pq_signature_required","reason":"missing","message":"This API requires a post-quantum signed login. The request had no post-quantum signature. Send the request through the pquantproxy edge or egress.","request_id":"9f3c"}
 ```
 
 The `message` is always "This API requires a post-quantum signed login."
 plus the sentence from the table, plus "Send the request through the
-pqproxy edge or egress."
+pquantproxy edge or egress."
 
 ## How a reason is chosen
 

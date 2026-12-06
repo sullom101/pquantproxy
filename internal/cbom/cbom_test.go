@@ -23,7 +23,7 @@ func sample(t *testing.T) []byte {
 	b.Protocol(api, "api.example.com", Protocol{Version: "1.3", Groups: []Algorithm{Named("X25519")}})
 	b.Algorithm(idp, XMLDSig("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"))
 	b.Algorithm(idp, XMLDSig("http://www.w3.org/2001/04/xmlenc#sha256"))
-	out, err := b.JSON(Meta{Tool: "pqproxy", Version: "test", Time: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), Serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"})
+	out, err := b.JSON(Meta{Tool: "pquantproxy", Version: "test", Time: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), Serial: "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestBOMIsSchemaValid(t *testing.T) {
 	if errs := check(t, v, sample(t)); len(errs) > 0 {
 		t.Fatalf("schema errors:\n%s", strings.Join(errs, "\n"))
 	}
-	empty, err := New().JSON(Meta{Tool: "pqproxy", Version: "test", Time: time.Now()})
+	empty, err := New().JSON(Meta{Tool: "pquantproxy", Version: "test", Time: time.Now()})
 	if err != nil {
 		t.Fatal(err)
 	}

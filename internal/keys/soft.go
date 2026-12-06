@@ -5,7 +5,7 @@ import (
 	"crypto/mldsa"
 	"fmt"
 
-	"github.com/sullom101/pqproxy/internal/slhdsa"
+	"github.com/sullom101/pquantproxy/internal/slhdsa"
 )
 
 // GeneratePrivate creates new private material for alg: a 32-byte seed for

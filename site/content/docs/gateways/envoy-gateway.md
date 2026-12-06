@@ -20,7 +20,7 @@ chart renders the SecurityPolicy and the ReferenceGrant for you.
 ## 1. Generate the files
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway envoy-gateway -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy init guard -dir pq-guard -gateway envoy-gateway -trust pq-edge/trust-bundle -app-host api.example.com
 ```
 
 The guard listens on `:9191` so Envoy pods can reach it:
@@ -33,7 +33,7 @@ authz:
 ## 2. Run the guard
 
 Run it in the namespace of your HTTPRoute: the Helm chart, or your own
-Deployment and a Service named `pqproxy` on port 9191. Run at least two
+Deployment and a Service named `pquantproxy` on port 9191. Run at least two
 copies.
 
 ## 3. Attach the SecurityPolicy
@@ -44,7 +44,7 @@ Edit `targetRefs` to name your HTTPRoute, then apply:
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: pqproxy
+  name: pquantproxy
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
@@ -56,7 +56,7 @@ spec:
       maxRequestBytes: 65536
     grpc:
       backendRefs:
-        - name: pqproxy
+        - name: pquantproxy
           port: 9191
 ```
 
@@ -72,20 +72,20 @@ SecurityPolicies from the route's namespace reach the Service:
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: pqproxy-from-shop
-  namespace: pqproxy            # where the guard Service is
+  name: pquantproxy-from-shop
+  namespace: pquantproxy            # where the guard Service is
 spec:
   from:
     - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: shop}
   to:
-    - {group: "", kind: Service, name: pqproxy}
+    - {group: "", kind: Service, name: pquantproxy}
 ```
 
 ## Failure mode
 
 `extAuth.failOpen` is Envoy's `failure_mode_allow`. Keep it `false` once any
 route or policy rule enforces. It may be `true` only while everything is in
-monitor mode. `pqproxy check` says which one your config needs; the Helm
+monitor mode. `pquantproxy check` says which one your config needs; the Helm
 chart sets it from your rules.
 
 ## Forms

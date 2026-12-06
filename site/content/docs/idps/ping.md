@@ -80,7 +80,7 @@ idps:
     issuers: ["https://sso.example.com"]
     saml_entity_ids: ["sso.example.com"]
     countersigned_by:
-      keyset_url: https://sso.example.com/.well-known/pqproxy/keyset
+      keyset_url: https://sso.example.com/.well-known/pquantproxy/keyset
       roots: [trust/pingfed/root.jwk]
 ```
 

@@ -3,9 +3,9 @@ title: "Report a vulnerability"
 weight: 40
 ---
 
-If you find a security problem in pqproxy, please report it privately.
+If you find a security problem in pquantproxy, please report it privately.
 **Don't open a public issue.** The full policy is in
-[SECURITY.md](https://github.com/sullom101/pqproxy/blob/main/SECURITY.md);
+[SECURITY.md](https://github.com/sullom101/pquantproxy/blob/main/SECURITY.md);
 this page summarizes it.
 
 ## How to report
@@ -18,14 +18,14 @@ this page summarizes it.
 Include:
 
 - what you found and how to reproduce it;
-- the version, from `pqproxy version`;
+- the version, from `pquantproxy version`;
 - the shape of your config, with secrets removed.
 
 A proof of concept helps but isn't required. This prints everything about
 the build that we need:
 
 ```bash
-pqproxy version -json
+pquantproxy version -json
 ```
 
 ## What to expect
@@ -50,21 +50,21 @@ If we need longer, we explain why and agree a new date with you.
 
 In scope:
 
-- the `pqproxy` binary: edge, guard (all front doors), egress, tunnel and
+- the `pquantproxy` binary: edge, guard (all front doors), egress, tunnel and
   CLI;
 - the wire formats: countersignature v2, key sets, decision log;
-- the Helm chart in `charts/pqproxy` and the configs under `deploy/`;
+- the Helm chart in `charts/pquantproxy` and the configs under `deploy/`;
 - release artifacts: binaries, images, SBOMs, signatures and provenance.
 
 Out of scope:
 
-- problems listed under "What pqproxy does not protect" in the
+- problems listed under "What pquantproxy does not protect" in the
   [threat model](/docs/security/threat-model/), unless you show a way
   around a mitigation we claim;
 - the demo programs (`demo-idp`, `demo-api`) and the test stacks under
   `test/` and `deploy/compose/`, which use fake credentials on purpose;
 - bugs in IdPs, gateways or Go itself (report those upstream, and tell us
-  if pqproxy users are affected);
+  if pquantproxy users are affected);
 - denial of service that needs more traffic than the documented limits.
 
 ## Safe harbor

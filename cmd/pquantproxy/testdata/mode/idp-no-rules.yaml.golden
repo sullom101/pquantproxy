@@ -1,0 +1,33 @@
+# pquantproxy guard for the billing and reports apps.
+version: 2
+admin: 127.0.0.1:9090 # private admin port
+authz:
+  http_listen: 127.0.0.1:8080
+idps:
+  - name: corp
+    countersigned_by:
+      keys_dir: pub
+  - name: okta
+    countersigned_by:
+      keys_dir: pub
+routes:
+  # The billing API.
+  - name: billing
+    role: guard
+    front: authz
+    match:
+      path_prefix: /billing
+    mode: "monitor" # switch with pquantproxy enforce
+  - name: reports
+    role: guard
+    front: authz
+    match:
+      path_prefix: /reports
+policy:
+  default:
+    mode: monitor
+  rules:
+    - name: idp-corp
+      match:
+        idp: corp
+      mode: enforce

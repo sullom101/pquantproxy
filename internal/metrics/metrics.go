@@ -4,7 +4,7 @@
 //
 // Every metric has a cap on label combinations (series). Past the cap, new
 // label values are folded into the value "other" and
-// pqproxy_metrics_label_overflow_total counts the folds, so a flood of
+// pquantproxy_metrics_label_overflow_total counts the folds, so a flood of
 // unexpected values (client IDs chosen by callers, for example) cannot
 // exhaust memory.
 //
@@ -64,7 +64,7 @@ func (r *Registry) BeforeWrite(fn func()) {
 // NewRegistry returns an empty registry with the overflow counter.
 func NewRegistry() *Registry {
 	r := &Registry{metrics: map[string]*family{}}
-	r.overflow = r.register("pqproxy_metrics_label_overflow_total", "Label values folded into \"other\" because a metric reached its series cap.", counterKind, []string{"metric"}, nil, 10000)
+	r.overflow = r.register("pquantproxy_metrics_label_overflow_total", "Label values folded into \"other\" because a metric reached its series cap.", counterKind, []string{"metric"}, nil, 10000)
 	return r
 }
 

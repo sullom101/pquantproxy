@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/countersign"
 )
 
 func TestStatus(t *testing.T) {
@@ -38,7 +38,7 @@ func TestWriteDeny(t *testing.T) {
 	if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("X-Request-Id") != "9f3c" {
 		t.Fatal(w.Header())
 	}
-	want := `{"error":"pq_signature_required","reason":"missing","message":"This API requires a post-quantum signed login. The request had no post-quantum signature. Send the request through the pqproxy edge or egress.","request_id":"9f3c"}` + "\n"
+	want := `{"error":"pq_signature_required","reason":"missing","message":"This API requires a post-quantum signed login. The request had no post-quantum signature. Send the request through the pquantproxy edge or egress.","request_id":"9f3c"}` + "\n"
 	if w.Body.String() != want {
 		t.Fatalf("got %s", w.Body.String())
 	}

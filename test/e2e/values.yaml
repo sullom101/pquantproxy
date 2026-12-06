@@ -1,7 +1,7 @@
 # Helm values for the end-to-end test (scripts/e2e.sh). Keys, root and TLS
 # certificate are made fresh for each run and stored as Secrets by the
 # script; nothing secret is committed.
-image: {repository: pqproxy, tag: dev, pullPolicy: Never}
+image: {repository: pquantproxy, tag: dev, pullPolicy: Never}
 guard:
   replicas: 3
   front: authz
@@ -12,26 +12,26 @@ edge:
   replicas: 2
   idpURL: http://demo-idp.e2e.svc.cluster.local:9000
   idpName: demo
-  tls: {secretName: pqproxy-e2e-tls}
+  tls: {secretName: pquantproxy-e2e-tls}
 signer:
   type: local
-  local: {secretName: pqproxy-e2e-keys}
+  local: {secretName: pquantproxy-e2e-keys}
 keyset:
-  rootSecretName: pqproxy-e2e-root
+  rootSecretName: pquantproxy-e2e-root
 trust:
-  secretName: pqproxy-e2e-trust  # mounted at /etc/pqproxy/trust
+  secretName: pquantproxy-e2e-trust  # mounted at /etc/pquantproxy/trust
 idps:
   - name: demo
     issuers: ["http://demo-idp.e2e.svc.cluster.local:9000"]
     countersigned_by:
-      keyset_url: https://pqproxy-edge.pqproxy.svc.cluster.local:8443/.well-known/pqproxy/keyset
-      roots: [/etc/pqproxy/trust/root.jwk]
-      ca: /etc/pqproxy/trust/ca.pem
+      keyset_url: https://pquantproxy-edge.pquantproxy.svc.cluster.local:8443/.well-known/pquantproxy/keyset
+      roots: [/etc/pquantproxy/trust/root.jwk]
+      ca: /etc/pquantproxy/trust/ca.pem
 policy:
   default: {mode: monitor}
 policies:
   - name: echo-api
     namespace: e2e
     selector: {app: echo-api}
-istio: {enabled: true, provider: pqproxy}
+istio: {enabled: true, provider: pquantproxy}
 monitoring: {serviceMonitor: false, prometheusRule: false, grafanaDashboard: false}

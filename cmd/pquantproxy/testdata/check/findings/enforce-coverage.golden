@@ -1,0 +1,2 @@
+This config enforces route app, but the guard at <admin> let 4 request(s) through without a valid post-quantum signature in the last 24 hours (monitor passes). Enforcing will block them.
+Fix: Find those clients with: pquantproxy coverage -admin <admin>. Get them post-quantum signatures first, or keep route app in monitor.

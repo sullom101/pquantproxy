@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // Bucket is the resolution of the rolling windows: a window of 1 h covers

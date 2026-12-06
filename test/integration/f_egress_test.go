@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // A legacy SCIM client's own token: opaque, no post-quantum signature.

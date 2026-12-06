@@ -9,10 +9,10 @@
   "tls": {"policy": "pq-only", "certificates": [{"hosts": ["edge.example.com"], "cert": "tls/cert.pem", "key": "tls/key.pem"}]},
   "authz": {"grpc_listen": ":9191", "http_listen": ":8080", "trusted_proxies": ["10.0.0.0/8", "127.0.0.1/32"], "max_request_body": "64KiB"},
   "signer": {"type": "local", "local": {"dir": "keys"}, "algorithm": "ML-DSA-65"},
-  "keyset": {"publish": {"path": "/.well-known/pqproxy/keyset", "validity": "168h", "root": {"type": "local", "dir": "root"}}},
+  "keyset": {"publish": {"path": "/.well-known/pquantproxy/keyset", "validity": "168h", "root": {"type": "local", "dir": "root"}}},
   "idps": [
     {"name": "okta-staff", "issuers": ["https://corp.okta.com/oauth2/default"], "saml_entity_ids": [],
-     "countersigned_by": {"keyset_url": "https://edge-okta.internal/.well-known/pqproxy/keyset", "roots": ["trust/okta-root.pub"]},
+     "countersigned_by": {"keyset_url": "https://edge-okta.internal/.well-known/pquantproxy/keyset", "roots": ["trust/okta-root.pub"]},
      "native": {"jwks_url": "", "audiences": ["api://billing"], "algorithms": ["ML-DSA-65", "ML-DSA-87"]}},
     {"name": "partner-saml", "saml_entity_ids": ["https://idp.partner.example/saml"], "countersigned_by": {"keys_dir": "trust/partner-keys"}}
   ],

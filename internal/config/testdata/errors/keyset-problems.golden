@@ -1,6 +1,6 @@
 config has 5 problems:
   - keyset.publish.path: "keyset" must start with /
-    Fix: use the default /.well-known/pqproxy/keyset
+    Fix: use the default /.well-known/pquantproxy/keyset
   - keyset.publish.validity: 10m is too short; guards would reject the key set between refreshes
     Fix: set validity to 24h or more (168h is usual)
   - keyset.publish.root.type: "hsm" is not a root type

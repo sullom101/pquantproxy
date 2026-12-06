@@ -3,25 +3,25 @@ title: "Kubernetes"
 weight: 50
 ---
 
-The Helm chart in `charts/pqproxy` runs the guards (3 copies by default)
+The Helm chart in `charts/pquantproxy` runs the guards (3 copies by default)
 that check countersignatures on logins and API calls. It can also run an
 edge in front of an IdP in the same cluster. It starts in monitor mode:
 nothing is blocked until you enforce a rule. The chart needs Kubernetes
 1.29 or later.
 
 The chart is tested with `helm lint`, `helm template` on every value set in
-`charts/pqproxy/ci/`, schema checks with kubeconform, golden snapshots, and
-a check that every rendered pqproxy config loads. The nightly end-to-end
+`charts/pquantproxy/ci/`, schema checks with kubeconform, golden snapshots, and
+a check that every rendered pquantproxy config loads. The nightly end-to-end
 test installs it on kind with Istio, with 3 guards and 2 edges.
 
 ## Install
 
 1. Put the edge's public material in a Secret. Guards and edges mount it at
-   `/etc/pqproxy/trust`. Use the files from the edge's trust bundle:
+   `/etc/pquantproxy/trust`. Use the files from the edge's trust bundle:
 
    ```sh
-   kubectl create namespace pqproxy
-   kubectl -n pqproxy create secret generic pqproxy-trust \
+   kubectl create namespace pquantproxy
+   kubectl -n pquantproxy create secret generic pquantproxy-trust \
      --from-file=root.jwk=pq-edge/trust-bundle/root.jwk \
      --from-file=ca.pem=pq-edge/trust-bundle/edge-ca.pem
    ```
@@ -34,10 +34,10 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
      - name: corp
        issuers: ["https://login.example.com"]
        countersigned_by:
-         keyset_url: https://edge.example.com/.well-known/pqproxy/keyset
-         roots: [/etc/pqproxy/trust/root.jwk]
-         ca: /etc/pqproxy/trust/ca.pem
-   trust: {secretName: pqproxy-trust}
+         keyset_url: https://edge.example.com/.well-known/pquantproxy/keyset
+         roots: [/etc/pquantproxy/trust/root.jwk]
+         ca: /etc/pquantproxy/trust/ca.pem
+   trust: {secretName: pquantproxy-trust}
    ```
 
    `idps` and `policy` use the same shape as the
@@ -46,7 +46,7 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
 3. Install from the repository checkout:
 
    ```sh
-   helm install pqproxy ./charts/pqproxy -n pqproxy -f my-values.yaml
+   helm install pquantproxy ./charts/pquantproxy -n pquantproxy -f my-values.yaml
    ```
 
    The notes print the guard Service, the current mode and the gateway
@@ -54,42 +54,42 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
 
 4. Connect your gateway: [Istio](/docs/kubernetes/istio/) or
    [Envoy Gateway](/docs/kubernetes/envoy-gateway/). For NGINX or Traefik
-   ingress, point forward-auth at `http://pqproxy-guard.pqproxy:8080/authz`
+   ingress, point forward-auth at `http://pquantproxy-guard.pquantproxy:8080/authz`
    (see [NGINX](/docs/gateways/nginx/) and
    [Traefik](/docs/gateways/traefik/)).
 
 5. Watch coverage, then enforce:
 
    ```sh
-   kubectl -n pqproxy port-forward svc/pqproxy-guard 9090:9090
-   pqproxy coverage -admin http://127.0.0.1:9090
-   helm upgrade pqproxy ./charts/pqproxy -n pqproxy --reuse-values --set policy.default.mode=enforce
+   kubectl -n pquantproxy port-forward svc/pquantproxy-guard 9090:9090
+   pquantproxy coverage -admin http://127.0.0.1:9090
+   helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy --reuse-values --set policy.default.mode=enforce
    ```
 
 The guards reload the new mode without a restart, but Kubernetes updates
 the mounted config in each pod on its own schedule, often a minute or more
 after `helm upgrade` returns. Until then some guards still monitor. Wait
-until `pqproxy coverage` shows no monitor passes before you rely on enforce.
+until `pquantproxy coverage` shows no monitor passes before you rely on enforce.
 
 Every value is listed in the [values reference](/docs/kubernetes/values/).
 To use your own complete guard config instead of the one rendered from
-values, pass `--set-file config=pqproxy.yaml`.
+values, pass `--set-file config=pquantproxy.yaml`.
 
 ## What gets installed
 
-| Object | Name (release `pqproxy`) | Notes |
+| Object | Name (release `pquantproxy`) | Notes |
 | --- | --- | --- |
-| Guard Deployment | `pqproxy-guard` | A StatefulSet when `decisionLog.persistence` is on |
-| Guard Service | `pqproxy-guard` | gRPC 9191, HTTP 8080, admin 9090 (inline: https 8443, admin 9090) |
-| ConfigMap | `pqproxy-config` | `guard.yaml`, and `edge.yaml` when the edge is on |
-| PodDisruptionBudget | `pqproxy-guard` | `guard.pdb.minAvailable: 2` |
-| HorizontalPodAutoscaler | `pqproxy-guard` | On by default: 3 to 10 copies at 70% CPU |
-| Edge Deployment, Service, PDB | `pqproxy-edge` | Only with `edge.enabled` |
+| Guard Deployment | `pquantproxy-guard` | A StatefulSet when `decisionLog.persistence` is on |
+| Guard Service | `pquantproxy-guard` | gRPC 9191, HTTP 8080, admin 9090 (inline: https 8443, admin 9090) |
+| ConfigMap | `pquantproxy-config` | `guard.yaml`, and `edge.yaml` when the edge is on |
+| PodDisruptionBudget | `pquantproxy-guard` | `guard.pdb.minAvailable: 2` |
+| HorizontalPodAutoscaler | `pquantproxy-guard` | On by default: 3 to 10 copies at 70% CPU |
+| Edge Deployment, Service, PDB | `pquantproxy-edge` | Only with `edge.enabled` |
 | PrometheusRule | | On by default, if you have the Prometheus Operator |
 | Grafana dashboard ConfigMap | | On by default, for the Grafana sidecar |
 | ServiceMonitor | | Off by default |
 | NetworkPolicy | | Off by default |
-| Istio AuthorizationPolicy / Envoy Gateway SecurityPolicy | `pqproxy-<name>` | One per entry in `policies`, when `istio.enabled` or `envoyGateway.enabled`. With both on, entries with `targetRefs` and no `selector` get only the SecurityPolicy, entries without `targetRefs` only the AuthorizationPolicy |
+| Istio AuthorizationPolicy / Envoy Gateway SecurityPolicy | `pquantproxy-<name>` | One per entry in `policies`, when `istio.enabled` or `envoyGateway.enabled`. With both on, entries with `targetRefs` and no `selector` get only the SecurityPolicy, entries without `targetRefs` only the AuthorizationPolicy |
 
 ## The guards
 
@@ -104,10 +104,10 @@ values, pass `--set-file config=pqproxy.yaml`.
   range if you can.
 - Pods run as non-root with a read-only root filesystem, drop all
   capabilities, and spread across zones (`guard.topologySpread`).
-- The memory limit is passed to pqproxy as `PQPROXY_MEMORY_LIMIT_MIB`, so the
+- The memory limit is passed to pquantproxy as `PQUANTPROXY_MEMORY_LIMIT_MIB`, so the
   heap stays under 90% of it. On Kubernetes 1.30 and later a 5 second
   `preStop` sleep lets a pod leave the Service before it drains.
-- The key-set cache lives in an `emptyDir` at `/var/lib/pqproxy`.
+- The key-set cache lives in an `emptyDir` at `/var/lib/pquantproxy`.
 
 ## The edge (optional)
 
@@ -188,7 +188,7 @@ networkPolicy:
 - Decision logs go to stdout. With `decisionLog.persistence: true`, each
   guard gets its own volume (`decisionLog.size`, default 5Gi) and the guards
   run as a StatefulSet. See [decision log](/docs/evidence/decision-log/).
-- `helm test pqproxy -n pqproxy` runs a pod that calls the guards'
+- `helm test pquantproxy -n pquantproxy` runs a pod that calls the guards'
   `/readyz`.
 
 ## Egress

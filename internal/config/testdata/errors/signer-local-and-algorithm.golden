@@ -2,4 +2,4 @@ config has 2 problems:
   - signer.algorithm: "RSA-2048" is not a signing algorithm
     Fix: remove signer.algorithm to use the profile default, or set ML-DSA-44, ML-DSA-65 or ML-DSA-87
   - signer.local.dir: a local signer needs a key folder
-    Fix: set signer.local.dir: keys, and create the key with: pqproxy keys generate -dir keys
+    Fix: set signer.local.dir: keys, and create the key with: pquantproxy keys generate -dir keys

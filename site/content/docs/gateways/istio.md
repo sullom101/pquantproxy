@@ -9,7 +9,7 @@ guard once as an extension provider in the mesh config, then an
 to it. The sidecar (or ingress gateway) of the app asks the guard before
 the request reaches the app.
 
-This page covers the files `pqproxy init guard -gateway istio` writes. If
+This page covers the files `pquantproxy init guard -gateway istio` writes. If
 you install the guards with the Helm chart, read
 [Istio with the Helm chart](/docs/kubernetes/istio/) instead: the chart
 renders the policies for you.
@@ -21,10 +21,10 @@ Token checks through Istio are tested by the nightly kind end-to-end test
 ## 1. Generate the files
 
 ```sh
-pqproxy init guard -dir pq-guard -gateway istio -trust pq-edge/trust-bundle -app-host api.example.com
+pquantproxy init guard -dir pq-guard -gateway istio -trust pq-edge/trust-bundle -app-host api.example.com
 ```
 
-The folder gets `pqproxy.yaml`, `istio-meshconfig.yaml` and
+The folder gets `pquantproxy.yaml`, `istio-meshconfig.yaml` and
 `istio-authorizationpolicy.yaml`. The guard listens on `:9191` (all
 addresses) because sidecars in other pods call it:
 
@@ -36,7 +36,7 @@ authz:
 ## 2. Run the guard in the cluster
 
 Run it with the [Helm chart](/docs/kubernetes/), or as your own Deployment
-with a Service named `pqproxy` in namespace `pqproxy` on port 9191 (the
+with a Service named `pquantproxy` in namespace `pquantproxy` on port 9191 (the
 address the snippet uses). Run at least two copies.
 
 ## 3. Register the extension provider
@@ -47,9 +47,9 @@ Add this to the mesh config (`istioctl install -f`, IstioOperator
 ```yaml
 meshConfig:
   extensionProviders:
-    - name: pqproxy
+    - name: pquantproxy
       envoyExtAuthzGrpc:
-        service: pqproxy.pqproxy.svc.cluster.local
+        service: pquantproxy.pquantproxy.svc.cluster.local
         port: 9191
         timeout: 0.5s
         failOpen: false
@@ -60,7 +60,7 @@ meshConfig:
 ```
 
 If you installed with the Helm chart, the Service is `<release>-guard`, for
-example `pqproxy-guard.pqproxy.svc.cluster.local`.
+example `pquantproxy-guard.pquantproxy.svc.cluster.local`.
 
 ## 4. Send the app's requests to the guard
 
@@ -70,7 +70,7 @@ Edit the namespace and selector to match your app's pods, then apply:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: pqproxy
+  name: pquantproxy
   namespace: default        # the app's namespace
 spec:
   selector:
@@ -78,7 +78,7 @@ spec:
       app: my-app           # the app's pod labels
   action: CUSTOM
   provider:
-    name: pqproxy
+    name: pquantproxy
   rules:
     - to:
         - operation:
@@ -98,7 +98,7 @@ inside the mesh.
 `failOpen` in the extension provider is Istio's name for Envoy's
 `failure_mode_allow`. Keep it `false` once any route or policy rule
 enforces. It may be `true` only while everything is in monitor mode, if you
-prefer traffic to flow when no guard answers. `pqproxy check` says which
+prefer traffic to flow when no guard answers. `pquantproxy check` says which
 one your config needs. With the Helm chart, `helm install` prints the right
 value in its notes.
 
@@ -119,6 +119,6 @@ they pass with no decision.
   `failOpen: false` blocks traffic. Fix: check the `service` name and port
   in the mesh config, and that a NetworkPolicy allows the app's namespace
   to reach the guards on port 9191.
-- **403 "No pqproxy route covers this host and path".** The guard route's
+- **403 "No pquantproxy route covers this host and path".** The guard route's
   `match.host` differs from the host the sidecar reports. Fix: leave
   `match.host` empty or set it to the host clients use.

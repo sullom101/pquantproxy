@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keyset"
 )
 
 // wrappedKID is the signing key named in a wrapped token.
@@ -57,8 +57,8 @@ func TestVaultKVSigner(t *testing.T) {
 	}
 
 	// A new seed version in Vault; edge-vault checks the secret every 60s.
-	out, err := pqproxyCLI(t, []string{"VAULT_ADDR=http://127.0.0.1:18200", "VAULT_TOKEN=" + cred(t, "VAULT_DEV_ROOT_TOKEN")},
-		"keys", "generate", "-vault-kv", "secret/pqproxy/edge-vault")
+	out, err := pquantproxyCLI(t, []string{"VAULT_ADDR=http://127.0.0.1:18200", "VAULT_TOKEN=" + cred(t, "VAULT_DEV_ROOT_TOKEN")},
+		"keys", "generate", "-vault-kv", "secret/pquantproxy/edge-vault")
 	if err != nil {
 		t.Fatalf("keys generate -vault-kv: %v\n%s", err, out)
 	}
@@ -86,7 +86,7 @@ func TestVaultKVSigner(t *testing.T) {
 // edgeKeyset fetches and parses the edge's published key set.
 func edgeKeyset(t *testing.T) keyset.Payload {
 	t.Helper()
-	r := get(t, newClient(), "https://edge:8443/.well-known/pqproxy/keyset", nil)
+	r := get(t, newClient(), "https://edge:8443/.well-known/pquantproxy/keyset", nil)
 	want(t, r, http.StatusOK)
 	s, err := keyset.Parse(r.Body, true)
 	if err != nil {
@@ -111,7 +111,7 @@ func TestKeysetRotation(t *testing.T) {
 	oldKID := wrappedKID(t, old)
 	before := edgeKeyset(t)
 
-	if out, err := execIn(t, "edge", "pqproxy", "keys", "rotate", "-dir", "/it/edge/keys", "--stage"); err != nil {
+	if out, err := execIn(t, "edge", "pquantproxy", "keys", "rotate", "-dir", "/it/edge/keys", "--stage"); err != nil {
 		t.Fatalf("stage: %v\n%s", err, out)
 	}
 	hup(t, "edge")
@@ -134,7 +134,7 @@ func TestKeysetRotation(t *testing.T) {
 		return false
 	})
 	// -force: the test does not wait max_ttl (1h) between the two steps.
-	if out, err := execIn(t, "edge", "pqproxy", "keys", "rotate", "-dir", "/it/edge/keys", "--promote", "--force"); err != nil {
+	if out, err := execIn(t, "edge", "pquantproxy", "keys", "rotate", "-dir", "/it/edge/keys", "--promote", "--force"); err != nil {
 		t.Fatalf("promote: %v\n%s", err, out)
 	}
 	hup(t, "edge")
@@ -169,7 +169,7 @@ func TestKeysetRootPinning(t *testing.T) {
 		return false
 	})
 	labels := map[string]string{"idp": "keycloak", "result": "rejected_signature"}
-	before := metric(t, "guard-authz-1", "pqproxy_keyset_fetch_total", labels)
+	before := metric(t, "guard-authz-1", "pquantproxy_keyset_fetch_total", labels)
 	kidsBefore := keysetKIDs(t, "guard-authz-1", "keycloak")
 	if len(kidsBefore) == 0 {
 		t.Fatal("guard-authz-1 holds no Keycloak keys")
@@ -182,7 +182,7 @@ func TestKeysetRootPinning(t *testing.T) {
 	})
 	nudge := hupEvery(t, "guard-authz-1")
 	waitFor(t, "guard-authz-1 to reject the rogue key set", 100*time.Second, func() bool {
-		if metric(t, "guard-authz-1", "pqproxy_keyset_fetch_total", labels) > before {
+		if metric(t, "guard-authz-1", "pquantproxy_keyset_fetch_total", labels) > before {
 			return true
 		}
 		nudge()

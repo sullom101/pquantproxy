@@ -7,13 +7,13 @@ cd "$(dirname "$0")/.."
 export GOOS=linux GOARCH=amd64 GOFLAGS=-mod=mod
 gl=./bin/go-licenses
 out=THIRD_PARTY_LICENSES.md
-"$gl" check ./cmd/pqproxy --disallowed_types=forbidden,restricted 2>/dev/null || {
-  echo "licenses: a dependency uses a forbidden or restricted license (such as GPL or AGPL). Run: $gl check ./cmd/pqproxy --disallowed_types=forbidden,restricted" >&2
+"$gl" check ./cmd/pquantproxy --disallowed_types=forbidden,restricted 2>/dev/null || {
+  echo "licenses: a dependency uses a forbidden or restricted license (such as GPL or AGPL). Run: $gl check ./cmd/pquantproxy --disallowed_types=forbidden,restricted" >&2
   exit 1
 }
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-"$gl" report ./cmd/pqproxy --template scripts/licenses/report.md.tpl 2>/dev/null >"$tmp"
+"$gl" report ./cmd/pquantproxy --template scripts/licenses/report.md.tpl 2>/dev/null >"$tmp"
 if [[ "${1:-}" == "--check" ]]; then
   if ! diff -u "$out" "$tmp"; then
     echo "licenses: $out is out of date. Run: make licenses" >&2

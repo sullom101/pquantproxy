@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/awskms/kmstest"
-	"github.com/sullom101/pqproxy/internal/keys/vault/vaulttest"
-	"github.com/sullom101/pqproxy/internal/keys/vaultkv"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/selfsigned"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/awskms/kmstest"
+	"github.com/sullom101/pquantproxy/internal/keys/vault/vaulttest"
+	"github.com/sullom101/pquantproxy/internal/keys/vaultkv"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/selfsigned"
 )
 
 func backendConfig(t *testing.T, td, signer, extra string) string {
@@ -108,11 +108,11 @@ func TestBuildVaultBackends(t *testing.T) {
 
 	// KV.
 	c, _ := vaultClient(cfg.Signer.Vault)
-	kid, _, err := vaultkv.Write(context.Background(), c, "secret", "pqproxy/edge", keys.MLDSA65)
+	kid, _, err := vaultkv.Write(context.Background(), c, "secret", "pquantproxy/edge", keys.MLDSA65)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg = parseCfg(t, td, backendConfig(t, td, fmt.Sprintf(`{type: vault-kv, vault: {%s, kv: {path: pqproxy/edge}}}`, vaultCfg), ""))
+	cfg = parseCfg(t, td, backendConfig(t, td, fmt.Sprintf(`{type: vault-kv, vault: {%s, kv: {path: pquantproxy/edge}}}`, vaultCfg), ""))
 	rt, err = Build(cfg, discard(), Hooks{})
 	if err != nil {
 		t.Fatal(err)

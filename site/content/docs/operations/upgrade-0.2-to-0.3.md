@@ -3,28 +3,28 @@ title: "Upgrade from 0.2 to 0.3"
 weight: 60
 ---
 
-pqproxy 0.3 is a breaking release. The config file has a new format
+pquantproxy 0.3 is a breaking release. The config file has a new format
 (version 2), the countersignature has a new wire format (version 2), one
-process serves one tenant, and `pqkeygen` is replaced by `pqproxy keys`.
+process serves one tenant, and `pqkeygen` is replaced by `pquantproxy keys`.
 This page walks you through the change without blocking logins.
 
 ## What changed
 
 | Area | 0.2 | 0.3 | What you do |
 | --- | --- | --- | --- |
-| Config file | JSON, no version, `tenants` list | YAML or JSON with `version: 2`, an IdP registry (`idps`) and `policy` rules | `pqproxy config migrate` |
+| Config file | JSON, no version, `tenants` list | YAML or JSON with `version: 2`, an IdP registry (`idps`) and `policy` rules | `pquantproxy config migrate` |
 | Tenants | Several tenants per process | One tenant per process | Run one process per tenant; migrate with `-tenant NAME` |
 | Countersignature | Values start with `pqv1.` | Compact JWS, `typ: pqcs+jwt`, `v: 2`; wrapped tokens start with `pqw2.` | Upgrade guards and edges in the order below |
-| Key tool | `pqkeygen` | `pqproxy keys generate`, `rotate`, `list`, `export-public`, `verify`, `copy` | Update scripts |
-| Test certificates | `pqkeygen -tls` | `pqproxy keys generate -tls DIR` | Update scripts |
-| Setup | `pqproxy init -idp/-app/-client` | `pqproxy init edge`, `guard`, `egress`, `quickstart` | Use the new subcommands |
+| Key tool | `pqkeygen` | `pquantproxy keys generate`, `rotate`, `list`, `export-public`, `verify`, `copy` | Update scripts |
+| Test certificates | `pqkeygen -tls` | `pquantproxy keys generate -tls DIR` | Update scripts |
+| Setup | `pquantproxy init -idp/-app/-client` | `pquantproxy init edge`, `guard`, `egress`, `quickstart` | Use the new subcommands |
 | Admin address default | `127.0.0.1:9901` | `127.0.0.1:9090` | The migration keeps the address your file set; update scrapers if you relied on the default |
-| Metrics | JSON at `/debug/vars` (`pq_*` counters) | Prometheus at `/metrics` (`pqproxy_*`) | Update dashboards; see [Metrics and alerts](/docs/operations/metrics-and-alerts/) |
+| Metrics | JSON at `/debug/vars` (`pq_*` counters) | Prometheus at `/metrics` (`pquantproxy_*`) | Update dashboards; see [Metrics and alerts](/docs/operations/metrics-and-alerts/) |
 | Guard `mode: off` | Treated as monitor | A real mode: not checked, outcome `off` | Check any route set to `off` |
 | Distributing keys | Copy public key folders | Copy folders, or publish a key set signed by an SLH-DSA root | Optional; see [Rotation](/docs/keys/rotation/) |
 
 A 0.2 config does not start on 0.3. Among the problems they list,
-`pqproxy run` and `pqproxy check` say "the version is missing" and print
+`pquantproxy run` and `pquantproxy check` say "the version is missing" and print
 the migrate command.
 
 ## Step 1: convert the config
@@ -32,8 +32,8 @@ the migrate command.
 The converter reads a 0.2 JSON file and writes a version 2 file.
 
 ```sh
-pqproxy config migrate -in pqproxy.json -out pqproxy.yaml
-pqproxy check -config pqproxy.yaml
+pquantproxy config migrate -in pquantproxy.json -out pquantproxy.yaml
+pquantproxy check -config pquantproxy.yaml
 ```
 
 - `-out` may end in `.yaml` or `.json`, or be `-` for standard output.
@@ -48,14 +48,14 @@ pqproxy check -config pqproxy.yaml
 refused (exit 2) with the list of tenants:
 
 ```text
-pqproxy config migrate: pqproxy 0.3 runs one tenant per process. This file has 2 tenants (acme, globex). Split it with: pqproxy config migrate -in old.json -tenant <name> -out <name>.yaml
+pquantproxy config migrate: pquantproxy 0.3 runs one tenant per process. This file has 2 tenants (acme, globex). Split it with: pquantproxy config migrate -in old.json -tenant <name> -out <name>.yaml
 ```
 
 Convert each tenant into its own file and run a process for each:
 
 ```sh
-pqproxy config migrate -in pqproxy.json -tenant acme   -out acme.yaml
-pqproxy config migrate -in pqproxy.json -tenant globex -out globex.yaml
+pquantproxy config migrate -in pquantproxy.json -tenant acme   -out acme.yaml
+pquantproxy config migrate -in pquantproxy.json -tenant globex -out globex.yaml
 ```
 
 A tenant without a `name` is called `tenant-1`, `tenant-2` and so on.
@@ -64,7 +64,7 @@ A tenant without a `name` is called `tenant-1`, `tenant-2` and so on.
 
 From a 0.2 tenant with an edge route, guard routes and a key folder, it
 writes (this is the pinned output for the `gateway` example in
-`cmd/pqproxy/testdata/migrate/`):
+`cmd/pquantproxy/testdata/migrate/`):
 
 ```yaml
 version: 2
@@ -121,24 +121,24 @@ The converter prints these as notes. Do them before you go live:
    shows up in logs, metrics, policy rules and the evidence report.
 2. **Split edges and guards** if one process both signs and checks. A
    guard should never hold private keys. Give guards the public keys only:
-   `pqproxy keys export-public -dir keys -out pub`, then point
-   `countersigned_by.keys_dir` at `pub`. `pqproxy check` warns
+   `pquantproxy keys export-public -dir keys -out pub`, then point
+   `countersigned_by.keys_dir` at `pub`. `pquantproxy check` warns
    (`private-keys-in-trust`) until you do.
 3. **Move guard modes into policy rules** when you add more IdPs. A
    route-level `mode` is a rule placed first, so it wins over
    `policy.rules`.
-4. **Check the key folder loads** in 0.3: `pqproxy keys verify -dir keys`.
-   If it does not, create a new key with `pqproxy keys generate -dir keys`
+4. **Check the key folder loads** in 0.3: `pquantproxy keys verify -dir keys`.
+   If it does not, create a new key with `pquantproxy keys generate -dir keys`
    and give guards the new public key before edges sign with it.
 
-Run `pqproxy check -config pqproxy.yaml` until "Problems that stop it from
+Run `pquantproxy check -config pquantproxy.yaml` until "Problems that stop it from
 starting" is empty.
 
 ## Step 2: upgrade without blocking logins
 
 0.3 guards do not accept 0.2 countersignatures. A value that starts with
 `pqv1.` is refused with reason `malformed`, and the guard logs "this is a
-pqproxy 0.2 countersignature; upgrade the edge". So between upgrading a
+pq-auth-proxy 0.2 countersignature; upgrade the edge". So between upgrading a
 guard and upgrading its edge, logins signed by the old edge fail the check.
 
 Do the switch in monitor mode, so those requests pass and are counted:
@@ -148,12 +148,12 @@ flowchart LR
   A["Guards to monitor"] --> B["Upgrade guards"]
   B --> C["Upgrade edges and egress"]
   C --> D["malformed count back to 0"]
-  D --> E["pqproxy enforce, route by route"]
+  D --> E["pquantproxy enforce, route by route"]
 ```
 
 1. **Switch enforcing guard routes to monitor** in the converted file
    (`mode: monitor`), or after the switch with
-   `pqproxy monitor -config pqproxy.yaml -route route-2`.
+   `pquantproxy monitor -config pquantproxy.yaml -route route-2`.
 2. **Upgrade the guards** to 0.3 with the converted config. They accept
    the new format at once.
 3. **Upgrade the edges and egress.** They start sending version 2
@@ -161,15 +161,15 @@ flowchart LR
 4. **Watch** until no more 0.2 values arrive:
 
    ```sh
-   pqproxy coverage -admin http://guard-1:9090,http://guard-2:9090 -window 1h
+   pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090 -window 1h
    ```
 
    Or in Prometheus:
-   `sum(rate(pqproxy_decisions_total{reason="malformed"}[5m]))`.
+   `sum(rate(pquantproxy_decisions_total{reason="malformed"}[5m]))`.
 5. **Enforce again**, one route at a time:
 
    ```sh
-   pqproxy enforce -config pqproxy.yaml -route route-2
+   pquantproxy enforce -config pquantproxy.yaml -route route-2
    ```
 
    It refuses if the guards still saw requests without a valid signature
@@ -183,24 +183,24 @@ token refresh (edge `max_ttl` is 1 h by default).
 
 | Old | New |
 | --- | --- |
-| `pqkeygen -keys DIR` | `pqproxy keys generate -dir DIR` |
-| `pqkeygen -keys DIR -alg ML-DSA-87` | `pqproxy keys generate -dir DIR -alg ML-DSA-87` (later keys: `pqproxy keys rotate --stage -dir DIR -alg ML-DSA-87`) |
-| `pqkeygen -keys DIR -public OUT` | `pqproxy keys export-public -dir DIR -out OUT` |
-| `pqkeygen -tls DIR` | `pqproxy keys generate -dir keys -tls DIR` |
+| `pqkeygen -keys DIR` | `pquantproxy keys generate -dir DIR` |
+| `pqkeygen -keys DIR -alg ML-DSA-87` | `pquantproxy keys generate -dir DIR -alg ML-DSA-87` (later keys: `pquantproxy keys rotate --stage -dir DIR -alg ML-DSA-87`) |
+| `pqkeygen -keys DIR -public OUT` | `pquantproxy keys export-public -dir DIR -out OUT` |
+| `pqkeygen -tls DIR` | `pquantproxy keys generate -dir keys -tls DIR` |
 | `curl http://127.0.0.1:9901/debug/vars` | `curl http://127.0.0.1:9090/metrics` |
-| `pqproxy init -idp ... -app ...` | `pqproxy init edge -dir pq-edge -idp-url URL` and `pqproxy init guard -dir pq-guard -gateway GATEWAY -trust pq-edge/trust-bundle` |
+| `pquantproxy init -idp ... -app ...` | `pquantproxy init edge -dir pq-edge -idp-url URL` and `pquantproxy init guard -dir pq-guard -gateway GATEWAY -trust pq-edge/trust-bundle` |
 
-Single-route container mode (`pqproxy run -role ... -upstream ...`) still
-reads `PQPROXY_<FLAG>` environment variables; a flag on the command line
+Single-route container mode (`pquantproxy run -role ... -upstream ...`) still
+reads `PQUANTPROXY_<FLAG>` environment variables; a flag on the command line
 wins over the variable.
 
 ## If something goes wrong
 
 | Symptom | Fix |
 | --- | --- |
-| `pqproxy run` stops and says "the version is missing" | The file is still 0.2. Run `pqproxy config migrate -in old.json -out pqproxy.yaml` |
+| `pquantproxy run` stops and says "the version is missing" | The file is still 0.2. Run `pquantproxy config migrate -in old.json -out pquantproxy.yaml` |
 | `config migrate` exits 2 with "one tenant per process" | Add `-tenant NAME`, once per tenant |
-| `config migrate` says "this pqproxy 0.2 config was already invalid" | Fix the 0.2 file first; the message says what 0.2 itself would have refused |
-| Denies with reason `malformed` right after upgrading guards | An edge or egress still runs 0.2. Switch the rule to monitor (`pqproxy monitor -config pqproxy.yaml -route NAME`) and upgrade the edge |
+| `config migrate` says "this pq-auth-proxy 0.2 config was already invalid" | Fix the 0.2 file first; the message says what 0.2 itself would have refused |
+| Denies with reason `malformed` right after upgrading guards | An edge or egress still runs 0.2. Switch the rule to monitor (`pquantproxy monitor -config pquantproxy.yaml -route NAME`) and upgrade the edge |
 | Denies with reason `unknown_kid` | The guard does not trust the edge's key for this IdP. Check that `countersigned_by` on the guard points at the edge's public keys or key set; see [Troubleshooting](/docs/operations/troubleshooting/) |
 | Old dashboards are empty | Metrics moved from `/debug/vars` to `/metrics` with new names; see the [metrics reference](/docs/reference/metrics/) |

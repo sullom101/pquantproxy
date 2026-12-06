@@ -32,7 +32,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
 // published maps service addresses to the ports compose publishes.
@@ -52,7 +52,7 @@ var published = map[string]string{
 	"egress:8480":          "127.0.0.1:18480",
 }
 
-// admins are the pqproxy admin servers.
+// admins are the pquantproxy admin servers.
 var admins = map[string]string{
 	"edge":          "http://127.0.0.1:19090",
 	"guard-authz-1": "http://127.0.0.1:19091",
@@ -63,7 +63,7 @@ var admins = map[string]string{
 }
 
 const (
-	realm       = "/realms/pqproxy"
+	realm       = "/realms/pquantproxy"
 	tokenPath   = realm + "/protocol/openid-connect/token"
 	stackDir    = "deploy/compose/integration"
 	credentials = "test-credentials.env"
@@ -99,7 +99,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// waitReady waits until every pqproxy reports ready and Keycloak answers
+// waitReady waits until every pquantproxy reports ready and Keycloak answers
 // through the edge.
 func waitReady(limit time.Duration) error {
 	deadline := time.Now().Add(limit)
@@ -197,7 +197,7 @@ func (r response) deny(t *testing.T) decision.DenyBody {
 	t.Helper()
 	var b decision.DenyBody
 	if err := json.Unmarshal(r.Body, &b); err != nil {
-		t.Fatalf("not a pqproxy deny body (%d): %s", r.Status, r.Body)
+		t.Fatalf("not a pquantproxy deny body (%d): %s", r.Status, r.Body)
 	}
 	return b
 }
@@ -252,7 +252,7 @@ func want(t *testing.T, r response, status int) {
 	}
 }
 
-// wantDeny fails unless the answer is a pqproxy deny with this reason.
+// wantDeny fails unless the answer is a pquantproxy deny with this reason.
 func wantDeny(t *testing.T, r response, status int, reason decision.Reason) {
 	t.Helper()
 	want(t, r, status)
@@ -327,7 +327,7 @@ func demoToken(t *testing.T) tokenResponse {
 // compose runs docker compose against the stack.
 func compose(t *testing.T, args ...string) string {
 	t.Helper()
-	base := []string{"compose", "-p", "pqproxy-it", "-f", filepath.Join(repoRoot, stackDir, "compose.yaml"),
+	base := []string{"compose", "-p", "pquantproxy-it", "-f", filepath.Join(repoRoot, stackDir, "compose.yaml"),
 		"--env-file", filepath.Join(repoRoot, stackDir, credentials)}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -338,12 +338,12 @@ func compose(t *testing.T, args ...string) string {
 	return string(out)
 }
 
-// pqproxyCLI runs the host build of pqproxy (IT_PQPROXY).
-func pqproxyCLI(t *testing.T, env []string, args ...string) (string, error) {
+// pquantproxyCLI runs the host build of pquantproxy (IT_PQUANTPROXY).
+func pquantproxyCLI(t *testing.T, env []string, args ...string) (string, error) {
 	t.Helper()
-	bin := os.Getenv("IT_PQPROXY")
+	bin := os.Getenv("IT_PQUANTPROXY")
 	if bin == "" {
-		t.Fatal("IT_PQPROXY is not set")
+		t.Fatal("IT_PQUANTPROXY is not set")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -406,7 +406,7 @@ func metric(t *testing.T, service, name string, labels map[string]string) float6
 	return sum
 }
 
-// status reads a pqproxy /status.
+// status reads a pquantproxy /status.
 func status(t *testing.T, service string) map[string]any {
 	t.Helper()
 	resp, err := http.Get(admins[service] + "/status") //nolint:noctx // test helper

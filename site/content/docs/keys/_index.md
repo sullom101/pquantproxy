@@ -6,7 +6,7 @@ weight: 60
 An edge or egress signs: it adds a post-quantum countersignature to logins
 and outbound calls. Whoever holds its signing key can sign logins that
 every guard accepts. Where that key lives is the most important security
-choice you make with pqproxy.
+choice you make with pquantproxy.
 
 Guards never hold private keys. They verify with public keys, which they
 get from the edge's signed key set or from a folder you copy to them.
@@ -40,7 +40,7 @@ flowchart TD
 - **No KMS, no Vault Enterprise**: `vault-kv`. The key is in the proxy's
   memory while it runs, but not on disk. Vault audits every read, and
   rotation needs no restart.
-- **A trial**: `local`. `pqproxy check` warns whenever an edge signs with a
+- **A trial**: `local`. `pquantproxy check` warns whenever an edge signs with a
   local key, because anyone who copies the file can sign logins.
 
 Whatever you choose, the key's algorithm must match `signer.algorithm`.
@@ -53,7 +53,7 @@ the algorithm alone unless you have a written reason.
 - At startup the proxy logs `signing key loaded` with the backend, key ID
   and algorithm.
 - `/status` on the admin address shows the same under `signer`.
-- `pqproxy report -status http://edge:9090 ...` lists the signer backend in
+- `pquantproxy report -status http://edge:9090 ...` lists the signer backend in
   the evidence report.
 
 ## The key set and its root
@@ -73,7 +73,7 @@ root's public key and fetch the set every minute.
 
 Each signing call gives up after 2 seconds. The edge then passes the IdP's
 response through unsigned, logs an error and counts
-`pqproxy_countersign_total{result="error"}`. Guards in monitor mode let
+`pquantproxy_countersign_total{result="error"}`. Guards in monitor mode let
 those logins through; guards in enforce mode refuse them until signing
 works again. With `aws-kms` and `fallback_key_id`, two failures in a row
 switch signing to the fallback key for 60 seconds. See

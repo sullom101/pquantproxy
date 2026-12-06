@@ -1,8 +1,8 @@
 //go:build e2e
 
 // Package e2e is the Kubernetes end-to-end test (PLAN Task 9.3). It needs
-// the kind cluster scripts/e2e.sh creates (make e2e): Istio with pqproxy as
-// an ext_authz provider, the Helm chart installed from charts/pqproxy with
+// the kind cluster scripts/e2e.sh creates (make e2e): Istio with pquantproxy as
+// an ext_authz provider, the Helm chart installed from charts/pquantproxy with
 // test/e2e/values.yaml, and the workloads in test/e2e/apps.yaml.
 package e2e
 
@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/coverage"
 )
 
 const (
-	edgeToken = "https://pqproxy-edge.pqproxy.svc.cluster.local:8443/oauth/token" //nolint:gosec // a URL, not a credential
-	idpToken  = "http://demo-idp.e2e.svc.cluster.local:9000/oauth/token"          //nolint:gosec // a URL, not a credential
+	edgeToken = "https://pquantproxy-edge.pquantproxy.svc.cluster.local:8443/oauth/token" //nolint:gosec // a URL, not a credential
+	idpToken  = "http://demo-idp.e2e.svc.cluster.local:9000/oauth/token"                  //nolint:gosec // a URL, not a credential
 	app       = "http://echo-api.e2e.svc.cluster.local:8080/orders"
 )
 
@@ -103,8 +103,8 @@ func guardCoverage(t *testing.T) *coverage.Report {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "kubectl", "--context", env(t, "E2E_KUBE_CONTEXT"), "-n", "pqproxy", //nolint:gosec // fixed test command
-		"port-forward", "svc/pqproxy-guard", "19190:9090")
+	cmd := exec.CommandContext(ctx, "kubectl", "--context", env(t, "E2E_KUBE_CONTEXT"), "-n", "pquantproxy", //nolint:gosec // fixed test command
+		"port-forward", "svc/pquantproxy-guard", "19190:9090")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -144,11 +144,11 @@ func TestEndToEnd(t *testing.T) {
 	done := make(chan counts, 1)
 	go func() { done <- call(t, wrapped, "-for", "30s") }()
 	time.Sleep(5 * time.Second)
-	pod := strings.Fields(kubectl(t, "-n", "pqproxy", "get", "pods", "-l", "app.kubernetes.io/component=guard", "-o", "name"))
+	pod := strings.Fields(kubectl(t, "-n", "pquantproxy", "get", "pods", "-l", "app.kubernetes.io/component=guard", "-o", "name"))
 	if len(pod) < 3 {
 		t.Fatalf("want 3 guard pods, got %v", pod)
 	}
-	kubectl(t, "-n", "pqproxy", "delete", pod[0], "--wait=false")
+	kubectl(t, "-n", "pquantproxy", "delete", pod[0], "--wait=false")
 	res := <-done
 	if res.Status["200"] != res.Sent {
 		t.Fatalf("requests failed while a guard pod was deleted: %+v", res)
@@ -156,8 +156,8 @@ func TestEndToEnd(t *testing.T) {
 	t.Logf("%d requests during the guard restart, all 200", res.Sent)
 
 	// Switch to enforce with helm upgrade; the guards reload the ConfigMap.
-	out, err := run(t, env(t, "E2E_HELM"), "--kube-context", env(t, "E2E_KUBE_CONTEXT"), "-n", "pqproxy", "upgrade", "pqproxy",
-		filepath.Join(root, "charts", "pqproxy"), "--reuse-values", "--set", "policy.default.mode=enforce", "--wait")
+	out, err := run(t, env(t, "E2E_HELM"), "--kube-context", env(t, "E2E_KUBE_CONTEXT"), "-n", "pquantproxy", "upgrade", "pquantproxy",
+		filepath.Join(root, "charts", "pquantproxy"), "--reuse-values", "--set", "policy.default.mode=enforce", "--wait")
 	if err != nil {
 		t.Fatalf("helm upgrade: %v\n%s", err, out)
 	}
@@ -180,7 +180,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("unsigned requests after enforce: %+v", res)
 	}
 
-	// pqproxy coverage shows the change: denials for demo now.
+	// pquantproxy coverage shows the change: denials for demo now.
 	var denied, pq int64
 	for _, row := range guardCoverage(t).Windows[coverage.WindowStart] {
 		if row.IDP != "demo" {
@@ -207,8 +207,8 @@ func TestEnvoyGateway(t *testing.T) {
 		t.Skip("set E2E_ENVOY_GATEWAY=1 to run the Envoy Gateway variant")
 	}
 	out := kubectl(t, "get", "securitypolicies.gateway.envoyproxy.io", "-A", "-o", "name")
-	if !strings.Contains(out, "pqproxy-echo-eg") {
-		t.Fatalf("no pqproxy SecurityPolicy rendered by the chart: %s", out)
+	if !strings.Contains(out, "pquantproxy-echo-eg") {
+		t.Fatalf("no pquantproxy SecurityPolicy rendered by the chart: %s", out)
 	}
 	// The chart must not also give the Envoy Gateway-only entry an Istio policy.
 	if out := kubectl(t, "get", "authorizationpolicies.security.istio.io", "-A", "-o", "name"); strings.Contains(out, "echo-eg") {

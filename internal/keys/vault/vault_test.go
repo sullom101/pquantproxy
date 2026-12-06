@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/keys/vault"
-	"github.com/sullom101/pqproxy/internal/keys/vault/vaulttest"
+	"github.com/sullom101/pquantproxy/internal/keys/vault"
+	"github.com/sullom101/pquantproxy/internal/keys/vault/vaulttest"
 )
 
 func file(t *testing.T, content string) string {
@@ -49,7 +49,7 @@ func TestLoginMethods(t *testing.T) {
 	if err := get(tok); err != nil {
 		t.Fatal(err)
 	}
-	k8s, err := vault.New(vault.Options{Address: f.URL, Method: "kubernetes", Role: "pqproxy", JWTFile: file(t, vaulttest.JWT), Now: clk.now})
+	k8s, err := vault.New(vault.Options{Address: f.URL, Method: "kubernetes", Role: "pquantproxy", JWTFile: file(t, vaulttest.JWT), Now: clk.now})
 	if err != nil {
 		t.Fatal(err)
 	}

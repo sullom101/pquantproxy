@@ -15,15 +15,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/keys/local"
-	"github.com/sullom101/pqproxy/internal/keyset"
-	"github.com/sullom101/pqproxy/internal/native"
-	"github.com/sullom101/pqproxy/internal/policy"
-	"github.com/sullom101/pqproxy/internal/pqtls"
-	"github.com/sullom101/pqproxy/internal/upstream"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys/local"
+	"github.com/sullom101/pquantproxy/internal/keyset"
+	"github.com/sullom101/pquantproxy/internal/native"
+	"github.com/sullom101/pquantproxy/internal/policy"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/upstream"
 )
 
 // Runtime is everything built from one config: the request router, the
@@ -282,7 +282,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 				}
 				efb = nil
 				if es, err = store.SignerFor(keys.Algorithm(r.CountersignAlgorithm)); err != nil {
-					return nil, fmt.Errorf("route %q countersign_algorithm: %w. Create one with: pqproxy keys generate -dir %s -alg %s", r.Name, err, c.Signer.Local.Dir, r.CountersignAlgorithm)
+					return nil, fmt.Errorf("route %q countersign_algorithm: %w. Create one with: pquantproxy keys generate -dir %s -alg %s", r.Name, err, c.Signer.Local.Dir, r.CountersignAlgorithm)
 				}
 			}
 			h = NewEgress(EgressConfig{
@@ -396,7 +396,7 @@ func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result s
 				return nil, nil, nil, nil, fmt.Errorf("IDP %q countersigned_by.keys_dir: %w", d.Name, err)
 			}
 			if st.HasPrivate() {
-				log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pqproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
+				log.Warn("a trusted key folder holds private signing keys; give guards public keys only (pquantproxy keys export-public)", "idp", d.Name, "keys_dir", cb.KeysDir)
 			}
 			var pks []keys.PublicKey
 			for _, pk := range st.Keys() {
@@ -443,9 +443,9 @@ func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result s
 }
 
 // DefaultCacheDir is where fetched key sets are cached when cache_dir is not
-// set: /var/lib/pqproxy if it exists and is writable, else ./cache.
+// set: /var/lib/pquantproxy if it exists and is writable, else ./cache.
 func DefaultCacheDir() string {
-	const sys = "/var/lib/pqproxy"
+	const sys = "/var/lib/pquantproxy"
 	if fi, err := os.Stat(sys); err == nil && fi.IsDir() {
 		if f, err := os.CreateTemp(sys, ".probe-*"); err == nil {
 			_ = f.Close()
@@ -485,7 +485,7 @@ func (rt *Runtime) loadPublisher(ctx context.Context, c *config.Config, ss *sign
 		rt.static = st.Set
 		if ss != nil {
 			if active := ss.primary.KID(); !slices.ContainsFunc(st.Set.Payload.Keys, func(k keyset.Key) bool { return k.KID == active }) {
-				log.Warn("the pre-signed key set does not list the active signing key, so guards that use it will refuse new logins; sign a new one with pqproxy root sign", "file", p.Root.File, "active", active)
+				log.Warn("the pre-signed key set does not list the active signing key, so guards that use it will refuse new logins; sign a new one with pquantproxy root sign", "file", p.Root.File, "active", active)
 			}
 		}
 		return nil

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 var allow = []string{"ML-DSA-65", "ML-DSA-44"}

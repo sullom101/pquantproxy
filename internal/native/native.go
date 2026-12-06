@@ -1,5 +1,5 @@
 // Package native verifies access tokens that an identity provider signs
-// with ML-DSA itself (JOSE algorithms from RFC 9964), so no pqproxy edge
+// with ML-DSA itself (JOSE algorithms from RFC 9964), so no pquantproxy edge
 // is needed in front of that IdP.
 //
 // What it trusts: the IdP's JWKS, fetched over TLS from the jwks_uri in
@@ -28,9 +28,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/internal/jose"
-	"github.com/sullom101/pqproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/internal/jose"
+	"github.com/sullom101/pquantproxy/internal/keys"
 )
 
 // Limits and timings.

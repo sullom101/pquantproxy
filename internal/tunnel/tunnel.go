@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
 )
 
 var mConns = expvar.NewMap("pq_tunnel_connections")

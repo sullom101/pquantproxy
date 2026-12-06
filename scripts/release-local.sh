@@ -83,26 +83,26 @@ if ! $docker_up; then
 fi
 arch=$(go env GOARCH)
 ctx=$(mktemp -d)
-reg=pqproxy-release-local-registry
+reg=pquantproxy-release-local-registry
 trap 'rm -rf "$ctx"; docker rm -f "$reg" >/dev/null 2>&1 || true' EXIT
-bin=$(find "$dist" -path "*pqproxy_linux_${arch}*" -name pqproxy -type f | head -1)
+bin=$(find "$dist" -path "*pquantproxy_linux_${arch}*" -name pquantproxy -type f | head -1)
 mkdir -p "$ctx/linux/$arch"
-cp "$bin" "$ctx/linux/$arch/pqproxy"
+cp "$bin" "$ctx/linux/$arch/pquantproxy"
 docker run -d --rm --name "$reg" -p 127.0.0.1:5005:5000 \
   registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e >/dev/null
-img=127.0.0.1:5005/pqproxy:snapshot
+img=127.0.0.1:5005/pquantproxy:snapshot
 docker build -q --load --platform "linux/$arch" -f Dockerfile.release -t "$img" "$ctx" >/dev/null
 docker push -q "$img" >/dev/null
 # Ask the registry for the digest it stores. The engine's RepoDigests can
 # differ: Podman re-encodes the image when it pushes.
 accept='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
-sum=$(curl -fsSI -H "Accept: $accept" "http://127.0.0.1:5005/v2/pqproxy/manifests/snapshot" |
+sum=$(curl -fsSI -H "Accept: $accept" "http://127.0.0.1:5005/v2/pquantproxy/manifests/snapshot" |
   tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" {print $2}')
 if [ -z "$sum" ]; then
   echo "release-local: the local registry did not return a digest for $img" >&2
   exit 1
 fi
-digest=127.0.0.1:5005/pqproxy@$sum
+digest=127.0.0.1:5005/pquantproxy@$sum
 COSIGN_PASSWORD="" cosign sign --yes --key "$keys/cosign.key" --signing-config "$sc" "$digest" >/dev/null
 cosign verify --key "$keys/cosign.pub" --insecure-ignore-tlog=true "$digest" >/dev/null
 echo "release-local: image $digest is signed and verifies"

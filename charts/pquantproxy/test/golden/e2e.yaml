@@ -1,0 +1,427 @@
+---
+# Source: pquantproxy/templates/edge-pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pquantproxy-edge
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: edge
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pquantproxy
+      app.kubernetes.io/instance: pquantproxy
+      app.kubernetes.io/component: edge
+---
+# Source: pquantproxy/templates/guard-pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pquantproxy-guard
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pquantproxy
+      app.kubernetes.io/instance: pquantproxy
+      app.kubernetes.io/component: guard
+---
+# Source: pquantproxy/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pquantproxy
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+---
+# Source: pquantproxy/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pquantproxy-config
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  guard.yaml: |
+    # Rendered by the pquantproxy Helm chart. To use your own file instead:
+    #   helm upgrade ... --set-file config=pquantproxy.yaml
+    version: 2
+    profile: default
+    admin: 0.0.0.0:9090
+    drain_delay: 5s
+    reload_interval: 10s
+    authz:
+      grpc_listen: 0.0.0.0:9191
+      http_listen: 0.0.0.0:8080
+      trusted_proxies: ["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]
+    idps: [{"countersigned_by":{"ca":"/etc/pquantproxy/trust/ca.pem","keyset_url":"https://pquantproxy-edge.pquantproxy.svc.cluster.local:8443/.well-known/pquantproxy/keyset","roots":["/etc/pquantproxy/trust/root.jwk"]},"issuers":["http://demo-idp.e2e.svc.cluster.local:9000"],"name":"demo"}]
+    policy: {"default":{"mode":"monitor"},"rules":[]}
+    decision_log: {path: stdout}
+    routes: [{name: default, role: guard, front: authz}]
+  edge.yaml: |
+    # Rendered by the pquantproxy Helm chart (edge).
+    version: 2
+    profile: default
+    admin: 0.0.0.0:9090
+    listen: 0.0.0.0:8443
+    drain_delay: 5s
+    reload_interval: 10s
+    tls: {certificates: [{cert: /etc/pquantproxy/tls/tls.crt, key: /etc/pquantproxy/tls/tls.key}]}
+    signer: {type: local, local: {dir: /var/run/pquantproxy/keys}}
+    keyset:
+      publish:
+        root: {type: local, dir: /var/run/pquantproxy/root}
+    idps: [{name: "demo"}]
+    decision_log: {path: stdout}
+    routes:
+      - name: edge
+        role: edge
+        idp: "demo"
+        upstreams: ["http://demo-idp.e2e.svc.cluster.local:9000"]
+---
+# Source: pquantproxy/templates/edge-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pquantproxy-edge
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: edge
+spec:
+  selector:
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/component: edge
+  ports:
+    - {name: https, port: 8443, targetPort: https}
+    - {name: admin, port: 9090, targetPort: admin}
+---
+# Source: pquantproxy/templates/guard-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: pquantproxy-guard
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  selector:
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/component: guard
+  ports:
+    - {name: grpc, port: 9191, targetPort: grpc, appProtocol: grpc}
+    - {name: http, port: 8080, targetPort: http}
+    - {name: admin, port: 9090, targetPort: admin}
+---
+# Source: pquantproxy/templates/edge-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pquantproxy-edge
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: edge
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pquantproxy
+      app.kubernetes.io/instance: pquantproxy
+      app.kubernetes.io/component: edge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pquantproxy
+        app.kubernetes.io/instance: pquantproxy
+        app.kubernetes.io/component: edge
+      annotations:
+        checksum/config-shape: 354f037799b2499b4396fe765a552c0d97de5b36b139f319ef57a4a85dddb63e
+    spec:
+      serviceAccountName: pquantproxy
+      automountServiceAccountToken: false
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      
+      # Kubernetes mounts Secrets readable by a group, which pquantproxy refuses
+      # for private keys. Copy them to a private folder first.
+      initContainers:
+        - name: copy-keys
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [keys, copy, -from, /etc/pquantproxy/secret-keys, -dir, /var/run/pquantproxy/keys]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: secret-keys, mountPath: /etc/pquantproxy/secret-keys, readOnly: true}
+            - {name: run, mountPath: /var/run/pquantproxy}
+        - name: copy-root
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [keys, copy, -from, /etc/pquantproxy/root, -dir, /var/run/pquantproxy/root]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: root, mountPath: /etc/pquantproxy/root, readOnly: true}
+            - {name: run, mountPath: /var/run/pquantproxy}
+      containers:
+        - name: edge
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [run, -config, /etc/pquantproxy/config/edge.yaml]
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: admin, containerPort: 9090}
+          env:
+            
+            - name: PQUANTPROXY_MEMORY_LIMIT_MIB
+              valueFrom:
+                resourceFieldRef: {resource: limits.memory, divisor: 1Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            failureThreshold: 3
+          
+          lifecycle:
+            # Leave the Service endpoints before draining starts.
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
+            - {name: tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
+            - {name: run, mountPath: /var/run/pquantproxy}
+      volumes:
+        - name: config
+          configMap: {name: pquantproxy-config}
+        - name: tls
+          secret: {secretName: pquantproxy-e2e-tls}
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: root
+          secret: {secretName: pquantproxy-e2e-root}
+        - name: secret-keys
+          secret: {secretName: pquantproxy-e2e-keys}
+---
+# Source: pquantproxy/templates/guard-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pquantproxy-guard
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: guard
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pquantproxy
+      app.kubernetes.io/instance: pquantproxy
+      app.kubernetes.io/component: guard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pquantproxy
+        app.kubernetes.io/instance: pquantproxy
+        app.kubernetes.io/component: guard
+      annotations:
+        # Restart only when the shape of the config changes. Mode changes
+        # (monitor, enforce, off) are picked up by hot reload of the
+        # ConfigMap volume, without a restart.
+        checksum/config-shape: 354f037799b2499b4396fe765a552c0d97de5b36b139f319ef57a4a85dddb63e
+    spec:
+      serviceAccountName: pquantproxy
+      automountServiceAccountToken: false
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      
+      containers:
+        - name: guard
+          image: pquantproxy:dev
+          imagePullPolicy: Never
+          args: [run, -config, /etc/pquantproxy/config/guard.yaml]
+          ports:
+            - {name: grpc, containerPort: 9191}
+            - {name: http, containerPort: 8080}
+            - {name: admin, containerPort: 9090}
+          env:
+            
+            - name: PQUANTPROXY_MEMORY_LIMIT_MIB
+              valueFrom:
+                resourceFieldRef: {resource: limits.memory, divisor: 1Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            failureThreshold: 3
+          
+          lifecycle:
+            # Leave the Service endpoints before draining starts.
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
+            - {name: cache, mountPath: /var/lib/pquantproxy}
+            - {name: trust, mountPath: /etc/pquantproxy/trust, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: pquantproxy-config}
+        - name: cache
+          emptyDir: {sizeLimit: 64Mi}
+        - name: trust
+          secret: {secretName: pquantproxy-e2e-trust}
+---
+# Source: pquantproxy/templates/egress-sidecar-snippet.txt
+# pquantproxy egress runs as a sidecar in your own pods, beside a client that
+# calls out (for example a SCIM provisioner). It is not installed by this
+# chart. Add a container like this to the client's pod and point the client
+# at http://127.0.0.1:8480:
+#
+#   - name: pquantproxy-egress
+#     image: ghcr.io/sullom101/pquantproxy:<version>
+#     args: [run, -role, egress, -listen, "127.0.0.1:8480", -upstream, "https://scim.partner.example", -keys, /etc/pquantproxy/keys]
+#     securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, runAsNonRoot: true, capabilities: {drop: [ALL]}}
+---
+# Source: pquantproxy/templates/istio-authorizationpolicy.yaml
+# Send requests for echo-api to the pquantproxy guards (Istio ext_authz).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pquantproxy-echo-api
+  namespace: e2e
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app: echo-api
+  action: CUSTOM
+  provider:
+    name: pquantproxy
+  rules:
+    - {}
+---
+# Source: pquantproxy/templates/tests/test-readyz.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pquantproxy-test-readyz
+  labels:
+    helm.sh/chart: pquantproxy-0.3.0
+    app.kubernetes.io/name: pquantproxy
+    app.kubernetes.io/instance: pquantproxy
+    app.kubernetes.io/version: "0.3.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsGroup: 65532
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: readyz
+      image: pquantproxy:dev
+      imagePullPolicy: Never
+      args: [probe, -url, "http://pquantproxy-guard:9090/readyz"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true

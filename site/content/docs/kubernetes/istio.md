@@ -3,10 +3,10 @@ title: "Istio with the Helm chart"
 weight: 10
 ---
 
-With Istio, the app's sidecar asks the pqproxy guards about each request
+With Istio, the app's sidecar asks the pquantproxy guards about each request
 over gRPC (`ext_authz`). Two pieces wire it up:
 
-1. An **extension provider** named `pqproxy` in Istio's mesh config. This is
+1. An **extension provider** named `pquantproxy` in Istio's mesh config. This is
    cluster-wide, so the chart cannot set it; you add it once.
 2. An **AuthorizationPolicy** with `action: CUSTOM` for each app. The chart
    renders one per entry in `policies` when `istio.enabled` is true.
@@ -19,7 +19,7 @@ requests, and a `helm upgrade` from monitor to enforce.
 ```mermaid
 flowchart LR
   C[Client pod] --> S[App sidecar]
-  S -- "ext_authz gRPC :9191" --> G[pqproxy-guard]
+  S -- "ext_authz gRPC :9191" --> G[pquantproxy-guard]
   G -- "allow / deny" --> S
   S --> A[App]
 ```
@@ -31,14 +31,14 @@ idps:
   - name: corp
     issuers: ["https://login.example.com"]
     countersigned_by:
-      keyset_url: https://edge.example.com/.well-known/pqproxy/keyset
-      roots: [/etc/pqproxy/trust/root.jwk]
-trust: {secretName: pqproxy-trust}
+      keyset_url: https://edge.example.com/.well-known/pquantproxy/keyset
+      roots: [/etc/pquantproxy/trust/root.jwk]
+trust: {secretName: pquantproxy-trust}
 policy:
   default: {mode: monitor}
 istio:
   enabled: true
-  provider: pqproxy        # the extension provider name in meshConfig
+  provider: pquantproxy        # the extension provider name in meshConfig
 policies:
   - name: orders
     namespace: shop
@@ -54,14 +54,14 @@ Each `policies` entry takes:
 
 | Field | What it does |
 | --- | --- |
-| `name` | The policy is named `pqproxy-<name>` |
+| `name` | The policy is named `pquantproxy-<name>` |
 | `namespace` | The app's namespace (default: the release namespace) |
 | `selector` | The app's pod labels. Leave it out to cover every pod in the namespace |
 | `paths` | Only these paths are sent to the guards |
 | `notPaths` | These paths are not sent to the guards (health checks, for example) |
 
 ```sh
-helm install pqproxy ./charts/pqproxy -n pqproxy --create-namespace -f my-values.yaml
+helm install pquantproxy ./charts/pquantproxy -n pquantproxy --create-namespace -f my-values.yaml
 ```
 
 ## 2. The extension provider
@@ -72,9 +72,9 @@ name and the right `failOpen` value for your rules:
 ```yaml
 meshConfig:
   extensionProviders:
-    - name: pqproxy
+    - name: pquantproxy
       envoyExtAuthzGrpc:
-        service: pqproxy-guard.pqproxy.svc.cluster.local
+        service: pquantproxy-guard.pquantproxy.svc.cluster.local
         port: 9191
         timeout: 200ms
         failOpen: true      # the notes print false once any rule enforces
@@ -93,7 +93,7 @@ policies:
     forms: true
 ```
 
-That AuthorizationPolicy then uses a second provider, `pqproxy-forms`, and
+That AuthorizationPolicy then uses a second provider, `pquantproxy-forms`, and
 the install notes print its entry for `meshConfig.extensionProviders`. It
 adds:
 
@@ -116,9 +116,9 @@ spec:
   profile: minimal
   meshConfig:
     extensionProviders:
-      - name: pqproxy
+      - name: pquantproxy
         envoyExtAuthzGrpc:
-          service: pqproxy-guard.pqproxy.svc.cluster.local
+          service: pquantproxy-guard.pquantproxy.svc.cluster.local
           port: 9191
           timeout: 200ms
 ```
@@ -131,7 +131,7 @@ For the `orders` entry above:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: pqproxy-orders
+  name: pquantproxy-orders
   namespace: shop
 spec:
   selector:
@@ -139,7 +139,7 @@ spec:
       app: orders
   action: CUSTOM
   provider:
-    name: pqproxy
+    name: pquantproxy
   rules:
     - to:
         - operation:
@@ -152,7 +152,7 @@ the selected pods goes to the guards.
 ## Switching to enforce
 
 ```sh
-helm upgrade pqproxy ./charts/pqproxy -n pqproxy --reuse-values --set policy.default.mode=enforce
+helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy --reuse-values --set policy.default.mode=enforce
 ```
 
 The guards reload the ConfigMap without a restart. Then update the mesh
@@ -167,8 +167,8 @@ Requests must pass through the app's sidecar to be checked. A
 inside the mesh. The guards' admin port is fine to port-forward:
 
 ```sh
-kubectl -n pqproxy port-forward svc/pqproxy-guard 9090:9090
-pqproxy coverage -admin http://127.0.0.1:9090
+kubectl -n pquantproxy port-forward svc/pquantproxy-guard 9090:9090
+pquantproxy coverage -admin http://127.0.0.1:9090
 ```
 
 ## What can go wrong

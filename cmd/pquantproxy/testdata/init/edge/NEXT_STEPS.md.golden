@@ -1,0 +1,16 @@
+# Next steps
+
+1. Check the config: pquantproxy check -config <dir>/pquantproxy.yaml
+
+2. Start it: pquantproxy run -config <dir>/pquantproxy.yaml
+
+3. Send login traffic to this proxy (it listens on :443) instead of straight to http://127.0.0.1:8080: point DNS or your load balancer at it, and make sure the identity provider itself is not reachable from outside.
+
+4. Copy trust-bundle to each guard and run: pquantproxy init guard -trust <that folder> ... Guards fetch this edge's public keys from https://login.example.com/.well-known/pquantproxy/keyset.
+
+5. The signing key is a file in keys/. That is fine for a trial. Before production, move it to AWS KMS or Vault (see https://github.com/sullom101/pquantproxy/blob/main/site/content/docs/keys/_index.md): anyone who copies the file can sign logins.
+
+6. Before real traffic, replace the self-signed certificate: set cert and key under tls.certificates to your real ones. Then remove ca from the guards' countersigned_by.
+
+7. Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pquantproxy root sign, and serve the file with keyset.publish.root.file (see https://github.com/sullom101/pquantproxy/blob/main/site/content/docs/keys/root-ceremony.md).
+

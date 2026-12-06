@@ -3,7 +3,7 @@ title: "Sizing"
 weight: 50
 ---
 
-How much CPU pqproxy's signature work needs, so you can size edges and
+How much CPU pquantproxy's signature work needs, so you can size edges and
 guards. All numbers come from `go test -bench` on one core and are a guide,
 not a promise: measure on your own hardware before you commit to a size.
 
@@ -35,10 +35,10 @@ Commands: `go test -run '^$' -bench . ./internal/keys/ ./internal/policy/ ./inte
 
 ## A running guard under load
 
-`pqproxy bench-authz` (a hidden command for load tests) sends ext_authz
+`pquantproxy bench-authz` (a hidden command for load tests) sends ext_authz
 checks to a running guard at a fixed rate and reports latency. Latency is
 counted from when each check was due, so a guard that falls behind shows
-it. Here one `pqproxy run` guard with an enforce route answered checks
+it. Here one `pquantproxy run` guard with an enforce route answered checks
 over gRPC on the same machine, each with a wrapped ML-DSA-65 token:
 
 | Rate | Checks | Answers | p50 | p95 | p99 | Max |
@@ -48,7 +48,7 @@ over gRPC on the same machine, each with a wrapped ML-DSA-65 token:
 | 2,000/s for 10 s, unsigned tokens | 20,000 | all denied | 0.22 ms | 0.28 ms | 0.45 ms | 5.5 ms |
 
 ```bash
-pqproxy bench-authz -target :9191 -rps 2000 -duration 30s \
+pquantproxy bench-authz -target :9191 -rps 2000 -duration 30s \
   -host api.example.com -header "Authorization: Bearer $TOKEN"
 ```
 
@@ -60,7 +60,7 @@ check failed or the guard could not keep up.
 
 The test suite checks that an in-process guard answers ext_authz checks
 with a p99 under 2 ms at 1,000 checks per second
-(`go test ./cmd/pqproxy/loadtest -run LatencyBudget`; skipped with
+(`go test ./cmd/pquantproxy/loadtest -run LatencyBudget`; skipped with
 `-short` and under the race detector).
 
 ### Rule of thumb
@@ -71,7 +71,7 @@ least two guards (three with the Helm chart) so one can restart.
 
 ## SLH-DSA (key-set roots and break-glass routes)
 
-SLH-DSA signs very slowly by design. pqproxy uses it only where signatures
+SLH-DSA signs very slowly by design. pquantproxy uses it only where signatures
 are rare: the root that signs key sets, and back-channel routes you choose to
 protect with it. Do not put it on a busy login path.
 

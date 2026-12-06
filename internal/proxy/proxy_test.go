@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/config"
-	"github.com/sullom101/pqproxy/internal/countersign"
-	"github.com/sullom101/pqproxy/internal/demo"
-	"github.com/sullom101/pqproxy/internal/keys"
-	"github.com/sullom101/pqproxy/internal/pqtls"
-	"github.com/sullom101/pqproxy/internal/upstream"
+	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/countersign"
+	"github.com/sullom101/pquantproxy/internal/demo"
+	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/pqtls"
+	"github.com/sullom101/pquantproxy/internal/upstream"
 )
 
 type stack struct {
@@ -399,13 +399,13 @@ func getURL(t *testing.T, c *http.Client, u string) (*http.Response, error) {
 func TestTokenPathMatcher(t *testing.T) {
 	m := tokenPathMatcher(config.DefaultTokenPaths)
 	for path, want := range map[string]bool{
-		"/protocol/openid-connect/token":                   true,
-		"/realms/pqproxy/protocol/openid-connect/token":    true, // Keycloak
-		"/contoso.onmicrosoft.com/oauth2/v2.0/token":       true, // Entra ID
-		"/oauth2/default/v1/token":                         true, // Okta
-		"/oauth/token":                                     true, // Auth0
-		"/realms/pqproxy/protocol/openid-connect/userinfo": false,
-		"/realms/pqproxy/protocol/openid-connect/tokens":   false,
+		"/protocol/openid-connect/token":                       true,
+		"/realms/pquantproxy/protocol/openid-connect/token":    true, // Keycloak
+		"/contoso.onmicrosoft.com/oauth2/v2.0/token":           true, // Entra ID
+		"/oauth2/default/v1/token":                             true, // Okta
+		"/oauth/token":                                         true, // Auth0
+		"/realms/pquantproxy/protocol/openid-connect/userinfo": false,
+		"/realms/pquantproxy/protocol/openid-connect/tokens":   false,
 		"/mytoken": false,
 		"/":        false,
 	} {

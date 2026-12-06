@@ -1,0 +1,55 @@
+{{- if and .Values.monitoring.prometheusRule (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "pquantproxy.fullname" . }}
+  labels:
+    {{- include "pquantproxy.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: pquantproxy
+      rules:
+        - alert: PquantproxyGuardsDown
+          # The ServiceMonitor's job label is the Service name, so edges
+          # don't count as guards.
+          expr: sum(up{job="{{ include "pquantproxy.fullname" . }}-guard", namespace="{{ .Release.Namespace }}"}) < 2
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: Fewer than 2 pquantproxy guards are up.
+            description: With enforce, logins fail when no guard answers. Check the pods and their logs.
+        - alert: PquantproxyKeysetStale
+          expr: max by (idp) (pquantproxy_keyset_age_seconds) > 3600
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "A guard has not refreshed the key set for {{ "{{ $labels.idp }}" }} for over an hour."
+            description: The guard keeps using the last good key set. Check that it can reach the edge's key-set URL (/status shows last_error).
+        - alert: PquantproxyDecisionLogDropping
+          expr: sum(rate(pquantproxy_decision_log_dropped_total[5m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: pquantproxy is dropping decision log lines.
+            description: The log disk is full or slow. Deciding is not affected, but the evidence report will have gaps.
+        - alert: PquantproxyConfigReloadFailing
+          expr: increase(pquantproxy_config_reloads_total{result="error"}[15m]) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: A pquantproxy config change was refused; the old config keeps running.
+            description: Run pquantproxy check -config on the new file, or read last_reload_error in /status.
+        - alert: PquantproxyCountersignErrors
+          expr: sum(rate(pquantproxy_countersign_total{result="error"}[5m])) > 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: The edge cannot sign.
+            description: New logins pass unsigned and are blocked at enforcing guards. Check the signer (KMS or Vault) and its credentials.
+        - alert: PquantproxyDenySpike
+          expr: sum(rate(pquantproxy_decisions_total{decision="deny"}[5m])) > 1
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: More than one login a second is being blocked.
+            description: Look at the reasons with pquantproxy coverage, or the decision log. A spike right after enforcing usually means a client still sends unsigned tokens.
+{{- end }}

@@ -3,11 +3,11 @@ title: "Scan"
 weight: 70
 ---
 
-`pqproxy scan` checks an identity provider and the apps behind it for
+`pquantproxy scan` checks an identity provider and the apps behind it for
 post-quantum readiness, before you deploy anything. It tells you how the
 IdP signs tokens and SAML assertions, which TLS key exchange each host
 accepts, and (if you ask) whether each app accepts the larger headers
-countersignatures make. It ends with a short list of what a pqproxy
+countersignatures make. It ends with a short list of what a pquantproxy
 rollout there needs, and can write a CycloneDX 1.6 cryptography bill of
 materials (CBOM).
 
@@ -18,7 +18,7 @@ password are refused.
 ## Run it
 
 ```sh
-pqproxy scan -issuer https://login.example.com/realms/corp \
+pquantproxy scan -issuer https://login.example.com/realms/corp \
   -endpoint https://api.example.com \
   -cbom crypto.cdx.json
 ```
@@ -61,7 +61,7 @@ SLH-DSA-SHAKE-128s (about 13.7 KB); it says so as INFO.
 
 ## Sample output
 
-This is the pinned test output (`cmd/pqproxy/testdata/scan/report.golden`)
+This is the pinned test output (`cmd/pquantproxy/testdata/scan/report.golden`)
 for an IdP that signs with RS256 and an app with no post-quantum key
 exchange and an 8 KB header limit. Host names are replaced with
 placeholders.
@@ -83,9 +83,9 @@ https://<idp>/realms/corp
   WARN  The largest test header accepted was 7 KB. Too small for ML-DSA-65 (about 7.8 KB), ML-DSA-87 (about 9.5 KB).
   INFO  SLH-DSA-SHAKE-128s needs about 13.7 KB, more than the largest test header (11 KB). If you use it, make sure the limit is at least 32k.
 
-What a pqproxy rollout here needs
-  1. Put a pqproxy edge in front of the identity provider so its tokens get a post-quantum (ML-DSA) countersignature: pqproxy init edge. The identity provider itself does not change.
-  2. Turn on X25519MLKEM768 key exchange on the TLS server for <api> (Go 1.24+, OpenSSL 3.5+ and current browsers support it), or put pqproxy's TLS listener in front.
+What a pquantproxy rollout here needs
+  1. Put a pquantproxy edge in front of the identity provider so its tokens get a post-quantum (ML-DSA) countersignature: pquantproxy init edge. The identity provider itself does not change.
+  2. Turn on X25519MLKEM768 key exchange on the TLS server for <api> (Go 1.24+, OpenSSL 3.5+ and current browsers support it), or put pquantproxy's TLS listener in front.
   3. Raise the request header limit to 16k on <api> (32k if you use SLH-DSA). NGINX: large_client_header_buffers 4 16k; Envoy's default of 60 KB is enough.
 
 Wrote the cryptography bill of materials (CycloneDX 1.6, 9 cryptographic assets) to <bom>.
@@ -105,7 +105,7 @@ What it contains:
 
 | Part | Content |
 | --- | --- |
-| `metadata` | Timestamp and the tool (`pqproxy` and its version) |
+| `metadata` | Timestamp and the tool (`pquantproxy` and its version) |
 | `services` | One per scanned target (`bom-ref` `service:<url>`), with its endpoint URL |
 | `components` | One `cryptographic-asset` per algorithm, certificate and TLS protocol found |
 | `dependencies` | Links from each service to the assets it uses, from certificates to their algorithms, and from each TLS protocol to its groups |
@@ -163,7 +163,7 @@ give the same document, apart from the serial number and timestamp.
 ## Use it in CI
 
 ```sh
-pqproxy scan -issuer https://login.example.com/realms/corp -json \
+pquantproxy scan -issuer https://login.example.com/realms/corp -json \
   | jq -e '[.rows[] | select(.check=="tls" and .status=="WARN")] | length == 0'
 ```
 
@@ -176,7 +176,7 @@ The JSON has `rows` (each with `target`, `check`, `status`, `text`),
   log in, so it cannot see tokens or assertions themselves.
 - Run it from a host that reaches the targets the way clients do. A
   proxy in between can change the TLS results.
-- The FIPS build (`pqproxy-fips`) cannot offer X25519 on its own, so a
+- The FIPS build (`pquantproxy-fips`) cannot offer X25519 on its own, so a
   server that accepts only X25519 shows as "Could not check". Scan with
   the standard build.
 - `-probe-headers` sends real requests with a large dummy header. They

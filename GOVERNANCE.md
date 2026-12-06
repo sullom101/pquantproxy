@@ -2,7 +2,7 @@
 
 ## Roles
 
-- **Users** run pqproxy and report problems.
+- **Users** run pquantproxy and report problems.
 - **Contributors** send issues, docs and code.
 - **Maintainers** review and merge changes, cut releases and handle security
   reports. They are listed below and in `.github/CODEOWNERS`.

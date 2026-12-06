@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sullom101/pqproxy/internal/decision"
-	"github.com/sullom101/pqproxy/pkg/verify"
+	"github.com/sullom101/pquantproxy/internal/decision"
+	"github.com/sullom101/pquantproxy/pkg/verify"
 )
 
 // Test files are named so Go runs them in plan order (a_ to z_): the log

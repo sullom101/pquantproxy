@@ -1,0 +1,19 @@
+# Guard behind Envoy (gRPC ext_authz). /orders is enforced: requests
+# without a valid post-quantum signature are blocked. /reports is in
+# monitor mode: such requests pass, and the decision log records them.
+version: 2
+admin: 0.0.0.0:9090
+authz:
+  grpc_listen: 0.0.0.0:9191
+idps:
+  - name: keycloak
+    issuers: ["https://edge:8443/realms/demo"]
+    countersigned_by:
+      keyset_url: https://edge:8443/.well-known/pquantproxy/keyset
+      roots: [/qs/edge/root/root.jwk]
+      ca: /qs/tls/cert.pem
+      cache_dir: /qs/cache/guard
+decision_log: {path: /qs/logs/guard.jsonl}
+routes:
+  - {name: reports, role: guard, front: authz, match: {path_prefix: /reports}, mode: monitor}
+  - {name: orders, role: guard, front: authz, match: {path_prefix: /}, mode: enforce}

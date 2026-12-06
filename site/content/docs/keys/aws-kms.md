@@ -8,7 +8,7 @@ AWS KMS. The private key never leaves KMS: the proxy sends what it wants
 signed and gets a signature back.
 
 **Tested:** against a KMS fake in unit tests. A live test runs only when
-`PQPROXY_TEST_AWS_KMS_KEY_ID` names a real key; CI does not run it.
+`PQUANTPROXY_TEST_AWS_KMS_KEY_ID` names a real key; CI does not run it.
 
 ## Create the key
 
@@ -17,8 +17,8 @@ Create an asymmetric KMS key with key spec `ML_DSA_65` (or `ML_DSA_87` for
 
 ```sh
 aws kms create-key --key-spec ML_DSA_65 --key-usage SIGN_VERIFY \
-  --description "pqproxy edge signing key"
-aws kms create-alias --alias-name alias/pqproxy-edge --target-key-id <key-id>
+  --description "pquantproxy edge signing key"
+aws kms create-alias --alias-name alias/pquantproxy-edge --target-key-id <key-id>
 ```
 
 The key spec must match `signer.algorithm` (ML-DSA-65 by default). If it
@@ -47,13 +47,13 @@ VPC endpoint. To assume a role first, set `role_arn`.
 signer:
   type: aws-kms
   aws_kms:
-    key_id: arn:aws:kms:eu-west-1:111122223333:alias/pqproxy-edge
+    key_id: arn:aws:kms:eu-west-1:111122223333:alias/pquantproxy-edge
     region: eu-west-1                       # optional; default from the AWS environment
-    fallback_key_id: arn:aws:kms:eu-central-1:111122223333:alias/pqproxy-edge   # optional
-    role_arn: ${PQPROXY_KMS_ROLE}           # optional; ${ENV_VAR} is expanded here
+    fallback_key_id: arn:aws:kms:eu-central-1:111122223333:alias/pquantproxy-edge   # optional
+    role_arn: ${PQUANTPROXY_KMS_ROLE}           # optional; ${ENV_VAR} is expanded here
 ```
 
-`pqproxy init edge -signer aws-kms -kms-key-id <arn>` writes this for you.
+`pquantproxy init edge -signer aws-kms -kms-key-id <arn>` writes this for you.
 With the Helm chart, set `signer.type: aws-kms` and `signer.awsKms.keyId`.
 
 ## What happens at startup
@@ -104,14 +104,14 @@ step 1, leaves a short window in which guards do not know the new key. See
 
 | Message or symptom | Fix |
 | --- | --- |
-| `KMS key ... has key spec ...; pqproxy needs ML_DSA_44, ML_DSA_65 or ML_DSA_87` | Create a new key with `--key-spec ML_DSA_65` |
+| `KMS key ... has key spec ...; pquantproxy needs ML_DSA_44, ML_DSA_65 or ML_DSA_87` | Create a new key with `--key-spec ML_DSA_65` |
 | `KMS key ... has key usage ...; create it with key usage SIGN_VERIFY` | Create a new key with `--key-usage SIGN_VERIFY` |
 | `cannot read KMS key ...` (access denied) | Allow `kms:GetPublicKey` and `kms:Sign` for the proxy's role |
 | `signer.aws_kms.fallback_key_id is ML-DSA-87 but key_id is ML-DSA-65` | Use the same key spec for both keys |
-| `pqproxy_countersign_total{result="error"}` rises | KMS is slow or unreachable. Each call gives up after 2 seconds. Check the KMS endpoint and set `fallback_key_id` |
+| `pquantproxy_countersign_total{result="error"}` rises | KMS is slow or unreachable. Each call gives up after 2 seconds. Check the KMS endpoint and set `fallback_key_id` |
 
 To check the config without contacting KMS, run
-`pqproxy check -config pqproxy.yaml -offline`. It uses a throwaway local
+`pquantproxy check -config pquantproxy.yaml -offline`. It uses a throwaway local
 key of the same algorithm and says the real key was not contacted.
 
 SLH-DSA keys for [break-glass](/docs/keys/break-glass/) routes are
