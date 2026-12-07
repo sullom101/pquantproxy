@@ -11,8 +11,8 @@ contributors who don't follow it.
 
 ## Reporting
 
-Report unacceptable behavior to the maintainers at
-`conduct@<domain>` <!-- TODO(owner): set the real address before publishing -->.
-Reports are handled privately. The enforcement guidelines (correction,
+Report unacceptable behavior with GitHub's "Report content" option on the
+comment, issue or pull request, and choose to report it to the repository
+maintainers. Reports are handled privately. The enforcement guidelines (correction,
 warning, temporary ban, permanent ban) are those in section "Enforcement
 Guidelines" of the Contributor Covenant 2.1.
