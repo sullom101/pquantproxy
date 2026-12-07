@@ -12,10 +12,6 @@ updates:
       grpc-and-protobuf:
         patterns: ["google.golang.org/*", "github.com/envoyproxy/*"]
   - package-ecosystem: gomod
-    directory: /tools
-    schedule:
-      interval: monthly
-  - package-ecosystem: gomod
     directory: /site
     schedule:
       interval: monthly
