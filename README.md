@@ -7,6 +7,9 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sullom101/pquantproxy/badge)](https://scorecard.dev/viewer/?uri=github.com/sullom101/pquantproxy)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/sullom101/pquantproxy?include_prereleases)](https://github.com/sullom101/pquantproxy/releases)
+[![Docs](https://img.shields.io/badge/docs-sullom101.github.io%2Fpquantproxy-blue.svg)](https://sullom101.github.io/pquantproxy/)
+
+**Documentation:** [sullom101.github.io/pquantproxy](https://sullom101.github.io/pquantproxy/) has the quickstart, IdP and gateway guides, operations and the full reference.
 
 Most companies don't run one identity provider. There is a staff IdP, a customer IdP, a partner's SAML IdP, a Keycloak that a team set up years ago, and a provisioning tool calling SCIM with a static token. Every login they issue is signed with RSA or elliptic curves, which a large quantum computer would break.
 
