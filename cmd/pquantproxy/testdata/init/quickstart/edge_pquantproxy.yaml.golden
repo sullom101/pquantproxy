@@ -16,6 +16,8 @@ idps:
   - name: demo
     issuers:
       - https://localhost:8443
+    saml_entity_ids:
+      - https://localhost:8443
 routes:
   - name: login
     role: edge

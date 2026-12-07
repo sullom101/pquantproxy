@@ -18,7 +18,7 @@ func TestEnforceAndMonitor(t *testing.T) {
 	dirty := fakeGuard(t, append(many(40, signed), many(4, unsigned)...)...)
 	fixture := readGuardFixture(t)
 
-	run := func(t *testing.T, args ...string) (int, string, string, string) {
+	run := func(t *testing.T, fixture string, args ...string) (int, string, string, string) {
 		t.Helper()
 		path := setupModeDir(t, fixture)
 		code, out, errOut := runCLI(t, nil, append([]string{args[0], "-config", path}, args[1:]...)...)
@@ -35,20 +35,31 @@ func TestEnforceAndMonitor(t *testing.T) {
 		args    []string
 		code    int
 		changed bool
+		prep    func(string) string // changes the fixture first, if set
 	}{
-		{"enforce-ok", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + clean2}, cli.OK, true},
-		{"enforce-monitor-passes", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty}, cli.Problem, false},
-		{"enforce-one-replica", []string{"enforce", "-route", "billing", "-admin", clean1}, cli.Problem, false},
-		{"enforce-replicas-flag", []string{"enforce", "-route", "billing", "-admin", clean1, "-replicas", "3"}, cli.OK, true},
-		{"enforce-guard-down", []string{"enforce", "-route", "billing", "-admin", clean1 + ",http://127.0.0.1:1"}, cli.Problem, false},
-		{"enforce-no-traffic", []string{"enforce", "-route", "reports", "-admin", clean1 + "," + clean2}, cli.Problem, false},
-		{"enforce-force", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty, "-force"}, cli.OK, true},
-		{"enforce-idp", []string{"enforce", "-idp", "corp", "-admin", clean1 + "," + clean2}, cli.OK, true},
-		{"monitor-rule", []string{"monitor", "-rule", "okta-users"}, cli.OK, false},
-		{"monitor-route", []string{"monitor", "-route", "reports"}, cli.OK, true},
+		{"enforce-ok", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + clean2}, cli.OK, true, nil},
+		{"enforce-monitor-passes", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty}, cli.Problem, false, nil},
+		{"enforce-one-replica", []string{"enforce", "-route", "billing", "-admin", clean1}, cli.Problem, false, nil},
+		{"enforce-replicas-flag", []string{"enforce", "-route", "billing", "-admin", clean1, "-replicas", "3"}, cli.OK, true, nil},
+		{"enforce-guard-down", []string{"enforce", "-route", "billing", "-admin", clean1 + ",http://127.0.0.1:1"}, cli.Problem, false, nil},
+		{"enforce-no-traffic", []string{"enforce", "-route", "reports", "-admin", clean1 + "," + clean2}, cli.Problem, false, nil},
+		{"enforce-force", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty, "-force"}, cli.OK, true, nil},
+		// The fixture's corp has no issuers and route billing sets its own
+		// mode, so an IdP rule could not block a forged login: refused.
+		{"enforce-idp", []string{"enforce", "-idp", "corp", "-admin", clean1 + "," + clean2}, cli.Problem, false, nil},
+		{"enforce-idp-ready", []string{"enforce", "-idp", "corp", "-admin", clean1 + "," + clean2}, cli.OK, true, func(f string) string {
+			f = strings.Replace(f, "  - name: corp\n", "  - name: corp\n    issuers: [https://login.example.com]\n", 1)
+			return strings.Replace(f, "    mode: \"monitor\" # switch with pquantproxy enforce\n", "", 1)
+		}},
+		{"monitor-rule", []string{"monitor", "-rule", "okta-users"}, cli.OK, false, nil},
+		{"monitor-route", []string{"monitor", "-route", "reports"}, cli.OK, true, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			code, out, errOut, after := run(t, c.args...)
+			fixture := fixture
+			if c.prep != nil {
+				fixture = c.prep(fixture)
+			}
+			code, out, errOut, after := run(t, fixture, c.args...)
 			if code != c.code {
 				t.Fatalf("exit %d, want %d\n%s%s", code, c.code, out, errOut)
 			}
@@ -64,7 +75,7 @@ func TestEnforceAndMonitor(t *testing.T) {
 	if err := os.WriteFile(values, []byte("replicaCount: 1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errOut, _ := run(t, "enforce", "-route", "billing", "-admin", clean1+","+clean2, "-helm-values", values); code != cli.Problem || !strings.Contains(errOut, "Only 1 guard copy runs (replicaCount in ") {
+	if code, _, errOut, _ := run(t, fixture, "enforce", "-route", "billing", "-admin", clean1+","+clean2, "-helm-values", values); code != cli.Problem || !strings.Contains(errOut, "Only 1 guard copy runs (replicaCount in ") {
 		t.Errorf("helm values: %d %s", code, errOut)
 	}
 

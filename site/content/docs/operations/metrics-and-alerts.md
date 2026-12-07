@@ -44,6 +44,7 @@ scrape_configs:
 | `pquantproxy_countersign_total` | `route`, `kind`, `result` | Edge and egress signing. `result` is `ok` or `error`; `kind` is the use (`access_token`, `id_token`, `saml`, `wsfed`, `scim`) |
 | `pquantproxy_sign_seconds` | `backend` | How long one signature takes (local, KMS, Vault) |
 | `pquantproxy_keyset_age_seconds` | `idp` | Age of the key set a guard uses. Over 3600 means no fresh key set for an hour |
+| `pquantproxy_keyset_expires_in_seconds` | `idp` | Time until the key set in use expires; negative once it has expired. A guard keeps using an expired set, so watch this rather than login errors |
 | `pquantproxy_keyset_fetch_total` | `idp`, `result` | `ok`, `error`, `rejected_signature` (no pinned root signed it) or `rollback` (older `seq` than the one in use) |
 | `pquantproxy_native_jwks_fetch_total` | `idp`, `result` | JWKS downloads for IdPs that sign with ML-DSA themselves (`ok` or `error`) |
 | `pquantproxy_decision_log_dropped_total` | `outcome` | Decision log lines lost to a full or slow disk |
@@ -95,6 +96,7 @@ group `pquantproxy`:
 | --- | --- | --- | --- |
 | `PquantproxyGuardsDown` | `sum(up{job=~".*pquantproxy.*"}) < 2` for 2m | critical | Fewer than 2 pquantproxy copies are up. With enforce, logins fail when no guard answers. Check the pods and their logs |
 | `PquantproxyKeysetStale` | `max by (idp) (pquantproxy_keyset_age_seconds) > 3600` for 5m | warning | A guard keeps using its last good key set. Check it can reach the edge's key-set URL; `/status` shows `last_error` |
+| `PquantproxyKeysetExpiring` | `min by (idp) (pquantproxy_keyset_expires_in_seconds) < 86400` for 5m | warning | The key set expires within a day, or already has. Logins keep working, but nobody has signed a new one: with an offline root, run `pquantproxy root sign` and replace the edge's file |
 | `PquantproxyDecisionLogDropping` | `sum(rate(pquantproxy_decision_log_dropped_total[5m])) > 0` for 10m | warning | The log disk is full or slow. Deciding is not affected; the evidence report will have gaps |
 | `PquantproxyConfigReloadFailing` | `increase(pquantproxy_config_reloads_total{result="error"}[15m]) > 0` | warning | A config change was refused. Run `pquantproxy check -config FILE`, or read `last_reload_error` in `/status` |
 | `PquantproxyCountersignErrors` | `sum(rate(pquantproxy_countersign_total{result="error"}[5m])) > 0` for 5m | critical | The edge cannot sign. New logins pass unsigned and are blocked at enforcing guards. Check the signer (KMS or Vault) and its credentials |

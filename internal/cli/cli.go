@@ -81,6 +81,10 @@ func (a *App) Main(env *Env, args []string) int {
 		return Usage
 	}
 	switch args[0] {
+	case "-version", "--version":
+		if find(a.Commands, "version") != nil {
+			args = []string{"version"}
+		}
 	case "-h", "-help", "--help", "help":
 		if len(args) > 1 {
 			return a.Main(env, append(args[1:], "-h"))

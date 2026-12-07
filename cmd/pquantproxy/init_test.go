@@ -98,7 +98,7 @@ func TestInitRemoteSigners(t *testing.T) {
 		{"vault-kv", "-vault-addr", "https://vault.internal:8200", "-vault-key", "secret/pquantproxy/edge"},
 	} {
 		dir := filepath.Join(td, c[0])
-		args := append([]string{"init", "edge", "-dir", dir, "-idp-url", "http://idp:8080", "-signer", c[0]}, c[1:]...)
+		args := append([]string{"init", "edge", "-dir", dir, "-idp-url", "http://idp:8080", "-issuer", "https://idp.example", "-signer", c[0]}, c[1:]...)
 		if code, _, errOut := runCLI(t, nil, args...); code != cli.OK {
 			t.Fatalf("%s: %s", c[0], errOut)
 		}
@@ -112,15 +112,33 @@ func TestInitRemoteSigners(t *testing.T) {
 		}
 	}
 	// A remote signer without its settings asks for them.
-	code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "x"), "-idp-url", "http://idp", "-signer", "aws-kms")
+	code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "x"), "-idp-url", "http://idp", "-issuer", "https://idp.example", "-signer", "aws-kms")
 	if code != cli.Usage || !strings.Contains(errOut, "-kms-key-id") {
 		t.Fatalf("%d %s", code, errOut)
 	}
-	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "y"), "-idp-url", "http://idp", "-signer", "hsm"); code != cli.Usage || !strings.Contains(errOut, "not one of") {
+	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "y"), "-idp-url", "http://idp", "-issuer", "https://idp.example", "-signer", "hsm"); code != cli.Usage || !strings.Contains(errOut, "not one of") {
 		t.Fatalf("%d %s", code, errOut)
 	}
-	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "z"), "-idp-url", "http://idp", "-signer", "vault-kv", "-vault-addr", "https://v", "-vault-key", "nomount"); code != cli.Problem || !strings.Contains(errOut, "MOUNT/PATH") {
+	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "z"), "-idp-url", "http://idp", "-issuer", "https://idp.example", "-signer", "vault-kv", "-vault-addr", "https://v", "-vault-key", "nomount"); code != cli.Problem || !strings.Contains(errOut, "MOUNT/PATH") {
 		t.Fatalf("%d %s", code, errOut)
+	}
+}
+
+// Without -issuer or -saml-entity-id a guard could not tell the IdP's own
+// unsigned tokens apart from anyone else's, so an IdP rule would never block
+// a forged one: init edge refuses, and accepts either flag.
+func TestInitEdgeNeedsIssuer(t *testing.T) {
+	td := t.TempDir()
+	code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "a"), "-idp-url", "http://idp")
+	if code != cli.Usage || !strings.Contains(errOut, "-issuer") || !strings.Contains(errOut, "-saml-entity-id") {
+		t.Fatalf("%d %s", code, errOut)
+	}
+	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", filepath.Join(td, "b"), "-idp-url", "http://idp", "-saml-entity-id", "https://idp.example/saml"); code != cli.OK {
+		t.Fatalf("%d %s", code, errOut)
+	}
+	b, err := os.ReadFile(filepath.Clean(filepath.Join(td, "b", bundleDir, bundleIDPFile)))
+	if err != nil || !strings.Contains(string(b), "https://idp.example/saml") {
+		t.Fatalf("the trust bundle lacks the SAML entity ID: %s %v", b, err)
 	}
 }
 
@@ -131,13 +149,13 @@ func TestInitAsksOnATerminal(t *testing.T) {
 	td := t.TempDir()
 	dir := filepath.Join(td, "edge")
 	var o, e bytes.Buffer
-	in := strings.NewReader("http://127.0.0.1:8080\n")
+	in := strings.NewReader("http://127.0.0.1:8080\nhttps://login.example.com\n")
 	code := app().Main(&cli.Env{Stdout: &o, Stderr: &e, Stdin: in, LookupEnv: func(string) (string, bool) { return "", false }}, []string{"init", "edge", "-dir", dir})
 	if code != cli.OK || !strings.Contains(o.String(), "Address of your identity provider") {
 		t.Fatalf("%d\n%s%s", code, o.String(), e.String())
 	}
 	b, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, configFile)))
-	if !strings.Contains(string(b), "http://127.0.0.1:8080") {
+	if !strings.Contains(string(b), "http://127.0.0.1:8080") || !strings.Contains(string(b), "https://login.example.com") {
 		t.Fatalf("answer not used:\n%s", b)
 	}
 	// An empty answer is reported as missing.

@@ -18,6 +18,8 @@ pquantproxy_decisions_total{route="billing",idp="okta-staff",protocol="oidc",dec
 pquantproxy_decisions_total{route="billing",idp="okta-staff",protocol="oidc",decision="deny",reason="missing",verified_by="none"} 1
 # HELP pquantproxy_keyset_age_seconds Age of the key set in use for each IdP.
 # TYPE pquantproxy_keyset_age_seconds gauge
+# HELP pquantproxy_keyset_expires_in_seconds Seconds until the key set in use for each IdP expires; negative once it has expired (it is still used).
+# TYPE pquantproxy_keyset_expires_in_seconds gauge
 # HELP pquantproxy_keyset_fetch_total Key set downloads by result.
 # TYPE pquantproxy_keyset_fetch_total counter
 # HELP pquantproxy_metrics_label_overflow_total Label values folded into "other" because a metric reached its series cap.

@@ -532,6 +532,7 @@ func (s *Server) refreshGauges() {
 		}
 	}
 	s.m.KeysetAge.Reset()
+	s.m.KeysetExpiresIn.Reset()
 	for _, n := range st.rt.NativeStatus() {
 		if !n.FetchedAt.IsZero() {
 			s.m.KeysetAge.Set(time.Since(n.FetchedAt).Seconds(), n.IDP)
@@ -540,6 +541,9 @@ func (s *Server) refreshGauges() {
 	for _, k := range st.rt.KeysetStatus() {
 		if !k.CurrentAt.IsZero() {
 			s.m.KeysetAge.Set(time.Since(k.CurrentAt).Seconds(), k.IDP)
+		}
+		if !k.ExpiresAt.IsZero() {
+			s.m.KeysetExpiresIn.Set(time.Until(k.ExpiresAt).Seconds(), k.IDP)
 		}
 	}
 }

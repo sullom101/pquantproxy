@@ -58,7 +58,8 @@ func coverageServer(t *testing.T, rows []coverage.Row) string {
 
 // keysetServer serves a key set signed by an ML-DSA-44 test root that
 // expires after validity, and writes the root's public key to dir/root.jwk.
-func keysetServer(t *testing.T, dir string, validity time.Duration) string {
+// keysetServer serves a key set issued issuedAgo ago that expires in left.
+func keysetServer(t *testing.T, dir string, issuedAgo, left time.Duration) string {
 	t.Helper()
 	saved := keyset.RootAlgorithms
 	keyset.RootAlgorithms = append(slices.Clone(saved), keys.MLDSA44)
@@ -78,7 +79,7 @@ func keysetServer(t *testing.T, dir string, validity time.Duration) string {
 	for _, pk := range st.Keys() {
 		ks = append(ks, keyset.Key{Kty: "AKP", Alg: string(pk.Alg), KID: pk.KID, Pub: pubB64(pk), Status: keys.StatusActive})
 	}
-	raw, err := keyset.Build(keyset.Payload{V: keyset.Version, Issuer: "https://edge.test", IDP: "corp", Seq: 1, IAT: now.Unix(), Exp: now.Add(validity).Unix(), Keys: ks})
+	raw, err := keyset.Build(keyset.Payload{V: keyset.Version, Issuer: "https://edge.test", IDP: "corp", Seq: 1, IAT: now.Add(-issuedAgo).Unix(), Exp: now.Add(left).Unix(), Keys: ks})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,9 +150,11 @@ func TestCheckFindings(t *testing.T) {
 		{"enforce-coverage", guard(""), checkOptions{admin: coverageServer(t, []coverage.Row{{IDP: "corp", Route: "app", Protocol: "oidc", Total: 10, MonitorPass: 3}, {IDP: "corp", Route: "app", Protocol: "saml", Total: 2, MonitorPass: 1}})}, "enforce-coverage"},
 		{"coverage-unknown", guard(""), checkOptions{admin: "http://127.0.0.1:1"}, "coverage-unknown"},
 		{"keyset-fetch", strings.Replace(guard(""), "keys_dir: pub", "keyset_url: \"http://127.0.0.1:1/keyset\", roots: [root.jwk]", 1), checkOptions{}, "keyset-fetch"},
-		{"keyset-expiring", strings.Replace(guard(""), "keys_dir: pub", "keyset_url: \""+keysetServer(t, td, 3*24*time.Hour)+"\", roots: [root.jwk]", 1), checkOptions{}, "keyset-expiring"},
+		{"keyset-expiring", strings.Replace(guard(""), "keys_dir: pub", "keyset_url: \""+keysetServer(t, td, 87*24*time.Hour, 3*24*time.Hour)+"\", roots: [root.jwk]", 1), checkOptions{}, "keyset-expiring"},
 		{"issuer-overlap", strings.Replace(guard("policy:\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: corp}, mode: enforce}\n"),
 			"idps: [{name: corp, countersigned_by: {keys_dir: pub}}]", "idps: [{name: corp, issuers: [https://login.example], countersigned_by: {keys_dir: pub}}, {name: partner, issuers: [https://login.example], countersigned_by: {keys_dir: pub}}]", 1), checkOptions{}, "issuer-overlap"},
+		{"idp-no-issuers", guard(""), checkOptions{}, "idp-no-issuers"},
+		{"rule-shadowed", strings.Replace(guard("policy:\n  rules:\n    - {name: staff, match: {idp: corp}, mode: enforce}\n"), "mode: enforce, upstreams", "mode: monitor, upstreams", 1), checkOptions{}, "rule-shadowed"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -193,7 +196,9 @@ func TestCheckFindings(t *testing.T) {
 	}
 	// A setup without problems says so, and has no stray findings.
 	clean := filepath.Join(td, "clean.yaml")
-	_ = os.WriteFile(clean, []byte(strings.Replace(guard("decision_log: {path: decisions.jsonl}\n"), "tls/cert.pem, key: tls/key.pem", "real.pem, key: real-key.pem", 1)), 0o600)
+	cleanCfg := strings.Replace(guard("decision_log: {path: decisions.jsonl}\n"), "tls/cert.pem, key: tls/key.pem", "real.pem, key: real-key.pem", 1)
+	cleanCfg = strings.Replace(cleanCfg, "{name: corp, ", "{name: corp, issuers: [https://login.example], ", 1)
+	_ = os.WriteFile(clean, []byte(cleanCfg), 0o600)
 	code, out, _ := runCLI(t, nil, "check", "-offline", "-config", clean, "-replicas", "3", "-gateway-limit", "64k")
 	if code != 0 || !strings.Contains(out, "nothing needs a look") {
 		t.Fatalf("clean config:\n%s", out)

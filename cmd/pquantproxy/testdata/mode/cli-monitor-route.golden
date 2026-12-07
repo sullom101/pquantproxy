@@ -4,6 +4,6 @@ From now on, requests for route reports without a valid post-quantum signature p
 A running pquantproxy re-reads <config> within 30s. To apply it now:
   kill -HUP $(pgrep -x pquantproxy)
 On Kubernetes:
-  helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=<config>
+  helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=<config>
 To undo:
   pquantproxy enforce -config <config> -route reports

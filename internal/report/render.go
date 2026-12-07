@@ -108,9 +108,16 @@ func (r *Report) sections() []section {
 	s3 := section{N: 3, Title: "Enforcement history"}
 	t3 := table{Head: []string{"Rule", "Mode now", "Enforced since"}}
 	for _, e := range r.Enforcement {
-		t3.Rows = append(t3.Rows, []string{e.Rule, e.Mode, nonEmpty(e.Since, "-")})
+		mode := e.Mode
+		if e.Gap != "" {
+			mode += " (does not apply everywhere: see the warning below)"
+		}
+		t3.Rows = append(t3.Rows, []string{e.Rule, mode, nonEmpty(e.Since, "-")})
 	}
 	s3.Tables = append(s3.Tables, t3)
+	for _, g := range r.Gaps {
+		s3.Notes = append(s3.Notes, "Warning: "+g.Problem+" Fix: "+g.Fix)
+	}
 	if len(r.Changes) > 0 {
 		c := table{Head: []string{"Time", "Rule", "From", "To"}}
 		for _, ch := range r.Changes {

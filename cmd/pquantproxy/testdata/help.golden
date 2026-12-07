@@ -81,20 +81,20 @@ Commands:
   quickstart  set up an edge and a guard that run on one laptop with the demo identity provider and API
 
 Example:
-  pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080
+  pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -issuer https://login.example.com/realms/corp
 
 $ pquantproxy init edge -h
 pquantproxy init edge: set up the proxy in front of your identity provider (it adds post-quantum countersignatures)
 
 Usage:
-  pquantproxy init edge -dir DIR -idp-url URL [-idp-name NAME] [-idp-host HOST] [-signer local|aws-kms|vault-kv|vault-transit] [-cnsa2]
+  pquantproxy init edge -dir DIR -idp-url URL (-issuer ISS | -saml-entity-id ID) [-idp-name NAME] [-idp-host HOST] [-signer local|aws-kms|vault-kv|vault-transit] [-cnsa2]
 
 Example:
-  pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
+  pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp -issuer https://login.example.com/realms/corp
 
 Flags:
   -admin string
-      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
+      address for health checks, metrics and /status; keep it private (to run several proxies on one machine, give each its own) (default 127.0.0.1:9090)
   -cert string
       your TLS certificate (default: a self-signed one for testing)
   -cnsa2
@@ -108,7 +108,7 @@ Flags:
   -idp-url string
       address of your identity provider; comma-separate several copies
   -issuer string
-      the iss value in the identity provider's tokens; comma-separate several
+      the iss value in the identity provider's tokens, as clients see it through this edge; comma-separate several
   -keep-existing
       do nothing if the folder is already set up
   -key string
@@ -116,9 +116,11 @@ Flags:
   -kms-key-id string
       with -signer aws-kms: ARN or alias of the ML-DSA KMS key
   -listen string
-      listener address (default :8443)
+      listener address (to run several proxies on one machine, give each its own) (default :8443)
   -public-url string
       URL guards use to reach this edge (default: https://<idp-host or localhost>:<port>)
+  -saml-entity-id string
+      the <Issuer> value in the identity provider's SAML responses; comma-separate several
   -signer string
       where the signing key lives: local (a file, for trials), aws-kms, vault-kv or vault-transit (default local)
   -vault-addr string
@@ -130,20 +132,22 @@ $ pquantproxy init guard -h
 pquantproxy init guard: set up the check in front of an app or API, for your gateway or standalone
 
 Usage:
-  pquantproxy init guard -dir DIR -gateway envoy|istio|envoy-gateway|nginx|traefik|caddy|none -trust BUNDLE [-app-url URL] [-app-host HOST] [-enforce]
+  pquantproxy init guard -dir DIR -gateway envoy|istio|envoy-gateway|nginx|traefik|caddy|none -trust BUNDLE [-app-url URL] [-app-host HOST] [-decision-log PATH] [-enforce]
 
 Example:
   pquantproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com
 
 Flags:
   -admin string
-      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
+      address for health checks, metrics and /status; keep it private (to run several proxies on one machine, give each its own) (default 127.0.0.1:9090)
   -app-host string
       host name of the app or API, for example api.example.com
   -app-url string
       with -gateway none: address of the app or API; comma-separate several copies
   -cert string
       your TLS certificate (default: a self-signed one for testing)
+  -decision-log string
+      where the guard writes every decision, for pquantproxy report: a file (relative to -dir, or absolute such as /var/log/pquantproxy/decisions.jsonl) or stdout (default decisions.jsonl)
   -dir string
       folder to create (default pq-guard)
   -enforce
@@ -155,9 +159,9 @@ Flags:
   -key string
       your TLS private key
   -listen string
-      listener address (default :8443)
-  -trust pquantproxy init edge
-      trust bundle folder from pquantproxy init edge or `init egress`; comma-separate several
+      listener address (to run several proxies on one machine, give each its own) (default :8443)
+  -trust string
+      trust bundle folder made by pquantproxy init edge or init egress; comma-separate several
 
 $ pquantproxy init egress -h
 pquantproxy init egress: set up the proxy beside a program that calls another service (SCIM, backend jobs)
@@ -170,7 +174,7 @@ Example:
 
 Flags:
   -admin string
-      address for health checks, metrics and /status; keep it private (default 127.0.0.1:9090)
+      address for health checks, metrics and /status; keep it private (to run several proxies on one machine, give each its own) (default 127.0.0.1:9090)
   -cnsa2
       use the CNSA 2.0 suite (ML-KEM-1024 key exchange, ML-DSA-87 signatures)
   -dir string
@@ -178,7 +182,7 @@ Flags:
   -keep-existing
       do nothing if the folder is already set up
   -listen string
-      listener address (default 127.0.0.1:8480)
+      listener address (to run several proxies on one machine, give each its own) (default 127.0.0.1:8480)
   -name string
       name the guards on the far side use for this proxy in their IdP list (default egress)
   -target string
@@ -547,12 +551,14 @@ $ pquantproxy keyset show -h
 pquantproxy keyset show: print a key set and check its signature
 
 Usage:
-  pquantproxy keyset show -url URL | -file FILE [-roots FILES]
+  pquantproxy keyset show -url URL [-ca FILE] | -file FILE [-roots FILES]
 
 Example:
   pquantproxy keyset show -file keyset.json -roots trust/edge-root.jwk
 
 Flags:
+  -ca string
+      with -url: CA certificate (PEM) for the edge, such as edge-ca.pem from a trust bundle made with a self-signed certificate
   -file string
       key set file
   -roots string

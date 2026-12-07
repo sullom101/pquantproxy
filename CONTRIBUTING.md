@@ -37,6 +37,14 @@ make tools   # installs pinned linters and helpers into ./bin
 make check   # what must pass before you open a pull request
 ```
 
+`make tools` builds 13 pinned tools from source (Hugo, Helm, kind,
+golangci-lint and others). It takes several minutes and its Go build
+cache grows by about 6 GB; run `go clean -cache` afterwards if disk is
+tight. To install only what one target needs, run
+`scripts/install-tools.sh NAME` (for example `golangci-lint`). `make check`
+takes about 15 minutes. `make e2e` needs a kind cluster with Istio, so
+about 6 GB of free memory.
+
 `make help` lists every target. Useful ones:
 
 | Target | What it does |

@@ -41,7 +41,9 @@ func TestDeployConfigsMatchInit(t *testing.T) {
 				t.Fatalf("gateway %s has no folder under deploy/", g)
 			}
 			dir := filepath.Join(td, "guard-"+g)
-			args := []string{"init", "guard", "-dir", dir, "-gateway", g, "-trust", filepath.Join(edge, bundleDir), "-app-host", "api.example.com"}
+			// Ready-to-copy configs log where the systemd unit's
+			// LogsDirectory and the docs' report command expect.
+			args := []string{"init", "guard", "-dir", dir, "-gateway", g, "-trust", filepath.Join(edge, bundleDir), "-app-host", "api.example.com", "-decision-log", "/var/log/pquantproxy/decisions.jsonl"}
 			if g == "none" {
 				args = append(args, "-app-url", "http://127.0.0.1:3000")
 			}

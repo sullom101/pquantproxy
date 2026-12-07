@@ -23,6 +23,7 @@ unexpected values cannot use up memory.
 | `pquantproxy_decision_seconds` | histogram | `front` | 1000 | Time to reach a guard decision. |
 | `pquantproxy_decisions_total` | counter | `route`, `idp`, `protocol`, `decision`, `reason`, `verified_by` | 1000 | Guard decisions on logins and API calls. |
 | `pquantproxy_keyset_age_seconds` | gauge | `idp` | 1000 | Age of the key set in use for each IdP. |
+| `pquantproxy_keyset_expires_in_seconds` | gauge | `idp` | 1000 | Seconds until the key set in use for each IdP expires; negative once it has expired (it is still used). |
 | `pquantproxy_keyset_fetch_total` | counter | `idp`, `result` | 1000 | Key set downloads by result. |
 | `pquantproxy_metrics_label_overflow_total` | counter | `metric` | 10000 | Label values folded into "other" because a metric reached its series cap. |
 | `pquantproxy_native_jwks_fetch_total` | counter | `idp`, `result` | 1000 | JWKS downloads for native ML-DSA tokens by result. |

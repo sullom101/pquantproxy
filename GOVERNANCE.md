@@ -13,6 +13,12 @@
 | --- | --- | --- |
 | Project owner | sullom101 | Everything |
 
+pquantproxy has one maintainer today. **We are looking for a second
+maintainer and for outside reviewers of the cryptography** (the
+countersignature binding, the key-set format and the wire formats in
+`site/content/docs/reference/wire-formats.md`). If you can help, open an
+issue or start a discussion.
+
 ## How decisions are made
 
 - Most changes: one maintainer approval and green CI.

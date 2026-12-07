@@ -42,7 +42,7 @@ The edge countersigns what the IdP issues and publishes its public keys as a key
 
 ## Quickstart in 5 minutes
 
-Needs Docker. This starts Keycloak, an edge, Envoy, guards and an echo API, then a client that walks through four requests and prints the evidence report:
+Needs Docker or Podman (with Podman, first run `export DOCKER_HOST=unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')`). The first run downloads about 1.5 GB of images. This starts Keycloak, an edge, Envoy, guards and an echo API, then a client that walks through four requests and prints the evidence report:
 
 ```sh
 docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
@@ -65,6 +65,8 @@ Clean up with `docker compose -f deploy/compose/quickstart/compose.yaml down -v`
 
 ## Install
 
+**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`, and `make image` builds the container image. No release has been published yet, so until v0.3.0 is out this is the only way to install; the binary, container and Helm steps below apply from that release on.
+
 **Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pquantproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
 
 ```sh
@@ -77,8 +79,6 @@ sha256sum --ignore-missing -c checksums.txt
 **Container.** `ghcr.io/sullom101/pquantproxy:${VERSION}`, signed with cosign, with an SBOM attached. Pin it by digest in production.
 
 **Helm.** `helm install pquantproxy ./charts/pquantproxy -n pquantproxy --create-namespace -f my-values.yaml` ([guide](site/content/docs/kubernetes/_index.md)).
-
-**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`.
 
 ## Works with
 
@@ -94,13 +94,13 @@ Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_i
 
 ```sh
 pquantproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com
-pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp   # then: init guard
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp -issuer https://login.example.com/realms/corp   # then: init guard
 pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090
 pquantproxy enforce -config pq-guard/pquantproxy.yaml -idp corp
-pquantproxy report -logs '/var/log/pquantproxy/*.jsonl*' -config pq-guard/pquantproxy.yaml -out evidence.html
+pquantproxy report -logs 'pq-guard/decisions.jsonl*' -config pq-guard/pquantproxy.yaml -out evidence.html
 ```
 
-`scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`. Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `coverage` shows, per IdP and route, whether it is safe to enforce. The [rollout guide](site/content/docs/rollout.md) walks through each step.
+`scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`; `-issuer` is the `iss` value in the IdP's tokens, which lets guards recognise a forged token that claims to be from `corp` (add `-saml-entity-id` if the IdP also issues SAML). Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `coverage` shows, per IdP and route, whether it is safe to enforce, and `enforce` refuses while a change would still let a forged login through. A test runs these commands and checks that a forged token is blocked at the end. The [rollout guide](site/content/docs/rollout.md) walks through each step.
 
 ## Example policy
 
@@ -143,7 +143,7 @@ The full report adds the enforcement history, the remaining classical paths with
 A login check that goes down takes logins with it, so:
 
 - **Guards are stateless.** Run three or more; any copy answers any request. The chart sets a PodDisruptionBudget and spreads guards across zones.
-- **Key sets are cached on disk.** An unreachable edge or an expired key set never causes an outage; it raises an alert instead.
+- **Key sets are cached on disk.** An unreachable edge or an expired key set never stops a running guard; it raises an alert instead. A guard that starts for the first time (a new pod, for example) needs to reach the edge once.
 - **Config changes don't need restarts.** A broken config is refused and the old one keeps running.
 - **Shutdown drains.** A stopping guard reports not ready first, then finishes requests in flight.
 - **Fail-open is tied to policy.** Gateways let requests through while nothing enforces, and refuse them once something does.

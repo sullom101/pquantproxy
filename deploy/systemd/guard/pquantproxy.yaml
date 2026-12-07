@@ -16,12 +16,16 @@ idps:
       roots:
         - trust/corp/root.jwk
       ca: trust/corp/edge-ca.pem
+policy:
+  default:
+    mode: monitor
 routes:
   - name: app
     role: guard
     front: inline
     match:
       host: api.example.com
-    mode: monitor
     upstreams:
       - http://127.0.0.1:3000
+decision_log:
+  path: /var/log/pquantproxy/decisions.jsonl

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -417,7 +418,7 @@ func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result s
 			}
 			cache := cb.CacheDir
 			if cache == "" {
-				cache = DefaultCacheDir()
+				cache = DefaultCacheDir(filepath.Dir(c.File))
 			}
 			f, err := keyset.NewFetcher(keyset.FetcherOptions{
 				IDP: d.Name, URL: cb.KeysetURL, Roots: roots, Algs: allowed, CacheDir: cache, CA: cb.CA,
@@ -443,8 +444,10 @@ func loadVerifier(c *config.Config, log *slog.Logger, onFetch func(idp, result s
 }
 
 // DefaultCacheDir is where fetched key sets are cached when cache_dir is not
-// set: /var/lib/pquantproxy if it exists and is writable, else ./cache.
-func DefaultCacheDir() string {
+// set: /var/lib/pquantproxy if it exists and is writable, else cache/ in
+// base, the config file's folder, so it does not depend on where the proxy
+// was started from.
+func DefaultCacheDir(base string) string {
 	const sys = "/var/lib/pquantproxy"
 	if fi, err := os.Stat(sys); err == nil && fi.IsDir() {
 		if f, err := os.CreateTemp(sys, ".probe-*"); err == nil {
@@ -453,7 +456,7 @@ func DefaultCacheDir() string {
 			return sys
 		}
 	}
-	return "cache"
+	return filepath.Join(base, "cache")
 }
 
 // loadPublisher sets up key-set publishing on an edge.

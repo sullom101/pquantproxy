@@ -66,7 +66,7 @@ func waitUpTo(t *testing.T, d time.Duration, what string, ok func() bool) {
 func TestServeReloadsOnSIGHUP(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "edge")
 	admin := freeAddr(t)
-	if code, out, errOut := runCLI(t, nil, "init", "edge", "-dir", dir, "-idp-url", "http://127.0.0.1:9", "-listen", freeAddr(t), "-admin", admin); code != cli.OK {
+	if code, out, errOut := runCLI(t, nil, "init", "edge", "-dir", dir, "-idp-url", "http://127.0.0.1:9", "-issuer", "https://localhost:8443", "-listen", freeAddr(t), "-admin", admin); code != cli.OK {
 		t.Fatalf("init exit %d\n%s%s", code, out, errOut)
 	}
 	cfgPath := filepath.Join(dir, "pquantproxy.yaml")

@@ -17,6 +17,7 @@ type Set struct {
 	SignSeconds        *Histogram
 	TLSHandshakes      *Counter
 	KeysetAge          *Gauge
+	KeysetExpiresIn    *Gauge
 	KeysetFetch        *Counter
 	NativeJWKSFetch    *Counter
 	UpstreamUp         *Gauge
@@ -38,6 +39,7 @@ func NewSet(r *Registry) *Set {
 		SignSeconds:        r.NewHistogram("pquantproxy_sign_seconds", "Time to make one signature.", []string{"backend"}),
 		TLSHandshakes:      r.NewCounter("pquantproxy_tls_handshakes_total", "Completed TLS handshakes by key exchange group.", []string{"listener", "group", "pq"}),
 		KeysetAge:          r.NewGauge("pquantproxy_keyset_age_seconds", "Age of the key set in use for each IdP.", []string{"idp"}),
+		KeysetExpiresIn:    r.NewGauge("pquantproxy_keyset_expires_in_seconds", "Seconds until the key set in use for each IdP expires; negative once it has expired (it is still used).", []string{"idp"}),
 		KeysetFetch:        r.NewCounter("pquantproxy_keyset_fetch_total", "Key set downloads by result.", []string{"idp", "result"}),
 		NativeJWKSFetch:    r.NewCounter("pquantproxy_native_jwks_fetch_total", "JWKS downloads for native ML-DSA tokens by result.", []string{"idp", "result"}),
 		UpstreamUp:         r.NewGauge("pquantproxy_upstream_up", "1 when an upstream target passes health checks.", []string{"route", "upstream"}),

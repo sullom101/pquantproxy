@@ -16,8 +16,8 @@ import (
 )
 
 var windowNames = map[string]string{
-	coverage.Window1h:    "the last hour",
-	coverage.Window24h:   "the last 24 hours",
+	coverage.Window1h:    "over the last hour",
+	coverage.Window24h:   "over the last 24 hours",
 	coverage.WindowStart: "since the guards started",
 }
 
@@ -80,7 +80,7 @@ func printCoverage(w io.Writer, m *coverage.Report, reps []*coverage.Report, win
 	for i, r := range reps {
 		guards[i] = r.Guard
 	}
-	_, _ = fmt.Fprintf(w, "Coverage over %s, from %s (%s).\n\n", windowNames[window], plural(len(reps), "guard"), strings.Join(guards, ", "))
+	_, _ = fmt.Fprintf(w, "Coverage %s, from %s (%s).\n\n", windowNames[window], plural(len(reps), "guard"), strings.Join(guards, ", "))
 	rows := m.Windows[window]
 	if len(rows) == 0 {
 		_, _ = fmt.Fprintln(w, "No requests were checked in this window yet.")

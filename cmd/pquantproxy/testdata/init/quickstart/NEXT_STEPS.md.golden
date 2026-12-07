@@ -16,5 +16,8 @@
 
 4. See what the guard decided: pquantproxy coverage -admin http://127.0.0.1:9902
 
-5. Switch the guard from monitor to enforce: pquantproxy enforce -config <dir>/guard/pquantproxy.yaml -route app, then kill -HUP the guard.
+5. Switch the guard from monitor to enforce. This demo runs one guard copy, which enforce refuses without -force (in production, run at least two):
+
+    pquantproxy enforce -config <dir>/guard/pquantproxy.yaml -idp demo -admin http://127.0.0.1:9902 -force
+    kill -HUP $(pgrep -f 'pquantproxy run -config <dir>/guard/pquantproxy.yaml')
 
