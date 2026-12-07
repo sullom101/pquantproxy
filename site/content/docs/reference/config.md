@@ -103,7 +103,7 @@ Key-set publishing (edge only). (section)
 | `keyset.publish.root` | section | Where the SLH-DSA root key that signs the key set lives. |
 | `keyset.publish.root.type` | text | local or vault-transit (slh-dsa key). Default: local. |
 | `keyset.publish.root.dir` | text | Root key folder created by: pquantproxy root init -dir <folder>. The edge signs the key set itself (online root). |
-| `keyset.publish.root.file` | text | Instead of dir: a key set signed offline with pquantproxy root sign. The edge serves it as is; re-sign it before it expires (pquantproxy check warns 14 days ahead). |
+| `keyset.publish.root.file` | text | Instead of dir: a key set signed offline with pquantproxy root sign. The edge serves it as is; re-sign it before it expires (pquantproxy check warns 14 days ahead, or in the last quarter of a shorter validity). |
 | `keyset.publish.root.transit` | section | Transit key, for type vault-transit (uses signer.vault for the address and login). |
 | `keyset.publish.root.transit.mount` | text | Transit mount. Default: transit. |
 | `keyset.publish.root.transit.key` | text | Key name (type ml-dsa or slh-dsa). |
@@ -123,7 +123,7 @@ The IdP registry: one entry per identity provider you run. (list of sections)
 | `idps[].countersigned_by.keys_dir` | text | Folder of public keys copied from the edge, instead of keyset_url (no network needed). |
 | `idps[].countersigned_by.algorithms` | list of text | Countersignature algorithms accepted from this edge. Default: ML-DSA-44, ML-DSA-65, ML-DSA-87. Add SLH-DSA-SHAKE-128s for back-channel break-glass routes. |
 | `idps[].countersigned_by.ca` | text | CA bundle for the edge's certificate, for keyset_url. Default: system roots. |
-| `idps[].countersigned_by.cache_dir` | text | Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pquantproxy if it exists and is writable, else ./cache. |
+| `idps[].countersigned_by.cache_dir` | text | Folder for the last good key set, so a restart without network still verifies. Default: /var/lib/pquantproxy if it exists and is writable, else cache/ next to the config file. |
 | `idps[].native` | section | The IdP signs ML-DSA tokens itself (RFC 9964). |
 | `idps[].native.jwks_url` | text | JWKS URL. Empty: found through OIDC discovery of the first issuer. |
 | `idps[].native.audiences` | list of text | Accepted aud values. |

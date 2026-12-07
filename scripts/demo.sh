@@ -26,6 +26,7 @@ echo "app on 127.0.0.1:9100"
 
 step "Set up the proxy in front of the legacy identity provider"
 "$B/pquantproxy" init edge -dir "$WORK/idp" -idp-url http://127.0.0.1:9000 -idp-name idp \
+  -issuer https://localhost:8443 -saml-entity-id https://localhost:8443 \
   -listen 127.0.0.1:8443 -admin 127.0.0.1:9901
 
 step "Set up the proxy beside the SCIM client (it will call the app's proxy)"
@@ -37,26 +38,17 @@ step "Set up the proxy in front of the app, trusting the edge and the SCIM proxy
   -trust "$WORK/idp/trust-bundle,$WORK/scim/trust-bundle" -listen 127.0.0.1:9443 -admin 127.0.0.1:9902
 
 step "One policy for both identity providers"
-# Register the native IdP next to the two from the trust bundles, tell the
-# guard which issuer is the legacy IdP (so its unsigned logins are counted
-# against it), move the route's mode into policy rules, and write decisions
-# to a file for the report.
+# Register the native IdP next to the two from the trust bundles, and add
+# rules that enforce it and SCIM. init guard already put the default mode
+# (monitor) in policy and sends decisions to decisions.jsonl.
 CFG="$WORK/app/pquantproxy.yaml"
 awk '
   /^idps:/ { print; print "  - name: pq-idp"; print "    issuers: [\"http://127.0.0.1:9050\"]";
              print "    native: {audiences: [orders-api], cache_dir: native-cache}"; next }
-  /^  - name: idp$/ { print; print "    issuers: [\"https://localhost:8443\"]";
-                    print "    saml_entity_ids: [\"https://localhost:8443\"]"; next }
-  /^    mode: monitor$/ { next }
+  /^policy:/ { print; print "  rules:";
+               print "    - {name: native-idp, match: {idp: pq-idp}, mode: enforce}";
+               print "    - {name: scim, match: {protocol: scim}, mode: enforce}"; next }
   { print }' "$CFG" >"$CFG.new" && mv "$CFG.new" "$CFG"
-cat >>"$CFG" <<'EOF'
-decision_log: {path: decisions.jsonl}
-policy:
-  default: {mode: monitor}
-  rules:
-    - {name: native-idp, match: {idp: pq-idp}, mode: enforce}
-    - {name: scim, match: {protocol: scim}, mode: enforce}
-EOF
 sed -n '/^policy:/,$p' "$CFG"
 echo "The IdP that signs ML-DSA itself is enforced from day one; the legacy IdP starts in monitor."
 

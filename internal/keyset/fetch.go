@@ -106,6 +106,7 @@ func NewFetcher(o FetcherOptions) (*Fetcher, error) {
 				if fi, err := os.Stat(f.cachePath()); err == nil {
 					f.okAt = fi.ModTime()
 				}
+				f.warnExpired()
 			}
 		}
 	}
@@ -151,6 +152,20 @@ func (f *Fetcher) Refresh(ctx context.Context) {
 	f.mu.Unlock()
 	if err != nil {
 		f.o.Log.Warn("key set fetch failed; still using the last good one", "idp", f.o.IDP, "url", f.o.URL, "err", err, "have_set", f.Loaded())
+	}
+	f.warnExpired()
+}
+
+// warnExpired logs when the set in use has expired. It is still used, so
+// logins keep working, but nobody has signed a new one: with an offline
+// root, the edge keeps serving the old file and fetches keep succeeding.
+func (f *Fetcher) warnExpired() {
+	f.mu.RLock()
+	s := f.set
+	f.mu.RUnlock()
+	if s != nil && s.Expired(f.o.Now()) {
+		f.o.Log.Warn("the key set in use has expired; still using it. Sign a new one (pquantproxy root sign) and publish it on the edge",
+			"idp", f.o.IDP, "seq", s.Payload.Seq, "expired_at", s.ExpiresAt().UTC())
 	}
 }
 

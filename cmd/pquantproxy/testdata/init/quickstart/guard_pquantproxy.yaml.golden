@@ -9,15 +9,19 @@ idps:
   - name: demo
     issuers:
       - https://localhost:8443
+    saml_entity_ids:
+      - https://localhost:8443
     countersigned_by:
       keyset_url: https://127.0.0.1:8443/.well-known/pquantproxy/keyset
       roots:
         - trust/demo/root.jwk
       ca: trust/demo/edge-ca.pem
+policy:
+  default:
+    mode: monitor
 routes:
   - name: app
     role: guard
     front: inline
-    mode: monitor
     upstreams:
       - http://127.0.0.1:9100

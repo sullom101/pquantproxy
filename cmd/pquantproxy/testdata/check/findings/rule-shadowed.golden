@@ -1,0 +1,2 @@
+Rule staff (mode enforce) never applies on route app (mode: monitor): a route's own mode is checked before policy rules.
+Fix: Remove mode from the route and set policy.default.mode instead, so the rules decide; or switch the whole route with pquantproxy enforce -route NAME.

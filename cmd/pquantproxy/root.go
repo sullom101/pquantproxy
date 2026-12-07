@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,8 +23,13 @@ import (
 // RootPublicFile is the root's public key, for guards.
 const RootPublicFile = "root.jwk" // not .pub: key folders read *.pub as keys named by KID
 
-// keysetWarnBefore: check and verify warn this long before a key set expires.
-const keysetWarnBefore = 14 * 24 * time.Hour
+// keysetWarnBefore is how long before a key set expires check and verify
+// warn: 14 days, or the last quarter of its validity if that is shorter.
+// A 90-day offline-signed set warns 14 days ahead; a 7-day set that an edge
+// re-signs on schedule warns only in its last 42 hours, when it is late.
+func keysetWarnBefore(s *keyset.Set) time.Duration {
+	return min(14*24*time.Hour, s.ExpiresAt().Sub(s.IssuedAt())/4)
+}
 
 func rootCommand() *cli.Command {
 	return &cli.Command{Name: "root", Summary: "manage the SLH-DSA root key that signs key sets",
@@ -42,7 +49,7 @@ func keysetCommand() *cli.Command {
 	return &cli.Command{Name: "keyset", Summary: "inspect signed key sets",
 		Example: "pquantproxy keyset show -url https://edge.internal/.well-known/pquantproxy/keyset",
 		Subs: []*cli.Command{
-			{Name: "show", Summary: "print a key set and check its signature", Usage: "-url URL | -file FILE [-roots FILES]",
+			{Name: "show", Summary: "print a key set and check its signature", Usage: "-url URL [-ca FILE] | -file FILE [-roots FILES]",
 				Example: "pquantproxy keyset show -file keyset.json -roots trust/edge-root.jwk", Flags: keysetShow},
 		}}
 }
@@ -173,6 +180,7 @@ func keysetShow(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	u := fs.String("url", "", "key set URL (https, or http to localhost)")
 	file := fs.String("file", "", "key set file")
 	roots := fs.String("roots", "", "root public key files, comma separated; checks the signature")
+	ca := fs.String("ca", "", "with -url: CA certificate (PEM) for the edge, such as edge-ca.pem from a trust bundle made with a self-signed certificate")
 	return func(env *cli.Env, _ []string) int {
 		if (*u == "") == (*file == "") {
 			env.Errorf("pquantproxy keyset show: give -url or -file\n")
@@ -185,7 +193,7 @@ func keysetShow(fs *flag.FlagSet) func(*cli.Env, []string) int {
 				env.Errorf("pquantproxy keyset show: %s\n", readProblem("the key set file", *file, err))
 				return cli.Problem
 			}
-		} else if raw, err = fetchKeyset(*u); err != nil {
+		} else if raw, err = fetchKeyset(*u, *ca); err != nil {
 			env.Errorf("pquantproxy keyset show: could not fetch the key set from %s: %s\n", *u, rootCause(err))
 			return cli.Problem
 		}
@@ -193,9 +201,20 @@ func keysetShow(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	}
 }
 
-func fetchKeyset(u string) ([]byte, error) {
+func fetchKeyset(u, caFile string) ([]byte, error) {
 	if err := keyset.CheckURL(u); err != nil {
 		return nil, err
+	}
+	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+	if caFile != "" {
+		pem, err := os.ReadFile(filepath.Clean(caFile))
+		if err != nil {
+			return nil, err
+		}
+		tc.RootCAs = x509.NewCertPool()
+		if !tc.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s has no PEM certificates", caFile)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), keyset.FetchTimeout)
 	defer cancel()
@@ -203,7 +222,8 @@ func fetchKeyset(u string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirects are not followed") }}
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: tc, Proxy: http.ProxyFromEnvironment},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirects are not followed") }}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -244,7 +264,7 @@ func showKeyset(env *cli.Env, cmd string, raw []byte, rootFiles []string, idp st
 	default:
 		env.Printf("Signature: not checked (add -roots to check it)\n")
 	}
-	if left := time.Until(s.ExpiresAt()); left < keysetWarnBefore {
+	if left := time.Until(s.ExpiresAt()); left < keysetWarnBefore(s) {
 		if left <= 0 {
 			env.Printf("Warning: this key set has expired. Guards keep using it, but sign a new one now.\n")
 		} else {

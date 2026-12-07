@@ -27,7 +27,9 @@ const (
 	nextStepsFile = "NEXT_STEPS.md"
 	bundleDir     = "trust-bundle"
 	bundleIDPFile = "idp.json"
-	edgeCAFile    = "edge-ca.pem"
+	// defaultDecisionLog is where init guard sends decisions: next to the config.
+	defaultDecisionLog = "decisions.jsonl"
+	edgeCAFile         = "edge-ca.pem"
 )
 
 // rootAlgorithm is the algorithm of the key-set root init creates.
@@ -37,17 +39,17 @@ func initCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "init",
 		Summary: "create a ready-to-run folder: config, keys, test certificate and next steps",
-		Example: "pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080",
+		Example: "pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -issuer https://login.example.com/realms/corp",
 		Subs: []*cli.Command{
 			{
 				Name: "edge", Summary: "set up the proxy in front of your identity provider (it adds post-quantum countersignatures)",
-				Usage:   "-dir DIR -idp-url URL [-idp-name NAME] [-idp-host HOST] [-signer local|aws-kms|vault-kv|vault-transit] [-cnsa2]",
-				Example: "pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp",
+				Usage:   "-dir DIR -idp-url URL (-issuer ISS | -saml-entity-id ID) [-idp-name NAME] [-idp-host HOST] [-signer local|aws-kms|vault-kv|vault-transit] [-cnsa2]",
+				Example: "pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp -issuer https://login.example.com/realms/corp",
 				Flags:   initEdgeFlags,
 			},
 			{
 				Name: "guard", Summary: "set up the check in front of an app or API, for your gateway or standalone",
-				Usage:   "-dir DIR -gateway envoy|istio|envoy-gateway|nginx|traefik|caddy|none -trust BUNDLE [-app-url URL] [-app-host HOST] [-enforce]",
+				Usage:   "-dir DIR -gateway envoy|istio|envoy-gateway|nginx|traefik|caddy|none -trust BUNDLE [-app-url URL] [-app-host HOST] [-decision-log PATH] [-enforce]",
 				Example: "pquantproxy init guard -dir pq-guard -gateway nginx -trust pq-edge/trust-bundle -app-host api.example.com",
 				Flags:   initGuardFlags,
 			},
@@ -125,8 +127,8 @@ type initCommon struct {
 
 func (c *initCommon) flags(fs *flag.FlagSet, dir, listen string) {
 	fs.StringVar(&c.dir, "dir", dir, "folder to create")
-	fs.StringVar(&c.listen, "listen", listen, "listener address")
-	fs.StringVar(&c.admin, "admin", "127.0.0.1:9090", "address for health checks, metrics and /status; keep it private")
+	fs.StringVar(&c.listen, "listen", listen, "listener address (to run several proxies on one machine, give each its own)")
+	fs.StringVar(&c.admin, "admin", "127.0.0.1:9090", "address for health checks, metrics and /status; keep it private (to run several proxies on one machine, give each its own)")
 	fs.BoolVar(&c.keep, "keep-existing", false, "do nothing if the folder is already set up")
 }
 
@@ -222,9 +224,9 @@ func listenPort(addr string) string {
 
 type edgeOptions struct {
 	initCommon
-	idpURL, idpName, idpHost, issuers, signer string
-	kmsKeyID, vaultAddr, vaultKey, publicURL  string
-	cnsa2                                     bool
+	idpURL, idpName, idpHost, issuers, samlIDs, signer string
+	kmsKeyID, vaultAddr, vaultKey, publicURL           string
+	cnsa2                                              bool
 }
 
 func initEdgeFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
@@ -234,7 +236,8 @@ func initEdgeFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	fs.StringVar(&o.idpURL, "idp-url", "", "address of your identity provider; comma-separate several copies")
 	fs.StringVar(&o.idpName, "idp-name", "idp", "short name for the identity provider, used in logs, policy rules and guards")
 	fs.StringVar(&o.idpHost, "idp-host", "", "public host name of the identity provider, for example login.example.com")
-	fs.StringVar(&o.issuers, "issuer", "", "the iss value in the identity provider's tokens; comma-separate several")
+	fs.StringVar(&o.issuers, "issuer", "", "the iss value in the identity provider's tokens, as clients see it through this edge; comma-separate several")
+	fs.StringVar(&o.samlIDs, "saml-entity-id", "", "the <Issuer> value in the identity provider's SAML responses; comma-separate several")
 	fs.StringVar(&o.signer, "signer", config.SignerLocal, "where the signing key lives: local (a file, for trials), aws-kms, vault-kv or vault-transit")
 	fs.StringVar(&o.kmsKeyID, "kms-key-id", "", "with -signer aws-kms: ARN or alias of the ML-DSA KMS key")
 	fs.StringVar(&o.vaultAddr, "vault-addr", "", "with -signer vault-*: Vault address, for example https://vault:8200")
@@ -244,6 +247,12 @@ func initEdgeFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	return func(env *cli.Env, _ []string) int {
 		a := newAsker(env)
 		a.need(&o.idpURL, "idp-url", "Address of your identity provider (for example http://127.0.0.1:8080)")
+		// Guards match a token without a countersignature to its IdP by
+		// these values. Without them such tokens count as IdP "unknown",
+		// and a rule that enforces this IdP never blocks them.
+		if o.samlIDs == "" {
+			a.need(&o.issuers, "issuer", "The iss value in your identity provider's tokens, as clients see it through this edge (for example https://login.example.com/realms/corp). For a SAML-only provider, pass -saml-entity-id instead")
+		}
 		switch o.signer {
 		case config.SignerLocal:
 		case config.SignerAWSKMS:
@@ -326,7 +335,7 @@ func (o *edgeOptions) run() ([]string, error) {
 	written = append(written, "root/   the key-set root (SLH-DSA, private: keep it on this machine or offline)")
 
 	// IdP and route.
-	c.IDPs = []config.IDP{{Name: o.idpName, Issuers: cli.SplitList(o.issuers)}}
+	c.IDPs = []config.IDP{{Name: o.idpName, Issuers: cli.SplitList(o.issuers), SAMLEntityIDs: cli.SplitList(o.samlIDs)}}
 	c.Routes = []config.Route{{Name: "login", Role: config.RoleEdge, IDP: o.idpName, Match: config.RouteMatch{Host: o.idpHost}, Upstreams: cli.SplitList(o.idpURL)}}
 	var hosts []string
 	if o.idpHost != "" {
@@ -360,7 +369,7 @@ func (o *edgeOptions) run() ([]string, error) {
 		}
 		publicURL = "https://" + host
 	}
-	bundle := config.IDP{Name: o.idpName, Issuers: cli.SplitList(o.issuers), CountersignedBy: &config.CountersignedBy{
+	bundle := config.IDP{Name: o.idpName, Issuers: cli.SplitList(o.issuers), SAMLEntityIDs: cli.SplitList(o.samlIDs), CountersignedBy: &config.CountersignedBy{
 		KeysetURL: strings.TrimRight(publicURL, "/") + "/.well-known/pquantproxy/keyset",
 		Roots:     []string{RootPublicFile},
 	}}
@@ -461,8 +470,8 @@ var gateways = []string{"envoy", "istio", "envoy-gateway", "nginx", "traefik", "
 
 type guardOptions struct {
 	initCommon
-	gateway, trust, appURL, appHost string
-	enforce                         bool
+	gateway, trust, appURL, appHost, decisionLog string
+	enforce                                      bool
 }
 
 func initGuardFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
@@ -470,10 +479,11 @@ func initGuardFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	o.flags(fs, "pq-guard", ":8443")
 	o.certFlags(fs)
 	fs.StringVar(&o.gateway, "gateway", "", "what sits in front of the app: "+strings.Join(gateways, ", ")+" (none: pquantproxy is the reverse proxy)")
-	fs.StringVar(&o.trust, "trust", "", "trust bundle folder from `pquantproxy init edge` or `init egress`; comma-separate several")
+	fs.StringVar(&o.trust, "trust", "", "trust bundle folder made by pquantproxy init edge or init egress; comma-separate several")
 	fs.StringVar(&o.appURL, "app-url", "", "with -gateway none: address of the app or API; comma-separate several copies")
 	fs.StringVar(&o.appHost, "app-host", "", "host name of the app or API, for example api.example.com")
 	fs.BoolVar(&o.enforce, "enforce", false, "block unsigned logins from the start (for tests and demos; the default is monitor first)")
+	fs.StringVar(&o.decisionLog, "decision-log", defaultDecisionLog, "where the guard writes every decision, for pquantproxy report: a file (relative to -dir, or absolute such as /var/log/pquantproxy/decisions.jsonl) or stdout")
 	return func(env *cli.Env, _ []string) int {
 		a := newAsker(env)
 		a.need(&o.gateway, "gateway", "What sits in front of the app ("+strings.Join(gateways, ", ")+")")
@@ -551,12 +561,17 @@ func (o *guardOptions) run() ([]string, error) {
 		}
 		c.IDPs = append(c.IDPs, d)
 	}
-	written = append(written, "trust/  public keys of the edges this guard trusts")
+	written = append(written, "trust/   public keys of the edges this guard trusts")
 	mode := config.ModeMonitor
 	if o.enforce {
 		mode = config.ModeEnforce
 	}
-	route := config.Route{Name: "app", Role: config.RoleGuard, Mode: mode, Match: config.RouteMatch{Host: o.appHost}}
+	// The mode goes in policy.default, not on the route: a route's mode is
+	// checked before policy rules, so it would shadow the per-IdP rules
+	// that pquantproxy enforce -idp adds.
+	c.Policy = config.Policy{Default: config.PolicyDefault{Mode: mode}}
+	c.DecisionLog = config.DecisionLog{Path: o.decisionLog}
+	route := config.Route{Name: "app", Role: config.RoleGuard, Match: config.RouteMatch{Host: o.appHost}}
 	cfgPath := filepath.Join(o.dir, configFile)
 	steps := []string{"Check the config: pquantproxy check -config " + cfgPath, "Start it: pquantproxy run -config " + cfgPath}
 
@@ -606,8 +621,25 @@ func (o *guardOptions) run() ([]string, error) {
 		written = append(written, f.name+"   "+f.what)
 	}
 	steps = append(steps, gsteps...)
+	for _, d := range c.IDPs {
+		if len(d.Issuers) == 0 && len(d.SAMLEntityIDs) == 0 {
+			steps = append(steps, fmt.Sprintf("IdP %s has no issuers or saml_entity_ids, so a token from it without a countersignature counts as IdP unknown and a rule for %s never blocks it. Add its iss value under issuers (and its SAML <Issuer> under saml_entity_ids) in %s, or make the trust bundle again with pquantproxy init edge -issuer.", d.Name, d.Name, cfgPath))
+		}
+	}
 	if !o.enforce {
-		steps = append(steps, fmt.Sprintf("The guard starts in monitor mode: it logs logins without a valid post-quantum signature but lets them through. Watch coverage with pquantproxy coverage -admin http://%s, and when monitor passes stay at 0, switch it on with: pquantproxy enforce -config %s -route app", o.admin, cfgPath))
+		var cmds []string
+		for _, d := range c.IDPs {
+			cmds = append(cmds, fmt.Sprintf("pquantproxy enforce -config %s -idp %s", cfgPath, d.Name))
+		}
+		steps = append(steps, fmt.Sprintf("The guard starts in monitor mode: it logs logins without a valid post-quantum signature but lets them through. Watch coverage with pquantproxy coverage -admin http://%s. When an IdP's monitor passes stay at 0, enforce it with:\n\n    %s\n\nOr enforce everything on this route at once: pquantproxy enforce -config %s -route app", o.admin, strings.Join(cmds, "\n    "), cfgPath))
+	}
+	if logPath := o.decisionLog; logPath == "stdout" {
+		steps = append(steps, fmt.Sprintf("Decisions go to standard output. Collect them into files and turn them into an evidence report with: pquantproxy report -logs 'FILES' -config %s -out evidence.html", cfgPath))
+	} else {
+		if !filepath.IsAbs(logPath) {
+			logPath = filepath.Join(o.dir, logPath)
+		}
+		steps = append(steps, fmt.Sprintf("Decisions go to %s (the guard creates it, and its folder). Turn them into an evidence report with: pquantproxy report -logs '%s*' -config %s -out evidence.html", logPath, logPath, cfgPath))
 	}
 	return written, o.finish(c, steps)
 }
@@ -699,7 +731,7 @@ func initQuickstartFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 		}
 		edge := &edgeOptions{
 			initCommon: initCommon{dir: filepath.Join(*dir, "edge"), listen: "127.0.0.1:8443", admin: "127.0.0.1:9901"},
-			idpURL:     "http://127.0.0.1:9000", idpName: "demo", issuers: "https://localhost:8443", signer: config.SignerLocal,
+			idpURL:     "http://127.0.0.1:9000", idpName: "demo", issuers: "https://localhost:8443", samlIDs: "https://localhost:8443", signer: config.SignerLocal,
 		}
 		if _, err := edge.run(); err != nil {
 			env.Errorf("pquantproxy init quickstart: %v\n", err)
@@ -718,7 +750,7 @@ func initQuickstartFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 			"Start the two proxies:\n\n    pquantproxy run -config " + filepath.Join(edge.dir, configFile) + " &\n    pquantproxy run -config " + filepath.Join(guard.dir, configFile) + " &",
 			"Log in through the edge and call the API through the guard:\n\n    go run ./cmd/pqclient -edge https://localhost:8443 -guard https://localhost:9443 -ca " + filepath.Join(edge.dir, "tls", "cert.pem") + "," + filepath.Join(guard.dir, "tls", "cert.pem"),
 			"See what the guard decided: pquantproxy coverage -admin http://127.0.0.1:9902",
-			"Switch the guard from monitor to enforce: pquantproxy enforce -config " + filepath.Join(guard.dir, configFile) + " -route app, then kill -HUP the guard.",
+			"Switch the guard from monitor to enforce. This demo runs one guard copy, which enforce refuses without -force (in production, run at least two):\n\n    pquantproxy enforce -config " + filepath.Join(guard.dir, configFile) + " -idp demo -admin http://127.0.0.1:9902 -force\n    kill -HUP $(pgrep -f 'pquantproxy run -config " + filepath.Join(guard.dir, configFile) + "')",
 		}
 		if err := os.WriteFile(filepath.Join(*dir, nextStepsFile), []byte(nextSteps(steps)), 0o600); err != nil { //nolint:gosec // dir comes from the operator's own flag
 			env.Errorf("pquantproxy init quickstart: %v\n", err)

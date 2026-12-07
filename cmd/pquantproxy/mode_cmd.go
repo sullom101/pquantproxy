@@ -13,6 +13,7 @@ import (
 	"github.com/sullom101/pquantproxy/internal/cli"
 	"github.com/sullom101/pquantproxy/internal/config"
 	"github.com/sullom101/pquantproxy/internal/coverage"
+	"github.com/sullom101/pquantproxy/internal/policy"
 )
 
 func enforceCommand() *cli.Command {
@@ -92,14 +93,15 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 		env.Printf("%s is already in %s mode. Nothing changed.\n", capitalize(o.target.String()), mode)
 		return cli.OK
 	}
-	if _, err := config.Parse(ed.out, format, filepath.Dir(o.path), env.LookupEnv); err != nil {
+	next, err := config.Parse(ed.out, format, filepath.Dir(o.path), env.LookupEnv)
+	if err != nil {
 		env.Errorf("pquantproxy %s: the changed config would not load, so nothing was written (please report this):\n%v\n", mode, err)
 		return cli.Problem
 	}
 
 	var seen string
 	if mode == "enforce" {
-		blockers, s := enforceGate(o, cfg)
+		blockers, s := enforceGate(o, cfg, next)
 		seen = s
 		if len(blockers) > 0 {
 			if !o.force {
@@ -147,7 +149,7 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 		other = "enforce"
 	}
 	flagName, val := targetFlag(o.target)
-	env.Printf("\nA running pquantproxy re-reads %s within %s. To apply it now:\n  kill -HUP $(pgrep -x pquantproxy)\nOn Kubernetes:\n  helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=%s\nTo undo:\n  pquantproxy %s -config %s -%s %s\n",
+	env.Printf("\nA running pquantproxy re-reads %s within %s. To apply it now:\n  kill -HUP $(pgrep -x pquantproxy)\nOn Kubernetes:\n  helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=%s\nTo undo:\n  pquantproxy %s -config %s -%s %s\n",
 		o.path, cfg.ReloadInterval.D(), o.path, other, o.path, flagName, val)
 	return cli.OK
 }
@@ -170,8 +172,22 @@ func capitalize(s string) string {
 }
 
 // enforceGate returns the reasons not to enforce yet, and a sentence on
-// what the guards saw in the last 24 hours.
-func enforceGate(o modeOptions, cfg *config.Config) (blockers []string, seen string) {
+// what the guards saw in the last 24 hours. next is the config as it
+// would be after the change.
+func enforceGate(o modeOptions, cfg, next *config.Config) (blockers []string, seen string) {
+	// A rule that cannot block a forged login is worse than no change: the
+	// operator and the evidence report would believe it enforces.
+	idp, rule := o.target.idp, o.target.rule
+	if rule != "" {
+		for _, r := range next.Policy.Rules {
+			if r.Name == rule {
+				idp = r.Match.IDP
+			}
+		}
+	}
+	for _, g := range config.GapsFor(next.PolicyGaps(), idp, rule) {
+		blockers = append(blockers, fmt.Sprintf("This change would not block forged logins. %s Fix: %s", g.Problem, g.Fix))
+	}
 	admins := []string(o.admins)
 	if len(admins) == 0 && cfg.Admin != "" {
 		admins = []string{cfg.Admin}
@@ -205,9 +221,14 @@ func enforceGate(o modeOptions, cfg *config.Config) (blockers []string, seen str
 	if len(reps) == 0 {
 		return blockers, ""
 	}
-	var checked, passes int64
+	var checked, passes, unknown int64
 	var clients []string
 	for _, r := range coverage.Merge(reps).Windows[coverage.Window24h] {
+		// Unsigned tokens that matched no IdP: for an IdP target they may
+		// well be that IdP's, and its rule will not block them.
+		if idp != "" && r.IDP == policy.UnknownIDP && r.MonitorPass > 0 && routeOverlaps(r.Route, o.target, next) {
+			unknown += r.MonitorPass
+		}
 		if !rowMatches(r, o.target, cfg) {
 			continue
 		}
@@ -218,6 +239,9 @@ func enforceGate(o modeOptions, cfg *config.Config) (blockers []string, seen str
 				clients = append(clients, fmt.Sprintf("%s (%d)", c.ID, c.MonitorPass))
 			}
 		}
+	}
+	if unknown > 0 {
+		blockers = append(blockers, fmt.Sprintf("In the last 24 hours, %s had a token that matched no IdP in the config (IdP unknown) and passed only because of monitor mode. A rule for IdP %s does not block them, even if they claim to come from it. Find their issuer with pquantproxy coverage, add it under that IdP's issuers, or enforce the whole route with -route.", plural(int(unknown), "request", "requests"), idp))
 	}
 	switch {
 	case checked == 0:
@@ -233,6 +257,19 @@ func enforceGate(o modeOptions, cfg *config.Config) (blockers []string, seen str
 		seen = fmt.Sprintf("In the last 24 hours the guards checked %s for it, all with a valid post-quantum signature: nothing seen would have been blocked.", plural(int(checked), "request", "requests"))
 	}
 	return blockers, seen
+}
+
+// routeOverlaps reports whether a rule for the target can apply on route.
+func routeOverlaps(route string, t modeTarget, cfg *config.Config) bool {
+	if t.rule == "" {
+		return true
+	}
+	for _, r := range cfg.Policy.Rules {
+		if r.Name == t.rule {
+			return r.Match.Route == "" || r.Match.Route == route
+		}
+	}
+	return false
 }
 
 // rowMatches reports whether a coverage row belongs to the target. For a

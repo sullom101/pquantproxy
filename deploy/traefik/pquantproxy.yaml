@@ -11,10 +11,14 @@ idps:
       roots:
         - trust/corp/root.jwk
       ca: trust/corp/edge-ca.pem
+policy:
+  default:
+    mode: monitor
 routes:
   - name: app
     role: guard
     front: authz
     match:
       host: api.example.com
-    mode: monitor
+decision_log:
+  path: /var/log/pquantproxy/decisions.jsonl

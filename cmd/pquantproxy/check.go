@@ -195,6 +195,9 @@ func check(o checkOptions) *checkResult {
 		}
 		checkTrustedProxies(a, add)
 	}
+	for _, g := range cfg.PolicyGaps() {
+		add(g.Kind, g.Problem, g.Fix)
+	}
 	for _, d := range cfg.IDPs {
 		if cb := d.CountersignedBy; cb != nil && cb.KeysDir != "" {
 			if st, err := local.Load(cb.KeysDir); err == nil && st.HasPrivate() && (cfg.Signer == nil || cfg.Signer.Local == nil || cfg.Signer.Local.Dir != cb.KeysDir) {
@@ -500,7 +503,7 @@ func checkFetchedKeysets(cfg *config.Config, add addFunc) {
 		switch left := time.Until(set.ExpiresAt()); {
 		case left <= 0:
 			add("keyset-expiring", fmt.Sprintf("The key set for IdP %s expired on %s.", d.Name, set.ExpiresAt().Format("2 Jan 2006")), "The edge must publish a new one: check its logs, or sign a new file with pquantproxy root sign.")
-		case left < keysetWarnBefore:
+		case left < keysetWarnBefore(set):
 			add("keyset-expiring", fmt.Sprintf("The key set for IdP %s expires on %s.", d.Name, set.ExpiresAt().Format("2 Jan 2006")), "Make sure the edge re-signs it before then (an online root does this by itself; for a file, run pquantproxy root sign).")
 		}
 	}
@@ -638,7 +641,7 @@ func checkStaticKeyset(path string, add addFunc) {
 	switch left := time.Until(exp); {
 	case left <= 0:
 		add("keyset-expiring", fmt.Sprintf("The key set %s expired on %s. Guards keep using it, but not for long.", path, exp.Format("2 Jan 2006")), "Sign a new one now with pquantproxy root sign and replace the file.")
-	case left < keysetWarnBefore:
+	case left < keysetWarnBefore(st.Set):
 		add("keyset-expiring", fmt.Sprintf("The key set %s expires on %s.", path, exp.Format("2 Jan 2006")), "Sign a new one with pquantproxy root sign and replace the file before then.")
 	}
 }

@@ -19,6 +19,8 @@ keyset:
       dir: root
 idps:
   - name: idp
+    issuers:
+      - https://idp.example
 routes:
   - name: login
     role: edge

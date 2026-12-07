@@ -72,6 +72,20 @@ enforced.
 
 - Edge token paths match Keycloak's `/realms/<realm>/...` and Entra's
   `/<tenant>/...` token endpoints, so those responses are countersigned.
+- **Rules that cannot block a forged login are caught.** `pquantproxy check`
+  and the evidence report warn when an IdP has no `issuers` or
+  `saml_entity_ids` (its unsigned tokens count as IdP `unknown`, so no rule
+  for it blocks them) or when a route's own `mode` hides a policy rule.
+  `pquantproxy enforce` refuses such a change, and refuses `-idp` while
+  tokens that matched no IdP pass on the same routes.
+- `pquantproxy init edge` needs `-issuer` or `-saml-entity-id` and writes them
+  into the trust bundle. `init guard` puts the starting mode in
+  `policy.default` instead of on the route, so `enforce -idp` takes effect,
+  and writes decisions to a file (`-decision-log`). A test follows the
+  README's rollout and checks that a forged token ends up blocked.
+- A guard using an expired key set now logs a warning, exports
+  `pquantproxy_keyset_expires_in_seconds`, and the Helm chart's
+  `PquantproxyKeysetExpiring` alert fires a day before expiry.
 - Threat model, security policy and private vulnerability reporting
   (`SECURITY.md`).
 - Releases are built reproducibly, with SPDX and CycloneDX SBOMs, signed

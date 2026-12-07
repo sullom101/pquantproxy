@@ -113,13 +113,15 @@ type Report struct {
 	Enforcement []RuleRow     `json:"enforcement"`
 	Changes     []Change      `json:"policy_changes"`
 	Remaining   []Remaining   `json:"remaining_classical"`
-	Inventory   Inventory     `json:"inventory"`
-	Keysets     []KeysetRow   `json:"keysets"`
-	NextExpiry  []Expiry      `json:"next_expiry"`
-	Mapping     Mapping       `json:"questionnaire_mapping"`
-	CNSA2       []string      `json:"cnsa2_findings"`
-	Subjects    []Count       `json:"subjects_with_unsigned_logins,omitempty"`
-	Limits      []string      `json:"method_and_limits"`
+	// Gaps are config mistakes that make rules do less than they say.
+	Gaps       []config.PolicyGap `json:"policy_gaps,omitzero"`
+	Inventory  Inventory          `json:"inventory"`
+	Keysets    []KeysetRow        `json:"keysets"`
+	NextExpiry []Expiry           `json:"next_expiry"`
+	Mapping    Mapping            `json:"questionnaire_mapping"`
+	CNSA2      []string           `json:"cnsa2_findings"`
+	Subjects   []Count            `json:"subjects_with_unsigned_logins,omitempty"`
+	Limits     []string           `json:"method_and_limits"`
 }
 
 // CoverageRow counts one IdP and protocol over the period.
@@ -157,6 +159,8 @@ type RuleRow struct {
 	Rule  string `json:"rule"`
 	Mode  string `json:"mode"`
 	Since string `json:"enforced_since"` // RFC 3339, or a plain-words note
+	// Gap says why the rule does less than its mode suggests, if it does.
+	Gap string `json:"gap,omitempty"`
 }
 
 // Change is one policy_change event.
@@ -463,11 +467,15 @@ func (a *agg) fill(r *Report, o Options) {
 	r.Changes = a.changes
 	slices.SortStableFunc(r.Changes, func(x, y Change) int { return x.Time.Compare(y.Time) })
 	r.Enforcement = enforcement(o.Config, r.Changes)
+	r.Gaps = o.Config.PolicyGaps()
 
 	for k, n := range a.remaining {
 		client := nonEmpty(k[2], "(no client ID)")
 		route := nonEmpty(k[1], "-")
 		fix := fmt.Sprintf("Send %s's logins through a pquantproxy edge for %s, or have %s sign them with ML-DSA; when no monitor passes are left: pquantproxy enforce -route %s", client, nonEmpty(k[0], "this IdP"), nonEmpty(k[0], "the IdP"), route)
+		if k[0] == "" || k[0] == policy.UnknownIDP {
+			fix = fmt.Sprintf("These tokens matched no IdP in the config, so no IdP rule blocks them, even one in enforce mode. Add their issuer under the right IdP's issuers (or saml_entity_ids), or enforce the whole route: pquantproxy enforce -route %s", route)
+		}
 		r.Remaining = append(r.Remaining, Remaining{IDP: nonEmpty(k[0], "unknown"), Route: route, Client: client, Unsigned: n, Fix: fix})
 	}
 	slices.SortFunc(r.Remaining, func(x, y Remaining) int {
@@ -522,8 +530,14 @@ func (a *agg) fill(r *Report, o Options) {
 // last moved to enforce according to the logs.
 func enforcement(c *config.Config, changes []Change) []RuleRow {
 	var rows []RuleRow
+	gaps := map[string]string{}
+	for _, g := range c.PolicyGaps() {
+		if g.Kind == config.GapShadowed {
+			gaps[g.Rule] = g.Problem
+		}
+	}
 	add := func(rule, mode string) {
-		row := RuleRow{Rule: rule, Mode: nonEmpty(mode, "monitor")}
+		row := RuleRow{Rule: rule, Mode: nonEmpty(mode, "monitor"), Gap: gaps[rule]}
 		if row.Mode == "enforce" {
 			row.Since = "before this period (no change recorded in the logs)"
 			for _, ch := range changes {

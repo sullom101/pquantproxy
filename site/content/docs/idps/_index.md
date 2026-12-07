@@ -29,6 +29,13 @@ idps:
 | `name` | Short name used in `policy.rules[].match.idp`, logs and metrics. |
 | `issuers` | JWT `iss` values this IdP uses. The guard uses them to tell IdPs apart. |
 | `saml_entity_ids` | SAML `<Issuer>` values this IdP uses. |
+
+**Set `issuers` (and `saml_entity_ids` for SAML) on every IdP you want to
+enforce.** A token with a valid countersignature names its IdP. A token
+without one, such as a forged token, is matched to an IdP only by these
+values; if none match, it counts as IdP `unknown`, and a rule for your IdP
+never blocks it. `pquantproxy check`, `pquantproxy enforce` and the report
+warn when they are missing.
 | `countersigned_by` | A pquantproxy edge signs for this IdP. Guards get the edge's public keys from `keyset_url` plus pinned `roots`, or from `keys_dir`. |
 | `native` | The IdP signs ML-DSA tokens itself (RFC 9964). Needs `issuers` and `native.audiences`. |
 

@@ -63,8 +63,29 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
    ```sh
    kubectl -n pquantproxy port-forward svc/pquantproxy-guard 9090:9090
    pquantproxy coverage -admin http://127.0.0.1:9090
-   helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy --reuse-values --set policy.default.mode=enforce
    ```
+
+   Enforce one IdP at a time, and only when `coverage` says `yes` under
+   READY TO ENFORCE for it. Each IdP you enforce needs `issuers` (and
+   `saml_entity_ids` for SAML) in your values; without them a forged token
+   counts as IdP `unknown` and the rule never blocks it. Add a rule to
+   `policy.rules` in `my-values.yaml`:
+
+   ```yaml
+   policy:
+     default: {mode: monitor}
+     rules:
+       - {name: idp-corp, match: {idp: corp}, mode: enforce}
+   ```
+
+   ```sh
+   helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy -f my-values.yaml
+   ```
+
+   Helm does not run the checks that `pquantproxy enforce` makes on a
+   config file (who would be blocked, how many guards run, whether the
+   rule can match), so read `coverage` first and keep `replicas` at 2 or
+   more.
 
 The guards reload the new mode without a restart, but Kubernetes updates
 the mounted config in each pod on its own schedule, often a minute or more

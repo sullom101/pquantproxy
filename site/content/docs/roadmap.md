@@ -48,7 +48,7 @@ decisions. These are honest gaps, not bugs.
 - **The scan's largest header probe is 11 KB**, enough to confirm
   ML-DSA-65 and ML-DSA-87 fit, but not SLH-DSA-SHAKE-128s (about 13.7 KB).
 - **The questionnaire mapping in `pquantproxy report`** refers to the
-  ASD/CISA/NSA "Post-quantum questions to ask your vendors" (November 2026)
+  ASD/CISA/NSA ["Post-quantum questions to ask your vendors"](https://www.cyber.gov.au/business-government/secure-design/quantum/post-quantum-questions-to-ask-your-vendors) (November 2026)
   by title and date, and maps by theme. It will be re-mapped by that
   document's own headings once they can be checked.
 - **No external security audit yet.**

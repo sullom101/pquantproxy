@@ -1,0 +1,11 @@
+Added policy rule idp-corp with mode enforce to <config>.
+In the last 24 hours the guards checked 150 requests for it, all with a valid post-quantum signature: nothing seen would have been blocked.
+From now on, requests for IdP corp without a valid post-quantum signature are blocked (401 or 403) instead of passing.
+Note: Rule batch-exception comes earlier and can match requests from corp; where it matches, its mode (monitor) wins.
+
+A running pquantproxy re-reads <config> within 30s. To apply it now:
+  kill -HUP $(pgrep -x pquantproxy)
+On Kubernetes:
+  helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=<config>
+To undo:
+  pquantproxy monitor -config <config> -idp corp

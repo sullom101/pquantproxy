@@ -33,9 +33,14 @@ flowchart LR
 ## What you need
 
 - Docker with Compose v2 (`docker compose version` prints 2.x). Podman
-  works too: start `podman machine` and set `DOCKER_HOST` to the socket
-  path it prints, then use the same `docker compose` commands.
-- About 2 GB of free memory. No ports are opened on your machine: the
+  works too: start `podman machine`, point Compose at it, then use the same
+  `docker compose` commands:
+
+  ```bash
+  export DOCKER_HOST=unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')
+  ```
+- About 2 GB of free memory, and about 3 GB of free disk for the images
+  (Keycloak alone is about 500 MB) and the build. No ports are opened on your machine: the
   stack talks over its own Docker network.
 - A clone of this repository. Run every command from its root folder:
 
@@ -50,8 +55,8 @@ flowchart LR
 docker compose -f deploy/compose/quickstart/compose.yaml run --build --rm client
 ```
 
-The first run builds the image and downloads Keycloak and Envoy, which takes
-a few minutes. Compose starts the stack in the background, then runs the
+The first run builds the image and downloads Keycloak and Envoy (about
+1.5 GB), which takes a few minutes. Compose starts the stack in the background, then runs the
 `client`, which waits for everything to start, walks through four requests
 and prints the report. The command exits with 0 when everything behaved as
 expected.

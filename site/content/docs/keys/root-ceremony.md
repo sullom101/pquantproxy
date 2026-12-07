@@ -104,12 +104,14 @@ is in KMS or Vault, use an online root (`dir` or `vault-transit`).
 
 - After **every** `keys rotate --stage` and `--promote`, so guards see the
   staged key and later the retired one.
-- Before the set expires. `pquantproxy check` warns 14 days ahead, and so does
-  `pquantproxy keyset show`.
+- Before the set expires. `pquantproxy check` and `pquantproxy keyset show`
+  warn 14 days ahead (or in the last quarter of a shorter validity).
 
 An expired set is still used by guards, so a late re-sign never turns into
-a login outage. Alert on it anyway: `pquantproxy_keyset_age_seconds` above 3600
-means a guard has had no fresh set for an hour.
+a login outage. Alert on it anyway: the `PquantproxyKeysetExpiring` alert
+fires when `pquantproxy_keyset_expires_in_seconds` drops below a day.
+`pquantproxy_keyset_age_seconds` does not help here: the edge keeps serving
+the old file, so every fetch succeeds and the age stays low.
 
 ## Replace the root
 

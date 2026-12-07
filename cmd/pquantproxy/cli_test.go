@@ -193,7 +193,7 @@ func TestInitThenCheck(t *testing.T) {
 			t.Fatalf("%v: exit %d\n%s%s", args, code, o, errOut)
 		}
 	}
-	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-idp-name", "corp")
+	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-idp-name", "corp", "-issuer", "https://localhost:8443")
 	// The guard cannot be set up without the edge's trust bundle, and the
 	// message must say what is needed.
 	if code, _, errOut := runCLI(t, nil, "init", "guard", "-dir", guard, "-gateway", "none", "-app-url", "http://127.0.0.1:9100"); code == cli.OK || !strings.Contains(errOut, "-trust") {
@@ -204,7 +204,7 @@ func TestInitThenCheck(t *testing.T) {
 	}
 	mustRun("init", "guard", "-dir", guard, "-gateway", "none", "-app-url", "http://127.0.0.1:9100,http://127.0.0.1:9101", "-trust", filepath.Join(edge, bundleDir))
 	mustRun("init", "egress", "-dir", out, "-target", "https://scim.example.com")
-	mustRun("init", "edge", "-dir", filepath.Join(dir, "cnsa"), "-idp-url", "http://127.0.0.1:9000", "-cnsa2")
+	mustRun("init", "edge", "-dir", filepath.Join(dir, "cnsa"), "-idp-url", "http://127.0.0.1:9000", "-issuer", "https://localhost:8443", "-cnsa2")
 	// Private keys never reach the guard or the trust bundles.
 	for _, d := range []string{guard, filepath.Join(edge, bundleDir), filepath.Join(out, bundleDir)} {
 		if err := filepath.WalkDir(d, func(p string, _ os.DirEntry, _ error) error {
@@ -217,10 +217,10 @@ func TestInitThenCheck(t *testing.T) {
 		}
 	}
 	// Refuses to overwrite an existing setup, unless told to keep it.
-	if code, _, _ := runCLI(t, nil, "init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000"); code == cli.OK {
+	if code, _, _ := runCLI(t, nil, "init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-issuer", "https://localhost:8443"); code == cli.OK {
 		t.Fatal("init should not overwrite an existing config")
 	}
-	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-keep-existing")
+	mustRun("init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:9000", "-issuer", "https://localhost:8443", "-keep-existing")
 
 	code, o, _ := runCLI(t, nil, "check", "-offline", "-config", filepath.Join(guard, "pquantproxy.yaml"))
 	if code != cli.OK {
@@ -248,8 +248,8 @@ func TestInitThenCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overlap := strings.Replace(string(b), "idps:\n  - name: corp\n", "idps:\n  - name: partner\n    issuers: [https://login.example]\n    countersigned_by: {keys_dir: "+filepath.Join(out, bundleDir, "keys")+"}\n  - name: corp\n    issuers: [https://login.example]\n", 1) +
-		"policy:\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: corp}, mode: enforce}\n"
+	overlap := strings.Replace(string(b), "idps:\n  - name: corp\n    issuers:\n      - https://localhost:8443\n", "idps:\n  - name: partner\n    issuers: [https://login.example]\n    countersigned_by: {keys_dir: "+filepath.Join(out, bundleDir, "keys")+"}\n  - name: corp\n    issuers: [https://login.example]\n", 1)
+	overlap = strings.Replace(overlap, "policy:\n  default:\n    mode: monitor\n", "policy:\n  default:\n    mode: monitor\n  rules:\n    - {name: partners, match: {idp: partner}, mode: monitor}\n    - {name: staff, match: {idp: corp}, mode: enforce}\n", 1)
 	overlapCfg := filepath.Clean(filepath.Join(guard, "overlap.yaml"))
 	if err := os.WriteFile(overlapCfg, []byte(overlap), 0o600); err != nil { //nolint:gosec // test writes inside t.TempDir()
 		t.Fatal(err)

@@ -91,13 +91,13 @@ kubectl drain node-a --ignore-daemonsets
 
 Guards fetch each edge's signed key set every 60 seconds and keep the last
 good one on disk (`idps[].countersigned_by.cache_dir`, default
-`/var/lib/pquantproxy` if writable, else `./cache`). Native JWKS are cached
+`/var/lib/pquantproxy` if writable, else `cache/` next to the config file). Native JWKS are cached
 only if you set `idps[].native.cache_dir`.
 
 | What fails | What the guard does |
 | --- | --- |
 | The edge or key-set URL is unreachable | Keeps using the cached key set. After 1 hour `/status` shows `"stale": true` and `pquantproxy_keyset_age_seconds` passes 3600 |
-| The key set expires | Still uses it, with an alert; `/readyz` stays ready. An expired key set never causes an outage |
+| The key set expires | Still uses it; `/readyz` stays ready, so an expired key set never causes an outage. `/status` shows `"expired": true`, `pquantproxy_keyset_expires_in_seconds` goes negative (the `PquantproxyKeysetExpiring` alert fires a day before), and the guard logs a warning at every refresh |
 | A guard restarts with no network | Loads the cache and is ready |
 | A guard starts with no network and no cache | `/readyz` answers 503 "waiting for the first key set"; checks for that IdP get `keyset_unavailable` (503 in enforce) |
 

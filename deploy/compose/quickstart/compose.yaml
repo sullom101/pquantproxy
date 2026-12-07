@@ -13,6 +13,13 @@
 # it doesn't clash with other stacks (the integration tests run it).
 name: pquantproxy-quickstart
 
+# The images have no shell, so health checks use pquantproxy probe.
+x-ready: &ready
+  test: [CMD, pquantproxy, probe, -url, "http://127.0.0.1:9090/readyz", -timeout, 2s]
+  interval: 1s
+  timeout: 3s
+  retries: 60
+
 x-pquantproxy: &pquantproxy
   image: pquantproxy-quickstart:dev
   volumes: [qs:/qs]
@@ -50,6 +57,7 @@ services:
     <<: *pquantproxy
     command: [pquantproxy, run, -config, /etc/pquantproxy/edge.yaml]
     volumes: [qs:/qs, ./pquantproxy/edge.yaml:/etc/pquantproxy/edge.yaml:ro]
+    healthcheck: *ready
     depends_on:
       setup: {condition: service_completed_successfully}
       keycloak: {condition: service_healthy}
@@ -58,9 +66,12 @@ services:
     <<: *pquantproxy
     command: [pquantproxy, run, -config, /etc/pquantproxy/guard.yaml]
     volumes: [qs:/qs, ./pquantproxy/guard.yaml:/etc/pquantproxy/guard.yaml:ro]
+    # Ready once it has the edge's key set, so the first login is not
+    # refused with keyset_unavailable.
+    healthcheck: *ready
     depends_on:
       setup: {condition: service_completed_successfully}
-      edge: {condition: service_started}
+      edge: {condition: service_healthy}
 
   echo-api:
     <<: *pquantproxy
@@ -71,7 +82,9 @@ services:
     user: "65532:65532"
     command: [envoy, -c, /etc/envoy/envoy.yaml, --log-level, warn]
     volumes: ["./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro", "qs:/qs:ro"]
-    depends_on: [guard, echo-api]
+    depends_on:
+      guard: {condition: service_healthy}
+      echo-api: {condition: service_started}
 
   client:
     <<: *pquantproxy
@@ -85,4 +98,4 @@ services:
     depends_on:
       setup: {condition: service_completed_successfully}
       envoy: {condition: service_started}
-      edge: {condition: service_started}
+      edge: {condition: service_healthy}

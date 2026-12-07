@@ -41,13 +41,26 @@ start in **monitor** by default: nothing is blocked, every decision is
 logged.
 
 ```bash
-pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp \
+  -issuer https://login.example.com/realms/corp
 pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle
 pquantproxy check -config pq-guard/pquantproxy.yaml
 ```
 
+`-issuer` is the `iss` value in the IdP's tokens as clients see them
+through the edge (for a SAML-only IdP, pass `-saml-entity-id` with its
+`<Issuer>` instead; pass both if it does both). Guards use it to tell that
+a token **without** a countersignature claims to come from `corp`. Without
+it, such a token counts as IdP `unknown`, and a rule that enforces `corp`
+never blocks a forged one. `init edge` refuses to run without one of them.
+
 `init edge` writes a `trust-bundle/` folder to copy to the guards. `init
-guard` writes the gateway snippet next to the config. Fix every item
+guard` writes the gateway snippet next to the config, puts the starting
+mode in `policy.default` (so per-IdP rules decide), and sends decisions to
+`decisions.jsonl` next to the config (`-decision-log` changes it). Trying
+it on one machine? The edge and the guard both default to `-listen :8443`
+and `-admin 127.0.0.1:9090`, so give the guard others, for example
+`-listen :9443 -admin 127.0.0.1:9091`. Fix every item
 `pquantproxy check` lists before you go on. Run at least two guards (the Helm
 chart runs three). Gateway-specific steps: [Gateways](/docs/gateways/);
 IdP-specific steps: [IdPs](/docs/idps/).
@@ -113,10 +126,19 @@ and refuses, without changing anything, when:
 - fewer than 2 guard copies run (from `-replicas`, `replicaCount` in
   `-helm-values`, or how many guards answered).
 
+It also refuses when the change would not block a forged login:
+
+- the IdP lists no `issuers` or `saml_entity_ids`, so its unsigned tokens
+  count as IdP `unknown` and the rule never matches them;
+- a route sets its own `mode`, which is checked before policy rules;
+- for `-idp`, requests on the same routes had tokens that matched no IdP
+  (IdP `unknown`) and passed in monitor mode.
+
+`pquantproxy check` and the evidence report flag the first two as well.
+
 Use `-force` only if you accept that risk. You can target `-route NAME`,
-`-idp NAME` (changes or adds a rule `idp-<name>`) or `-rule NAME`. If a
-route mode or an earlier rule still wins for some requests, the command
-prints a note.
+`-idp NAME` (changes or adds a rule `idp-<name>`) or `-rule NAME`. If an
+earlier rule still wins for some requests, the command prints a note.
 
 The command prints how to apply the change. A running pquantproxy re-reads the
 file within `reload_interval` (default 30s); to apply it at once:
@@ -124,7 +146,7 @@ file within `reload_interval` (default 30s); to apply it at once:
 ```bash
 kill -HUP $(pgrep -x pquantproxy)
 # On Kubernetes:
-helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=pquantproxy.yaml
+helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=pquantproxy.yaml
 ```
 
 When any rule enforces, the gateway must fail closed when no guard answers.
@@ -134,8 +156,13 @@ When any rule enforces, the gateway must fail closed when no guard answers.
 ## Step 5: report
 
 ```bash
-pquantproxy report -logs '/var/log/pquantproxy/*.jsonl*' -config pquantproxy.yaml -out report.html
+pquantproxy report -logs 'pq-guard/decisions.jsonl*' -config pq-guard/pquantproxy.yaml -out report.html
 ```
+
+`-logs` takes every guard's decision log. The configs in `deploy/` and the
+Helm chart (with `decisionLog.persistence`) write to
+`/var/log/pquantproxy/decisions.jsonl`, so there use
+`-logs '/var/log/pquantproxy/*.jsonl*'`.
 
 The report covers the last 30 days by default (`-since`): coverage per IdP,
 when each rule started enforcing, remaining classical paths with the fix,

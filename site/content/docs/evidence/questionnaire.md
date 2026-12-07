@@ -14,7 +14,7 @@ the report and point to the right table.
 
 The mapping refers to two documents, by title and date:
 
-- "Post-quantum questions to ask your vendors", ASD's ACSC with CISA and
+- ["Post-quantum questions to ask your vendors"](https://www.cyber.gov.au/business-government/secure-design/quantum/post-quantum-questions-to-ask-your-vendors), ASD's ACSC with CISA and
   NSA, November 2026.
 - The Commercial National Security Algorithm Suite 2.0 (CNSA 2.0), NSA.
 

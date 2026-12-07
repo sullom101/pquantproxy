@@ -65,6 +65,7 @@ The status codes apply in enforce mode. See the
 ```sh
 curl -s http://guard:9090/status | jq '.keysets'
 pquantproxy keyset show -url https://edge.internal/.well-known/pquantproxy/keyset -roots trust/corp/root.jwk
+# an edge with the self-signed certificate init made: add -ca trust/corp/edge-ca.pem
 ```
 
 | `last_error` or symptom | Fix |
@@ -123,10 +124,15 @@ than the size of all proxy_buffers minus one buffer".
 
 ### TLS handshake fails against an inline listener
 
-`tls_policy: pq-only` (the default) accepts only ML-KEM key exchange.
-Clients built on OpenSSL older than 3.5 fail. Use a newer client, or set
-`tls_policy: pq-preferred` during rollout and watch
-`pquantproxy_tls_handshakes_total{pq="false"}`.
+`tls.policy: pq-only` (the default) accepts only ML-KEM key exchange.
+Clients built on OpenSSL older than 3.5 fail, and so does the `curl` that
+ships with macOS (LibreSSL): `curl -k https://localhost:8443/...` ends in
+"handshake failure". For a quick test, use `pqclient` from this repository
+(`go run ./cmd/pqclient -h`) or a `curl` built on OpenSSL 3.5 or newer.
+For real clients, upgrade them, or set `tls.policy: pq-preferred` during
+rollout and watch `pquantproxy_tls_handshakes_total{pq="false"}`. Load
+balancer health checks should call the admin port (`/readyz`), which is
+plain HTTP.
 
 ### 421 "TLS server name and Host header do not match"
 
@@ -148,7 +154,11 @@ changing `decision_log`.
 
 It refuses, without changing anything, when guards saw requests without a
 valid signature in the last 24 hours, saw no requests at all, cannot be
-read, or fewer than 2 guard copies run. The output names the clients:
+read, or fewer than 2 guard copies run. It also refuses when the change
+would not block a forged login: the IdP has no `issuers` or
+`saml_entity_ids`, a route's own `mode` overrides the rule, or tokens that
+matched no IdP (IdP `unknown`) passed on the same routes. The output names
+the clients and the fix:
 
 ```text
 Not switching route billing to enforce:
