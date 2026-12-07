@@ -117,7 +117,8 @@ docker compose -f deploy/compose/quickstart/compose.yaml exec guard pquantproxy 
 ```
 
 The configs are in `deploy/compose/quickstart/pquantproxy/`. Try switching
-`/reports` to `mode: enforce` in `guard.yaml`, restart the guard with
+`/reports` to `mode: enforce` in `guard.yaml` (this changes a file in your
+checkout; `git checkout deploy/compose/quickstart` puts it back), restart the guard with
 `docker compose -f deploy/compose/quickstart/compose.yaml restart guard`, and
 run the client again: step 4 now fails, because the route blocks unsigned
 tokens.

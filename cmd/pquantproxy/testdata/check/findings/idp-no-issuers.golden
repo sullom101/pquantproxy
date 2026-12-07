@@ -1,2 +1,2 @@
 IdP corp lists no issuers or saml_entity_ids. A token from it that has no countersignature (a forged one, for example) cannot be matched to corp, so it counts as IdP unknown: a rule that enforces corp never blocks it, and coverage and reports count it under unknown.
-Fix: Add the iss value of corp's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids.
+Fix: Add the iss value of corp's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids. If its tokens are opaque (no iss, as with many SCIM tokens), enforce them with a rule that matches the protocol, client or route instead of the IdP.

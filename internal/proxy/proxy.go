@@ -21,11 +21,13 @@ import (
 	"encoding/json"
 	"errors"
 	"expvar"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -137,14 +139,55 @@ type EdgeConfig struct {
 	MaxTTL       time.Duration // cap on token countersignature lifetime
 	FormFields   []string      // HTML form fields to countersign, e.g. SAMLResponse
 	FormTTL      time.Duration // lifetime of a form countersignature
-	Route        string        // route name, for metrics
+	// Issuers and SAMLIssuers are the IdP's issuers and saml_entity_ids.
+	// The edge warns, once per value, when it countersigns a login whose
+	// issuer is not listed: guards then cannot match a forged copy of that
+	// login to the IdP, so rules that enforce the IdP do not block it.
+	Issuers     []string
+	SAMLIssuers []string
+	Route       string // route name, for metrics
 	// OnCountersign (optional) counts each signature: kind is the use
 	// (access_token, id_token, saml, wsfed, scim), result ok or error.
 	OnCountersign func(route, kind, result string)
 	Log           *slog.Logger
 	Now           func() time.Time
 
-	brk *keys.Breaker
+	brk    *keys.Breaker
+	warned *warnOnce
+}
+
+// warnOnce remembers which unlisted issuers were already logged. It keeps
+// at most maxWarned, so an IdP that sends many issuers cannot grow it.
+type warnOnce struct {
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+const maxWarned = 64
+
+func (w *warnOnce) first(key string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.seen[key] || len(w.seen) >= maxWarned {
+		return false
+	}
+	w.seen[key] = true
+	return true
+}
+
+// checkListed warns when a countersigned login's issuer is not one the
+// IdP lists (see EdgeConfig.Issuers).
+func (c EdgeConfig) checkListed(ev policy.Evidence) {
+	iss := policy.IssuerOf(ev)
+	field, flag, listed := "issuers", "-issuer", c.Issuers
+	if ev.Kind != policy.KindBearer {
+		field, flag, listed = "saml_entity_ids", "-saml-entity-id", c.SAMLIssuers
+	}
+	if iss == "" || slices.Contains(listed, iss) || !c.warned.first(field+"\x00"+iss) {
+		return
+	}
+	c.Log.Warn(fmt.Sprintf("Countersigned a login from issuer %q, which is not in IdP %s's %s. Guards cannot match a forged copy of such a login to %s, so a rule that enforces %s will not block it. Add %q under %s for IdP %s in this config and in every guard's config, or make the trust bundle again with pquantproxy init edge %s.", iss, c.IDP, field, c.IDP, c.IDP, iss, field, c.IDP, flag),
+		"route", c.Route, "idp", c.IDP, "issuer", iss)
 }
 
 // countFunc returns a non-nil counter.
@@ -162,6 +205,7 @@ func NewEdge(c EdgeConfig) http.Handler {
 	}
 	c.OnCountersign = countFunc(c.OnCountersign)
 	c.brk = keys.NewBreaker(c.Signer, c.Fallback, c.Now)
+	c.warned = &warnOnce{seen: map[string]bool{}}
 	if c.MaxTTL == 0 {
 		c.MaxTTL = time.Hour
 	}
@@ -274,6 +318,7 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 	}
 	now := c.Now()
 	if at, ok := m["access_token"].(string); ok && at != "" {
+		c.checkListed(policy.Evidence{Kind: policy.KindBearer, Token: []byte(at)})
 		exp := countersign.Expiry(at, now, c.MaxTTL)
 		d, err := c.sign(at, countersign.UseAccessToken, now, exp)
 		if err != nil {
@@ -288,6 +333,7 @@ func (c EdgeConfig) countersignTokenResponse(body []byte) ([]byte, error) {
 	// ID tokens are parsed by clients, so they always get a detached
 	// countersignature and stay byte-for-byte unchanged.
 	if it, ok := m["id_token"].(string); ok && it != "" {
+		c.checkListed(policy.Evidence{Kind: policy.KindBearer, Token: []byte(it)})
 		d, err := c.sign(it, countersign.UseIDToken, now, countersign.Expiry(it, now, c.MaxTTL))
 		if err != nil {
 			return nil, err
@@ -313,6 +359,7 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 	// Last first, so earlier offsets stay valid.
 	for i := len(fields) - 1; i >= 0; i-- {
 		f := fields[i]
+		c.checkListed(assertionEvidence(f.Name, f.Value))
 		cs, err := c.sign(f.Value, formUse(f.Name), now, exp)
 		if err != nil {
 			firstErr = err

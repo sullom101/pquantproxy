@@ -18,6 +18,8 @@ idps:
   - name: corp
     issuers:
       - https://login.example.com/realms/corp
+    saml_entity_ids:
+      - https://login.example.com/realms/corp
 routes:
   - name: login
     role: edge

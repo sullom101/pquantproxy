@@ -83,6 +83,21 @@ enforced.
   `policy.default` instead of on the route, so `enforce -idp` takes effect,
   and writes decisions to a file (`-decision-log`). A test follows the
   README's rollout and checks that a forged token ends up blocked.
+- **Forged SAML logins are blocked too.** `init edge` sets
+  `saml_entity_ids` to the `-issuer` value unless `-saml-entity-id` is
+  given, and the edge logs a warning when it countersigns a token or SAML
+  login whose issuer the IdP does not list.
+- `pquantproxy enforce` refuses while any guard started less than 24 hours
+  ago, since a guard forgets what it saw when it restarts. Decisions for
+  IdP `unknown` record the token's unverified `issuer`, so you can see
+  which IdP to add it to.
+- `pquantproxy check` lists the policy rules in force on each route, instead
+  of saying nothing is blocked when a rule for one IdP enforces.
+- `enforce -helm-values` reads the chart's `guard.replicas` (and still
+  `replicaCount`).
+- Docs: the steps to take when a signing key is compromised, and the
+  threat that a guard cut off from the key set URL keeps trusting a removed
+  key.
 - A guard using an expired key set now logs a warning, exports
   `pquantproxy_keyset_expires_in_seconds`, and the Helm chart's
   `PquantproxyKeysetExpiring` alert fires a day before expiry.

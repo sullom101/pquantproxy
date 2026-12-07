@@ -2,9 +2,11 @@ package proxy
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,3 +126,24 @@ func TestGuardCoreNative(t *testing.T) {
 		t.Fatalf("%+v", res.Decision)
 	}
 }
+
+// TestGuardCoreUnknownIssuer checks that a token matching no IdP has its
+// (unverified, clipped) issuer on the decision, so the operator can see
+// which IdP to add it to.
+func TestGuardCoreUnknownIssuer(t *testing.T) {
+	g, _ := coreFixture(t, config.ModeMonitor, nil)
+	jwt := func(iss string) string {
+		return "eyJhbGciOiJSUzI1NiJ9." + base64URL(`{"iss":"`+iss+`","sub":"x"}`) + ".c2ln"
+	}
+	res := g.Check(context.Background(), GuardRequest{Method: "GET", Header: hdr("Authorization", "Bearer "+jwt("https://other.example"))})
+	if res.Decision.IDP != policy.UnknownIDP || res.Decision.Issuer != "https://other.example" {
+		t.Fatalf("idp %q issuer %q", res.Decision.IDP, res.Decision.Issuer)
+	}
+	long := "https://" + strings.Repeat("a", 1000)
+	res = g.Check(context.Background(), GuardRequest{Method: "GET", Header: hdr("Authorization", "Bearer "+jwt(long))})
+	if len(res.Decision.Issuer) != maxLoggedIssuer {
+		t.Fatalf("issuer not clipped: %d bytes", len(res.Decision.Issuer))
+	}
+}
+
+func base64URL(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }

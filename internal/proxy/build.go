@@ -263,7 +263,12 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 		var h http.Handler
 		switch r.Role {
 		case config.RoleEdge:
+			var iss, samlIss []string
+			if d, ok := c.IDPByName(r.IDP); ok {
+				iss, samlIss = d.Issuers, d.SAMLEntityIDs
+			}
 			h = NewEdge(EdgeConfig{
+				Issuers: iss, SAMLIssuers: samlIss,
 				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Fallback: fallback, Keys: ownKeys,
 				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),

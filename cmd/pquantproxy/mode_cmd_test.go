@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sullom101/pquantproxy/internal/cli"
 	"github.com/sullom101/pquantproxy/internal/decision"
@@ -16,6 +17,7 @@ func TestEnforceAndMonitor(t *testing.T) {
 	clean1 := fakeGuard(t, many(80, signed)...)
 	clean2 := fakeGuard(t, many(70, signed)...)
 	dirty := fakeGuard(t, append(many(40, signed), many(4, unsigned)...)...)
+	restarted := guardUp(t, 3*time.Minute, many(20, signed)...)
 	fixture := readGuardFixture(t)
 
 	run := func(t *testing.T, fixture string, args ...string) (int, string, string, string) {
@@ -26,7 +28,7 @@ func TestEnforceAndMonitor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := strings.NewReplacer(path, "<config>", clean1, "<guard-1>", clean2, "<guard-2>", dirty, "<guard-dirty>", filepath.Dir(path), "<dir>")
+		r := strings.NewReplacer(path, "<config>", clean1, "<guard-1>", clean2, "<guard-2>", dirty, "<guard-dirty>", restarted, "<guard-restarted>", filepath.Dir(path), "<dir>")
 		return code, r.Replace(out), r.Replace(errOut), string(b)
 	}
 
@@ -43,6 +45,9 @@ func TestEnforceAndMonitor(t *testing.T) {
 		{"enforce-replicas-flag", []string{"enforce", "-route", "billing", "-admin", clean1, "-replicas", "3"}, cli.OK, true, nil},
 		{"enforce-guard-down", []string{"enforce", "-route", "billing", "-admin", clean1 + ",http://127.0.0.1:1"}, cli.Problem, false, nil},
 		{"enforce-no-traffic", []string{"enforce", "-route", "reports", "-admin", clean1 + "," + clean2}, cli.Problem, false, nil},
+		// A guard that restarted forgot what it saw before, perhaps a
+		// forged login: enforce once went ahead after a restart.
+		{"enforce-restarted", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + restarted}, cli.Problem, false, nil},
 		{"enforce-force", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + dirty, "-force"}, cli.OK, true, nil},
 		// The fixture's corp has no issuers and route billing sets its own
 		// mode, so an IdP rule could not block a forged login: refused.
@@ -72,11 +77,18 @@ func TestEnforceAndMonitor(t *testing.T) {
 
 	// Helm values give the replica count.
 	values := filepath.Join(t.TempDir(), "values.yaml")
+	if err := os.WriteFile(values, []byte("guard:\n  replicas: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut, _ := run(t, fixture, "enforce", "-route", "billing", "-admin", clean1+","+clean2, "-helm-values", values); code != cli.Problem || !strings.Contains(errOut, "Only 1 guard copy runs (guard.replicas in ") {
+		t.Errorf("helm values: %d %s", code, errOut)
+	}
+	// replicaCount, the usual key in other charts, is read too.
 	if err := os.WriteFile(values, []byte("replicaCount: 1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, errOut, _ := run(t, fixture, "enforce", "-route", "billing", "-admin", clean1+","+clean2, "-helm-values", values); code != cli.Problem || !strings.Contains(errOut, "Only 1 guard copy runs (replicaCount in ") {
-		t.Errorf("helm values: %d %s", code, errOut)
+		t.Errorf("helm values replicaCount: %d %s", code, errOut)
 	}
 
 	for _, args := range [][]string{

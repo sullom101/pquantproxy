@@ -237,7 +237,7 @@ func initEdgeFlags(fs *flag.FlagSet) func(*cli.Env, []string) int {
 	fs.StringVar(&o.idpName, "idp-name", "idp", "short name for the identity provider, used in logs, policy rules and guards")
 	fs.StringVar(&o.idpHost, "idp-host", "", "public host name of the identity provider, for example login.example.com")
 	fs.StringVar(&o.issuers, "issuer", "", "the iss value in the identity provider's tokens, as clients see it through this edge; comma-separate several")
-	fs.StringVar(&o.samlIDs, "saml-entity-id", "", "the <Issuer> value in the identity provider's SAML responses; comma-separate several")
+	fs.StringVar(&o.samlIDs, "saml-entity-id", "", "the <Issuer> value in the identity provider's SAML responses; comma-separate several (default: the -issuer value)")
 	fs.StringVar(&o.signer, "signer", config.SignerLocal, "where the signing key lives: local (a file, for trials), aws-kms, vault-kv or vault-transit")
 	fs.StringVar(&o.kmsKeyID, "kms-key-id", "", "with -signer aws-kms: ARN or alias of the ML-DSA KMS key")
 	fs.StringVar(&o.vaultAddr, "vault-addr", "", "with -signer vault-*: Vault address, for example https://vault:8200")
@@ -297,6 +297,16 @@ func (o *edgeOptions) run() ([]string, error) {
 	c := &config.Config{Version: 2, Profile: prof, Admin: o.admin, Listen: o.listen}
 	written := []string{configFile + "   the config", nextStepsFile + "   what to do next"}
 	var steps []string
+	var samlNote string
+	if o.samlIDs == "" && o.issuers != "" {
+		// Many IdPs (Keycloak, for example) use the same value as the
+		// SAML <Issuer>. Without a saml_entity_ids entry a SAML login
+		// whose countersignature was removed counts as IdP unknown, and
+		// enforcing this IdP would not block it. A wrong guess is harmless:
+		// the edge warns when it countersigns SAML from an unlisted issuer.
+		o.samlIDs = o.issuers
+		samlNote = fmt.Sprintf("saml_entity_ids was set to the -issuer value (%s). If this IdP issues SAML with a different <Issuer> (Entra ID and Okta do), run init again with -saml-entity-id, or edit saml_entity_ids in %s and in the trust bundle. The edge logs a warning when it countersigns a login from an issuer it does not list.", o.issuers, configFile)
+	}
 
 	// Signing key.
 	switch o.signer {
@@ -410,6 +420,9 @@ func (o *edgeOptions) run() ([]string, error) {
 		steps = append(steps, "Before real traffic, replace the self-signed certificate: set cert and key under tls.certificates to your real ones. Then remove ca from the guards' countersigned_by.")
 	}
 	steps = append(steps, "Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pquantproxy root sign, and serve the file with keyset.publish.root.file (see https://github.com/sullom101/pquantproxy/blob/main/site/content/docs/keys/root-ceremony.md).")
+	if samlNote != "" {
+		steps = append(steps, samlNote)
+	}
 	return written, o.finish(c, steps)
 }
 
@@ -577,7 +590,7 @@ func (o *guardOptions) run() ([]string, error) {
 
 	g := gatewayData{Host: o.appHost, HeaderBuffer: nginxBuffer(guardAlgorithms(c)), GRPCPort: "9191"}
 	if g.Host == "" {
-		g.Host = "api.example.com"
+		g.Host, g.Example = "api.example.com", true
 	}
 	switch o.gateway {
 	case "none":

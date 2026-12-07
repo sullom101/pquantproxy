@@ -60,9 +60,15 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
 
 5. Watch coverage, then enforce:
 
+   Each guard pod keeps its own counts, and a port-forward to the service
+   reaches only one pod, so forward each guard pod to its own local port:
+
    ```sh
-   kubectl -n pquantproxy port-forward svc/pquantproxy-guard 9090:9090
-   pquantproxy coverage -admin http://127.0.0.1:9090
+   i=9090
+   for pod in $(kubectl -n pquantproxy get pods -l app.kubernetes.io/component=guard -o name); do
+     i=$((i+1)); kubectl -n pquantproxy port-forward "$pod" "$i:9090" >/dev/null &
+   done
+   pquantproxy coverage -admin http://127.0.0.1:9091,http://127.0.0.1:9092,http://127.0.0.1:9093
    ```
 
    Enforce one IdP at a time, and only when `coverage` says `yes` under
@@ -84,8 +90,17 @@ test installs it on kind with Istio, with 3 guards and 2 edges.
 
    Helm does not run the checks that `pquantproxy enforce` makes on a
    config file (who would be blocked, how many guards run, whether the
-   rule can match), so read `coverage` first and keep `replicas` at 2 or
-   more.
+   rule can match, whether a guard restarted in the last 24 hours), so
+   read `coverage` from every pod first, check that no pod restarted in
+   the last day (`kubectl get pods` shows restarts and age), and keep
+   `guard.replicas` at 2 or more.
+
+   To undo it, drop every rule (the default mode is monitor):
+
+   ```sh
+   helm upgrade pquantproxy ./charts/pquantproxy -n pquantproxy --reuse-values \
+     --set policy.default.mode=monitor --set policy.rules=null
+   ```
 
 The guards reload the new mode without a restart, but Kubernetes updates
 the mounted config in each pod on its own schedule, often a minute or more

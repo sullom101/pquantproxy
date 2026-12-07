@@ -67,13 +67,17 @@ const (
 
 // Decision is what a guard decided about one request.
 type Decision struct {
-	Time       time.Time
-	RequestID  string
-	Route      string
-	IDP        string
-	Protocol   string
-	ClientID   string
-	Subject    string
+	Time      time.Time
+	RequestID string
+	Route     string
+	IDP       string
+	Protocol  string
+	ClientID  string
+	Subject   string
+	// Issuer is the unverified iss (or SAML Issuer) of a credential that
+	// matched no IdP, so operators can see which IdP to add it to. It is
+	// set only when IDP is unknown.
+	Issuer     string
 	Outcome    Outcome
 	Reason     Reason
 	VerifiedBy string // countersig | native | none

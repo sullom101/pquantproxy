@@ -1,0 +1,3 @@
+Not switching route billing to enforce:
+  - Guard <guard-restarted> started 3 minutes ago. A guard forgets what it saw when it restarts, so it cannot show who would be blocked over the last 24 hours. Run again after 2026-12-06 08:57 UTC, or check the decision logs first with pquantproxy report -logs FILES -since 24h.
+Fix these first, or run again with -force if you accept the risk. Nothing was changed.

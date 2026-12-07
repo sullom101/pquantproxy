@@ -49,7 +49,7 @@
 | --- | --- | --- | --- |
 | 2026-11-02 12:00 UTC | corp-saml | monitor | enforce |
 
-- Warning: IdP corp lists no issuers or saml_entity_ids. A token from it that has no countersignature (a forged one, for example) cannot be matched to corp, so it counts as IdP unknown: a rule that enforces corp never blocks it, and coverage and reports count it under unknown. Fix: Add the iss value of corp's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids.
+- Warning: IdP corp lists no issuers or saml_entity_ids. A token from it that has no countersignature (a forged one, for example) cannot be matched to corp, so it counts as IdP unknown: a rule that enforces corp never blocks it, and coverage and reports count it under unknown. Fix: Add the iss value of corp's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids. If its tokens are opaque (no iss, as with many SCIM tokens), enforce them with a rule that matches the protocol, client or route instead of the IdP.
 - Warning: Rule corp-saml (mode enforce) never applies on route billing (mode: monitor): a route's own mode is checked before policy rules. Fix: Remove mode from the route and set policy.default.mode instead, so the rules decide; or switch the whole route with pquantproxy enforce -route NAME.
 
 ## 4. Remaining classical paths

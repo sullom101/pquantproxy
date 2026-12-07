@@ -47,7 +47,7 @@ func (c *Config) PolicyGaps() []PolicyGap {
 		gaps = append(gaps, PolicyGap{
 			Kind: GapNoIssuers, IDP: d.Name,
 			Problem: fmt.Sprintf("IdP %s lists no issuers or saml_entity_ids. A token from it that has no countersignature (a forged one, for example) cannot be matched to %s, so it counts as IdP unknown: a rule that enforces %s never blocks it, and coverage and reports count it under unknown.", d.Name, d.Name, d.Name),
-			Fix:     fmt.Sprintf("Add the iss value of %s's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids.", d.Name),
+			Fix:     fmt.Sprintf("Add the iss value of %s's tokens under issuers, and the <Issuer> of its SAML responses under saml_entity_ids. If its tokens are opaque (no iss, as with many SCIM tokens), enforce them with a rule that matches the protocol, client or route instead of the IdP.", d.Name),
 		})
 	}
 	for _, ru := range c.Policy.Rules {

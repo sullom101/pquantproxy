@@ -106,6 +106,48 @@ within `max_ttl` after a rotation.
 - The decision log and `pquantproxy_decisions_total{reason="unknown_kid"}` stay
   quiet. A rise means a guard does not have the key yet.
 
+## If a signing key is compromised
+
+Anyone with a copy of the edge's private key can countersign forged
+logins until guards stop trusting that key. Normal rotation keeps the old
+key trusted for `max_ttl`, which is too long here. Accept that some logins
+fail for a few minutes, and:
+
+1. Make a new key and switch to it at once, without waiting:
+
+   ```sh
+   pquantproxy keys rotate --stage -dir keys
+   pquantproxy keys rotate --promote --force -dir keys
+   ```
+
+   For AWS KMS or Vault, point the signer at a new key instead (see the
+   page for your signer under [Remote signers](#remote-signers)).
+2. Remove the old key from the key set: delete the files in `keys/` whose
+   names start with its key ID (`pquantproxy keys list -dir keys` shows it
+   as retired), then reload the edge (`kill -HUP`). The next key set the
+   edge publishes no longer lists it.
+3. Check every guard has the new key set: each guard's `/status` shows the
+   key set's `seq`, which must match `pquantproxy keyset show -url ...`.
+   Guards fetch it within about a minute. From then on, logins signed with
+   the old key fail with `unknown_kid`. Logins signed with the new key also
+   fail with `unknown_kid` on a guard that does not have it yet.
+4. Look for misuse: in the decision logs, find decisions with the old
+   key's `kid` that you cannot explain.
+
+**A guard that cannot reach the key set URL keeps trusting the old key.**
+A guard keeps its last good key set, even after it expires, so that logins
+keep working while the edge is unreachable. An attacker who holds the old
+key and can cut a guard off from the key set URL can therefore keep using
+it there. The expiry shows up as a warning in the guard's log, the
+`pquantproxy_keyset_expires_in_seconds` metric and the
+`PquantproxyKeysetExpiring` alert. After a compromise, find any guard whose
+`/status` still shows the old `seq` and fix its network path, or copy the
+new public keys to it (`keys_dir`) and restart it with its `cache_dir`
+emptied.
+
+If the **root** key is compromised, every guard must pin a new root: see
+[Root ceremony](/docs/keys/root-ceremony/).
+
 ## What can go wrong
 
 | Message | Fix |

@@ -240,6 +240,9 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 		reqID = decision.RequestID(r.Header.Get("X-Request-Id"))
 	}
 	d.Time, d.RequestID, d.Subject, d.TLSGroup, d.Front = start, reqID, id.Subject, r.TLSGroup, r.Front
+	if id.IDP == policy.UnknownIDP {
+		d.Issuer = clip(policy.IssuerOf(ev), maxLoggedIssuer)
+	}
 
 	// 4. What the app receives.
 	if v.Valid {
@@ -370,4 +373,16 @@ func assertionEvidence(field, value string) policy.Evidence {
 		doc = nil
 	}
 	return policy.Evidence{Kind: policy.KindSAML, Token: doc}
+}
+
+// maxLoggedIssuer caps the unverified issuer written to the decision log,
+// since anyone can send a token with a long one.
+const maxLoggedIssuer = 256
+
+// clip cuts s to at most n bytes.
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
 }
