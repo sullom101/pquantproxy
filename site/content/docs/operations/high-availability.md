@@ -64,7 +64,15 @@ rule back to monitor and redeploy.
 
 ```sh
 pquantproxy monitor -config pquantproxy.yaml -route billing
-helm upgrade pquantproxy charts/pquantproxy --reuse-values --set-file config=pquantproxy.yaml
+helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=pquantproxy.yaml
+```
+
+With the chart's values instead of a config file, drop every rule (the
+default mode is monitor):
+
+```sh
+helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values \
+  --set policy.default.mode=monitor --set policy.rules=null
 ```
 
 Then re-check: with no enforcing rule, `failureModeAllow: auto` lets the
@@ -131,7 +139,7 @@ copy, it keeps the one it has and counts
 ## Before you enforce
 
 `pquantproxy enforce` refuses (unless `-force`) when fewer than 2 guard copies
-run. It counts copies from `-replicas`, else `replicaCount` in
+run. It counts copies from `-replicas`, else `guard.replicas` in
 `-helm-values`, else how many guards answered on `-admin`.
 `pquantproxy check -replicas N` warns about the same thing.
 

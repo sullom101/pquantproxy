@@ -3,10 +3,12 @@ package demo
 import (
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"html"
+	"math/big"
 	"net/http"
 	"strings"
 	"sync"
@@ -77,23 +79,36 @@ func (p *IDP) Handler() http.Handler {
 <noscript><button>Continue</button></noscript>
 </form></body></html>`, html.EscapeString(acs), resp, html.EscapeString(r.URL.Query().Get("RelayState")))
 	})
-	if p.Native != nil {
-		mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-			scheme := "http://"
-			if r.TLS != nil {
-				scheme = "https://"
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer": p.Issuer, "jwks_uri": scheme + r.Host + "/jwks.json",
-				"token_endpoint": scheme + r.Host + "/oauth/token",
-			})
+	// OIDC discovery, so pquantproxy scan works against the demo.
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		scheme := "http://"
+		if r.TLS != nil {
+			scheme = "https://"
+		}
+		alg := "RS256"
+		if p.Native != nil {
+			alg = string(p.Native.Algorithm())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer": p.Issuer, "jwks_uri": scheme + r.Host + "/jwks.json",
+			"token_endpoint":                        scheme + r.Host + "/oauth/token",
+			"id_token_signing_alg_values_supported": []string{alg},
 		})
-		mux.HandleFunc("GET /jwks.json", func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
+	})
+	mux.HandleFunc("GET /jwks.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if p.Native != nil {
 			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []jose.JWK{jose.FromPublicKey(p.Native.Public())}})
-		})
-	}
+			return
+		}
+		pub := p.Key.PublicKey
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
+			"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "legacy-rsa-1",
+			"n": base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
+			"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes()),
+		}}})
+	})
 	mux.HandleFunc("GET /pubkey.pem", func(w http.ResponseWriter, _ *http.Request) {
 		der, _ := x509.MarshalPKIXPublicKey(&p.Key.PublicKey)
 		_ = pem.Encode(w, &pem.Block{Type: "PUBLIC KEY", Bytes: der})

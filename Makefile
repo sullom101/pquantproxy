@@ -32,6 +32,11 @@ help: ## Show this list
 tools: ## Install pinned dev tools into ./bin
 	./scripts/install-tools.sh
 
+# need-tools stops early, with the fix, when make tools has not run.
+.PHONY: need-tools
+need-tools:
+	@for t in golangci-lint govulncheck; do test -x $(BIN)/$$t || { echo "$(BIN)/$$t is missing. Run make tools first (it builds the pinned dev tools; see CONTRIBUTING.md)."; exit 2; }; done
+
 .PHONY: build
 build: ## Build all binaries into ./dist/bin
 	mkdir -p $(DIST)/bin
@@ -50,7 +55,7 @@ latency: ## ext_authz latency budget (p99 under 2 ms), without race or coverage
 	$(GO) test -count=1 -v -run '^TestLatencyBudget$$' ./cmd/pquantproxy/loadtest/
 
 .PHONY: lint
-lint: ## gofmt check, go vet, golangci-lint
+lint: need-tools ## gofmt check, go vet, golangci-lint
 	@out=$$(gofmt -l $$(git ls-files '*.go')); if [ -n "$$out" ]; then echo "These files need gofmt -w:"; echo "$$out"; exit 1; fi
 	$(GO) vet ./...
 	$(GO) vet -tags integration,e2e ./test/...
@@ -58,7 +63,7 @@ lint: ## gofmt check, go vet, golangci-lint
 	$(BIN)/golangci-lint run --build-tags integration,e2e ./test/...
 
 .PHONY: vuln
-vuln: ## Check dependencies and code for known vulnerabilities
+vuln: need-tools ## Check dependencies and code for known vulnerabilities
 	$(BIN)/govulncheck ./...
 
 .PHONY: deps

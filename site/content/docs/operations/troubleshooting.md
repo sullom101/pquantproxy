@@ -154,7 +154,8 @@ changing `decision_log`.
 
 It refuses, without changing anything, when guards saw requests without a
 valid signature in the last 24 hours, saw no requests at all, cannot be
-read, or fewer than 2 guard copies run. It also refuses when the change
+read, started less than 24 hours ago (a guard forgets what it saw when it
+restarts), or fewer than 2 guard copies run. It also refuses when the change
 would not block a forged login: the IdP has no `issuers` or
 `saml_entity_ids`, a route's own `mode` overrides the rule, or tokens that
 matched no IdP (IdP `unknown`) passed on the same routes. The output names

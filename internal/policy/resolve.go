@@ -207,3 +207,16 @@ func assertionInfo(doc []byte) assertion {
 	}
 	return assertion{in.Issuer, in.Audience, in.Subject}
 }
+
+// IssuerOf returns the unverified issuer of a credential: the iss of a
+// bearer JWT, or the <Issuer> of a SAML or WS-Federation assertion. It
+// returns "" for opaque tokens and anything it cannot read.
+func IssuerOf(ev Evidence) string {
+	switch ev.Kind {
+	case KindBearer:
+		return jwtClaims(ev.Token).Iss
+	case KindSAML, KindWSFed:
+		return assertionInfo(ev.Token).issuer
+	}
+	return ""
+}

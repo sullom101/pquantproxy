@@ -43,7 +43,8 @@ logged.
 ```bash
 pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp \
   -issuer https://login.example.com/realms/corp
-pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle
+pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle \
+  -admin 10.0.0.11:9090   # this guard host's private address
 pquantproxy check -config pq-guard/pquantproxy.yaml
 ```
 
@@ -53,6 +54,16 @@ through the edge (for a SAML-only IdP, pass `-saml-entity-id` with its
 a token **without** a countersignature claims to come from `corp`. Without
 it, such a token counts as IdP `unknown`, and a rule that enforces `corp`
 never blocks a forged one. `init edge` refuses to run without one of them.
+With only `-issuer`, it uses the same value for SAML, which is right for
+Keycloak; Entra ID and Okta use a different SAML `<Issuer>`, so pass
+`-saml-entity-id` for them. The edge logs a warning when it countersigns a
+login whose issuer it does not list: fix that before you enforce, or a
+forged copy of that login will not be blocked.
+
+`-admin` is where the guard answers `coverage` and `enforce`. The default,
+`127.0.0.1:9090`, can only be reached from the guard's own machine; to run
+those commands from elsewhere, use a private address they can reach (never
+a public one), or run them on each guard host.
 
 `init edge` writes a `trust-bundle/` folder to copy to the guards. `init
 guard` writes the gateway snippet next to the config, puts the starting
@@ -60,7 +71,8 @@ mode in `policy.default` (so per-IdP rules decide), and sends decisions to
 `decisions.jsonl` next to the config (`-decision-log` changes it). Trying
 it on one machine? The edge and the guard both default to `-listen :8443`
 and `-admin 127.0.0.1:9090`, so give the guard others, for example
-`-listen :9443 -admin 127.0.0.1:9091`. Fix every item
+`-listen :9443 -admin 127.0.0.1:9091`, and pass
+`-admin http://127.0.0.1:9091` to `coverage` and `enforce`. Fix every item
 `pquantproxy check` lists before you go on. Run at least two guards (the Helm
 chart runs three). Gateway-specific steps: [Gateways](/docs/gateways/);
 IdP-specific steps: [IdPs](/docs/idps/).
@@ -71,7 +83,7 @@ Send real traffic through for a while (a full business cycle, including
 nightly and monthly jobs, is a good minimum). Then:
 
 ```bash
-pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090
+pquantproxy coverage -admin http://10.0.0.11:9090,http://10.0.0.12:9090
 ```
 
 ```text
@@ -112,8 +124,8 @@ policy:
 ## Step 4: enforce, one IdP or route at a time
 
 ```bash
-pquantproxy enforce -config pquantproxy.yaml -idp corp \
-  -admin http://guard-1:9090,http://guard-2:9090
+pquantproxy enforce -config pq-guard/pquantproxy.yaml -idp corp \
+  -admin http://10.0.0.11:9090,http://10.0.0.12:9090
 ```
 
 `pquantproxy enforce` edits the config in place (comments and layout are kept)
@@ -123,8 +135,11 @@ and refuses, without changing anything, when:
 - the guards checked no requests for the target in the last 24 hours;
 - any request for the target passed only because of monitor mode in the
   last 24 hours;
-- fewer than 2 guard copies run (from `-replicas`, `replicaCount` in
-  `-helm-values`, or how many guards answered).
+- fewer than 2 guard copies run (from `-replicas`, `guard.replicas` in
+  `-helm-values`, or how many guards answered);
+- a guard started less than 24 hours ago. Guards keep coverage in memory,
+  so a restart forgets what came before; wait, or read the decision logs
+  with `pquantproxy report -logs FILES -since 24h` before using `-force`.
 
 It also refuses when the change would not block a forged login:
 
@@ -146,7 +161,7 @@ file within `reload_interval` (default 30s); to apply it at once:
 ```bash
 kill -HUP $(pgrep -x pquantproxy)
 # On Kubernetes:
-helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=pquantproxy.yaml
+helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=pq-guard/pquantproxy.yaml
 ```
 
 When any rule enforces, the gateway must fail closed when no guard answers.
@@ -174,8 +189,16 @@ the cryptography inventory and the questionnaire mapping. See
 `pquantproxy monitor` always works. It needs no coverage data and no replicas:
 
 ```bash
-pquantproxy monitor -config pquantproxy.yaml -idp corp
+pquantproxy monitor -config pq-guard/pquantproxy.yaml -idp corp
 kill -HUP $(pgrep -x pquantproxy)
+```
+
+With the Helm chart's values instead of a config file, drop every rule
+(the chart's default mode is monitor):
+
+```bash
+helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values \
+  --set policy.default.mode=monitor --set policy.rules=null
 ```
 
 From then on, requests without a valid post-quantum signature pass and are

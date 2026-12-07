@@ -39,6 +39,7 @@ type Line struct {
 	Protocol   string  `json:"protocol,omitempty"`
 	ClientID   string  `json:"client_id,omitempty"`
 	Subject    string  `json:"subject,omitempty"`
+	Issuer     string  `json:"issuer,omitempty"` // only for idp unknown
 	Outcome    Outcome `json:"outcome,omitempty"`
 	Reason     Reason  `json:"reason,omitempty"`
 	VerifiedBy string  `json:"verified_by,omitempty"`
@@ -203,7 +204,7 @@ func (l *Log) Decision(d Decision) {
 	}
 	l.push(item{outcome: string(d.Outcome), allow: d.Outcome == Allow, line: Line{
 		Time: t.UTC().Format(tsFormat), Type: "decision", RequestID: d.RequestID,
-		Route: d.Route, IDP: d.IDP, Protocol: d.Protocol, ClientID: d.ClientID, Subject: l.Subject(d.Subject),
+		Route: d.Route, IDP: d.IDP, Protocol: d.Protocol, ClientID: d.ClientID, Subject: l.Subject(d.Subject), Issuer: d.Issuer,
 		Outcome: d.Outcome, Reason: d.Reason, VerifiedBy: d.VerifiedBy, Alg: d.Alg, KID: d.KID,
 		Rule: d.Rule, Mode: d.Mode, Front: d.Front, TLSGroup: d.TLSGroup,
 	}})

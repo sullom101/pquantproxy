@@ -21,6 +21,8 @@ idps:
   - name: idp
     issuers:
       - https://idp.example
+    saml_entity_ids:
+      - https://idp.example
 routes:
   - name: login
     role: edge

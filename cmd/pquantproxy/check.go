@@ -45,7 +45,7 @@ func checkCommand() *cli.Command {
 			fs.BoolVar(&o.offline, "offline", false, "do not connect to upstreams, key sets, KMS or Vault")
 			asJSON := fs.Bool("json", false, "print the result as JSON (for CI)")
 			fs.StringVar(&o.gatewayLimit, "gateway-limit", "", "largest request header your gateway accepts, for example 8k (default: read from nginx-pquantproxy.conf next to the config, if there)")
-			fs.IntVar(&o.replicas, "replicas", 0, "how many copies of this proxy run (the Helm chart passes replicaCount)")
+			fs.IntVar(&o.replicas, "replicas", 0, "how many copies of this proxy run (with the Helm chart: guard.replicas)")
 			fs.StringVar(&o.admin, "admin", "", "admin address of running guards (http://host:9090); before enforce, warns if they still let unsigned requests through")
 			return func(env *cli.Env, _ []string) int {
 				res := check(o)
@@ -231,7 +231,7 @@ func check(o checkOptions) *checkResult {
 	checkCNSA2(cfg, add)
 	checkDecisionLog(cfg, add)
 	if o.replicas == 1 {
-		add("replicas", "Only 1 copy of this proxy runs. When it stops or restarts, logins through it stop too.", "Run at least 2 copies behind the load balancer (Helm: replicaCount: 2).")
+		add("replicas", "Only 1 copy of this proxy runs. When it stops or restarts, logins through it stop too.", "Run at least 2 copies behind the load balancer (Helm: guard.replicas: 2).")
 	}
 	if o.admin != "" {
 		checkCoverage(cfg, o.admin, add)
@@ -258,10 +258,19 @@ func checkRoutes(cfg *config.Config, o checkOptions, sum func(string, ...any), a
 			if mode == config.ModeOff {
 				what = "Not checked (mode off): requests pass unchanged."
 			}
+			rules, enforced := narrowRules(cfg, r)
 			if mode == config.ModeMonitor {
 				what = "Only logs logins and API calls without a post-quantum signature (monitor mode). Nothing is blocked yet."
-				add("monitor-mode", fmt.Sprintf("Route %s is in monitor mode, so it does not protect yet.", r.Name),
+				problem := fmt.Sprintf("Route %s is in monitor mode, so it does not protect yet.", r.Name)
+				if len(enforced) > 0 {
+					what = "Only logs logins and API calls without a post-quantum signature (monitor mode), except where a rule below says otherwise."
+					problem = fmt.Sprintf("Route %s blocks only what rule %s covers; other logins and API calls on it are only logged (monitor mode).", r.Name, strings.Join(enforced, ", "))
+				}
+				add("monitor-mode", problem,
 					fmt.Sprintf(`When pquantproxy_decisions_total{route="%s",decision="monitor_pass"} stays at 0, switch it on with: pquantproxy enforce -config %s -route %s`, r.Name, o.path, r.Name))
+			}
+			if len(rules) > 0 {
+				what += "\n      " + strings.Join(rules, "\n      ")
 			}
 			if r.Front == config.FrontAuthz {
 				sum("- Route %s (%s): checked for a gateway. %s", r.Name, where, what)
@@ -290,6 +299,40 @@ func checkRoutes(cfg *config.Config, o checkOptions, sum func(string, ...any), a
 			}
 		}
 	}
+}
+
+// narrowRules describes the policy rules that apply to only part of a
+// guard route's traffic (an IdP, a protocol, a client), and names those
+// that enforce. A route with its own mode ignores policy rules, and a rule
+// for the whole route is already its mode, so neither is listed.
+func narrowRules(cfg *config.Config, r *config.Route) (lines, enforced []string) {
+	if r.Mode != "" {
+		return nil, nil
+	}
+	for _, ru := range cfg.Policy.Rules {
+		m := ru.Match
+		if (m.Route != "" && m.Route != r.Name) || m == (config.Match{Route: r.Name}) {
+			continue
+		}
+		var who []string
+		for _, f := range []struct{ label, v string }{
+			{"IdP", m.IDP}, {"protocol", m.Protocol}, {"client", m.ClientID}, {"host", m.Host}, {"path", m.PathPrefix},
+		} {
+			if f.v != "" {
+				who = append(who, f.label+" "+f.v)
+			}
+		}
+		does := map[string]string{
+			config.ModeEnforce: "blocks those without a valid post-quantum signature",
+			config.ModeMonitor: "only logs those without a post-quantum signature",
+			config.ModeOff:     "does not check them",
+		}[ru.Mode]
+		lines = append(lines, fmt.Sprintf("Rule %s, for %s: %s.", ru.Name, strings.Join(who, ", "), does))
+		if ru.Mode == config.ModeEnforce {
+			enforced = append(enforced, ru.Name)
+		}
+	}
+	return lines, enforced
 }
 
 // checkTrustedProxies warns when forward-auth trusts X-Forwarded-* headers

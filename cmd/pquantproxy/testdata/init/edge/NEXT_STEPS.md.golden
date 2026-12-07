@@ -14,3 +14,5 @@
 
 7. Keep root/ safe. For the strongest setup, move it to an offline machine, sign key sets there with pquantproxy root sign, and serve the file with keyset.publish.root.file (see https://github.com/sullom101/pquantproxy/blob/main/site/content/docs/keys/root-ceremony.md).
 
+8. saml_entity_ids was set to the -issuer value (https://login.example.com/realms/corp). If this IdP issues SAML with a different <Issuer> (Entra ID and Okta do), run init again with -saml-entity-id, or edit saml_entity_ids in pquantproxy.yaml and in the trust bundle. The edge logs a warning when it countersigns a login from an issuer it does not list.
+

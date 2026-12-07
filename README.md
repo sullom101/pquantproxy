@@ -21,7 +21,7 @@ Meanwhile buyers already ask. Customers, auditors and the CNSA 2.0 vendor questi
 
 **Enforce.** A pquantproxy *edge* sits in front of each IdP and adds an ML-DSA countersignature to every token, SAML response and WS-Federation login it issues. A *guard* in front of each app checks it, either inline as a reverse proxy or behind your gateway through Envoy `ext_authz` or HTTP forward-auth. An IdP that already signs ML-DSA tokens needs no edge: the guard verifies those natively. Neither your IdPs nor your apps change.
 
-**Policy.** One config lists every IdP and how it is trusted. Rules decide `monitor`, `enforce` or `off` per IdP, protocol, route and path, so you can enforce your staff IdP while a partner's stays in monitor. `pquantproxy enforce` switches one rule at a time, without a restart, and refuses while it would still block someone.
+**Policy.** One config lists every IdP and how it is trusted. Rules decide `monitor`, `enforce` or `off` per IdP, protocol, route and path, so you can enforce your staff IdP while a partner's stays in monitor. `pquantproxy enforce` switches one rule at a time, without a restart, and refuses while the last 24 hours of guard traffic show it would still block someone.
 
 **Evidence.** Every decision is written to a decision log with a reason code. `pquantproxy report` turns the logs into a dated report: coverage per IdP, what was blocked, what still passes only because of monitor mode, which algorithms and keys are in use, and how that maps to the CNSA 2.0 questionnaire.
 
@@ -90,19 +90,24 @@ sha256sum --ignore-missing -c checksums.txt
 
 Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_index.md), IdP guides in [site/content/docs/idps](site/content/docs/idps/_index.md), and ready-to-copy configs in [deploy/](deploy/README.md). AWS KMS and Vault Transit are tested against fakes of their APIs, not the real services.
 
-## Roll out in five commands
+## Roll out in six commands
 
 ```sh
 pquantproxy scan -issuer https://login.example.com/realms/corp -endpoint https://api.example.com
-pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp -issuer https://login.example.com/realms/corp   # then: init guard
-pquantproxy coverage -admin http://guard-1:9090,http://guard-2:9090
-pquantproxy enforce -config pq-guard/pquantproxy.yaml -idp corp
+pquantproxy init edge -dir pq-edge -idp-url http://127.0.0.1:8080 -idp-name corp -issuer https://login.example.com/realms/corp
+pquantproxy init guard -dir pq-guard -gateway envoy -trust pq-edge/trust-bundle -admin 10.0.0.11:9090   # on each guard host, with its own private address
+pquantproxy coverage -admin http://10.0.0.11:9090,http://10.0.0.12:9090
+pquantproxy enforce -config pq-guard/pquantproxy.yaml -idp corp -admin http://10.0.0.11:9090,http://10.0.0.12:9090
 pquantproxy report -logs 'pq-guard/decisions.jsonl*' -config pq-guard/pquantproxy.yaml -out evidence.html
 ```
 
-`scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`; `-issuer` is the `iss` value in the IdP's tokens, which lets guards recognise a forged token that claims to be from `corp` (add `-saml-entity-id` if the IdP also issues SAML). Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `coverage` shows, per IdP and route, whether it is safe to enforce, and `enforce` refuses while a change would still let a forged login through. A test runs these commands and checks that a forged token is blocked at the end. The [rollout guide](site/content/docs/rollout.md) walks through each step.
+`scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`. `-issuer` is the `iss` value in the IdP's tokens: it lets guards recognise a forged token that claims to be from `corp`. `init edge` uses the same value for SAML; if your IdP's SAML `<Issuer>` differs (Entra ID and Okta), pass `-saml-entity-id` too, or a forged SAML login will not be blocked. The edge logs a warning when it countersigns a login from an issuer it does not list.
+
+Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `-admin` on `init guard` is where the guard answers `coverage` and `enforce`; use a private address that the machine running those commands can reach, never a public one. (On one machine with the edge, use `127.0.0.1:9091`, since the edge has `127.0.0.1:9090`.) `coverage` shows, per IdP and route, whether it is safe to enforce. `enforce` refuses when the guards, over the last 24 hours, saw a request it would block or one that matched no IdP; when fewer than 2 guards run; and when a guard restarted within the last 24 hours, because a guard forgets what it saw when it restarts. A test runs these commands and checks that a forged token and a forged SAML login are both blocked at the end. The [rollout guide](site/content/docs/rollout.md) walks through each step.
 
 ## Example policy
+
+The IdP and policy part of a guard config (a full config also needs `routes`; `init guard` writes one):
 
 ```yaml
 version: 2
@@ -135,8 +140,9 @@ From `pquantproxy report -format md`, after `make demo`:
 | idp | saml | 2 | 1 | 50.0% | 1 | 0 | 0 | 1 |
 | pq-idp | oidc | 1 | 1 | 100.0% | 0 | 1 | 0 | 0 |
 | scim | scim | 1 | 1 | 100.0% | 1 | 0 | 0 | 0 |
+| unknown | scim | 1 | 0 | 0.0% | 0 | 0 | 0 | 1 |
 
-The full report adds the enforcement history, the remaining classical paths with a fix for each, the cryptography inventory, key-set rotations and the questionnaire mapping ([sample and fields](site/content/docs/evidence/report.md)).
+The `unknown` row is the demo's stolen SCIM token sent straight to the app: SCIM tokens are opaque, so it matches no IdP, and the rule that enforces the `scim` protocol blocks it. The full report adds the enforcement history, the remaining classical paths with a fix for each, the cryptography inventory, key-set rotations and the questionnaire mapping ([sample and fields](site/content/docs/evidence/report.md)).
 
 ## Staying up
 

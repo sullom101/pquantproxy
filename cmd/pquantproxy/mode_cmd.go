@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -48,7 +49,7 @@ func modeCommand(mode, summary, usage, example string) *cli.Command {
 			if mode == "enforce" {
 				fs.Var(&o.admins, "admin", "admin address of each guard (http://host:9090); default: the admin address in the config")
 				fs.IntVar(&o.replicas, "replicas", 0, "how many guard copies run (default: how many guards answered on -admin)")
-				fs.StringVar(&o.helmValues, "helm-values", "", "Helm values file to read replicaCount from")
+				fs.StringVar(&o.helmValues, "helm-values", "", "Helm values file to read the guard count from (guard.replicas, or replicaCount)")
 				fs.BoolVar(&o.force, "force", false, "enforce even if the guards still let unsigned requests through, or run fewer than 2 copies")
 			}
 			return func(env *cli.Env, _ []string) int {
@@ -206,11 +207,11 @@ func enforceGate(o modeOptions, cfg, next *config.Config) (blockers []string, se
 	}
 	replicas, from := o.replicas, "-replicas"
 	if replicas == 0 && o.helmValues != "" {
-		n, err := helmReplicas(o.helmValues)
+		n, key, err := helmReplicas(o.helmValues)
 		if err != nil {
-			blockers = append(blockers, fmt.Sprintf("Could not read replicaCount from %s: %v.", o.helmValues, err))
+			blockers = append(blockers, fmt.Sprintf("Could not read the guard replica count from %s: %v.", o.helmValues, err))
 		}
-		replicas, from = n, "replicaCount in "+o.helmValues
+		replicas, from = n, key+" in "+o.helmValues
 	}
 	if replicas == 0 {
 		replicas, from = len(reps), "guards that answered"
@@ -220,6 +221,14 @@ func enforceGate(o modeOptions, cfg, next *config.Config) (blockers []string, se
 	}
 	if len(reps) == 0 {
 		return blockers, ""
+	}
+	// Guards keep coverage in memory only, so a guard that restarted
+	// recently cannot vouch for the whole day: a forged login seen before
+	// the restart would no longer stop the change.
+	for _, r := range reps {
+		if age := r.Now.Sub(r.Since); age < coverageWindow {
+			blockers = append(blockers, fmt.Sprintf("Guard %s started %s ago. A guard forgets what it saw when it restarts, so it cannot show who would be blocked over the last 24 hours. Run again after %s, or check the decision logs first with pquantproxy report -logs FILES -since 24h.", r.Guard, roughly(age), r.Since.Add(coverageWindow).UTC().Format("2006-01-02 15:04 UTC")))
+		}
 	}
 	var checked, passes, unknown int64
 	var clients []string
@@ -241,7 +250,7 @@ func enforceGate(o modeOptions, cfg, next *config.Config) (blockers []string, se
 		}
 	}
 	if unknown > 0 {
-		blockers = append(blockers, fmt.Sprintf("In the last 24 hours, %s had a token that matched no IdP in the config (IdP unknown) and passed only because of monitor mode. A rule for IdP %s does not block them, even if they claim to come from it. Find their issuer with pquantproxy coverage, add it under that IdP's issuers, or enforce the whole route with -route.", plural(int(unknown), "request", "requests"), idp))
+		blockers = append(blockers, fmt.Sprintf("In the last 24 hours, %s had a token that matched no IdP in the config (IdP unknown) and passed only because of monitor mode. A rule for IdP %s does not block them, even if they claim to come from it. The decision log shows their issuer (grep '\"idp\":\"unknown\"' and read the issuer field); add it under that IdP's issuers (or saml_entity_ids for SAML), or enforce the whole route with -route.", plural(int(unknown), "request", "requests"), idp))
 	}
 	switch {
 	case checked == 0:
@@ -257,6 +266,20 @@ func enforceGate(o modeOptions, cfg, next *config.Config) (blockers []string, se
 		seen = fmt.Sprintf("In the last 24 hours the guards checked %s for it, all with a valid post-quantum signature: nothing seen would have been blocked.", plural(int(checked), "request", "requests"))
 	}
 	return blockers, seen
+}
+
+// coverageWindow is how much guard history enforce needs.
+const coverageWindow = 24 * time.Hour
+
+// roughly says how long d is in whole minutes or hours.
+func roughly(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "less than a minute"
+	case d < time.Hour:
+		return plural(int(d/time.Minute), "minute", "minutes")
+	}
+	return plural(int(d/time.Hour), "hour", "hours")
 }
 
 // routeOverlaps reports whether a rule for the target can apply on route.
@@ -292,21 +315,29 @@ func rowMatches(r coverage.Row, t modeTarget, cfg *config.Config) bool {
 	return false
 }
 
-func helmReplicas(path string) (int, error) {
+func helmReplicas(path string) (n int, key string, err error) {
 	b, err := os.ReadFile(path) //nolint:gosec // the operator names the file
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
+	// The chart sets guard.replicas; replicaCount is the usual name in
+	// other charts, so it is read too.
 	var v struct {
+		Guard struct {
+			Replicas *int `yaml:"replicas"`
+		} `yaml:"guard"`
 		ReplicaCount *int `yaml:"replicaCount"`
 	}
 	if err := yaml.Unmarshal(b, &v); err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	if v.ReplicaCount == nil {
-		return 0, fmt.Errorf("it has no replicaCount")
+	switch {
+	case v.Guard.Replicas != nil:
+		return *v.Guard.Replicas, "guard.replicas", nil
+	case v.ReplicaCount != nil:
+		return *v.ReplicaCount, "replicaCount", nil
 	}
-	return *v.ReplicaCount, nil
+	return 0, "guard.replicas", fmt.Errorf("it sets no guard.replicas (pass -replicas N instead)")
 }
 
 // writeAtomic replaces path with data, keeping its permissions.

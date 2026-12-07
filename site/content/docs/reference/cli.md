@@ -142,7 +142,7 @@ Flags:
   -public-url string
       URL guards use to reach this edge (default: https://<idp-host or localhost>:<port>)
   -saml-entity-id string
-      the <Issuer> value in the identity provider's SAML responses; comma-separate several
+      the <Issuer> value in the identity provider's SAML responses; comma-separate several (default: the -issuer value)
   -signer string
       where the signing key lives: local (a file, for trials), aws-kms, vault-kv or vault-transit (default local)
   -vault-addr string
@@ -258,7 +258,7 @@ Flags:
   -offline
       do not connect to upstreams, key sets, KMS or Vault
   -replicas int
-      how many copies of this proxy run (the Helm chart passes replicaCount)
+      how many copies of this proxy run (with the Helm chart: guard.replicas)
 ```
 
 ## pquantproxy scan
@@ -362,7 +362,7 @@ Flags:
   -force
       enforce even if the guards still let unsigned requests through, or run fewer than 2 copies
   -helm-values string
-      Helm values file to read replicaCount from
+      Helm values file to read the guard count from (guard.replicas, or replicaCount)
   -idp string
       IdP name: changes the policy rule for that IdP (added if missing)
   -replicas int

@@ -181,6 +181,7 @@ D: denial of service, E: elevation of privilege.
 | T: older key set replayed (rollback) | Sequence number may not go down | `TestRules` |
 | T: malformed key set | Strict parser with size and count limits | `TestParseRejects`, `FuzzKeysetParse` |
 | D: key set URL down | Last good set cached on disk; retries | `TestFailureKeysetFetchFails`, `TestFailureRestartWithoutNetwork`, `TestFetcherRetriesFirstFetchSoon` |
+| E: attacker who stole a signing key blocks a guard from the key set URL, so the guard keeps trusting that key after it was removed | Not prevented: a guard keeps its last good key set, even expired, so logins work while the edge is unreachable. Expiry raises a log warning, `pquantproxy_keyset_expires_in_seconds` and the `PquantproxyKeysetExpiring` alert; the [compromised key steps](/docs/keys/rotation/#if-a-signing-key-is-compromised) cover the response | `TestFailureKeysetFetchFails` (keeps the last set) |
 | D: native IdP JWKS down | Stale cache and disk cache | `TestStaleAndDiskCache`, `TestFailureNativeJWKSFails` |
 | S: native JWKS fetched over plain HTTP | HTTPS required | `TestHTTPSRequired` |
 | T: wrong key behind a `kid` | `kid` derived from the public key and rechecked | `TestKIDStable`, `TestCheckRejectsMismatchedKID` |

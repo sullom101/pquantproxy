@@ -13,11 +13,21 @@ import (
 	"github.com/sullom101/pquantproxy/internal/decision"
 )
 
-// fakeGuard serves the coverage of the given decisions at /coverage.
+// fakeGuard serves the coverage of the given decisions at /coverage. The
+// guard started two days before it saw them, so it has a full day of
+// history.
 func fakeGuard(t *testing.T, ds ...decision.Decision) string {
 	t.Helper()
+	return guardUp(t, 48*time.Hour, ds...)
+}
+
+// guardUp is fakeGuard for a guard that started up ago.
+func guardUp(t *testing.T, up time.Duration, ds ...decision.Decision) string {
+	t.Helper()
 	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
-	c := coverage.NewCounter(func() time.Time { return at })
+	now := at.Add(-up)
+	c := coverage.NewCounter(func() time.Time { return now })
+	now = at
 	for _, d := range ds {
 		c.Add(d)
 	}
