@@ -663,6 +663,13 @@ spec:
           annotations:
             summary: "A guard has not refreshed the key set for {{ $labels.idp }} for over an hour."
             description: The guard keeps using the last good key set. Check that it can reach the edge's key-set URL (/status shows last_error).
+        - alert: PquantproxyKeysetExpiring
+          expr: min by (idp) (pquantproxy_keyset_expires_in_seconds) < 86400
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "The key set for {{ $labels.idp }} expires within a day, or has expired."
+            description: Guards keep using an expired key set, so logins keep working, but nobody has signed a new one. Sign and publish a new key set on the edge (pquantproxy root sign, or check the edge's keyset.publish settings).
         - alert: PquantproxyDecisionLogDropping
           expr: sum(rate(pquantproxy_decision_log_dropped_total[5m])) > 0
           for: 10m

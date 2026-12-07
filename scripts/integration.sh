@@ -49,8 +49,16 @@ echo "integration: building the test image"
 echo "integration: starting Vault and storing the edge-vault signing seed"
 "${compose[@]}" up -d --wait vault
 VAULT_TOKEN=$(sed -n 's/^VAULT_DEV_ROOT_TOKEN=//p' "$dir/test-credentials.env")
-VAULT_ADDR=http://127.0.0.1:18200 VAULT_TOKEN="$VAULT_TOKEN" \
-  "$run/bin/pquantproxy" keys generate -vault-kv secret/pquantproxy/edge-vault
+# Vault can report healthy a moment before its published port accepts
+# connections ("connection reset by peer"), so retry for a few seconds.
+for try in 1 2 3 4 5 6 7 8 9 10; do
+  if VAULT_ADDR=http://127.0.0.1:18200 VAULT_TOKEN="$VAULT_TOKEN" \
+    "$run/bin/pquantproxy" keys generate -vault-kv secret/pquantproxy/edge-vault; then
+    break
+  fi
+  [ "$try" = 10 ] && { echo "integration: could not write the signing seed to Vault" >&2; exit 1; }
+  sleep 1
+done
 
 echo "integration: starting the rest of the stack"
 "${compose[@]}" up -d --wait --wait-timeout 300 keycloak
