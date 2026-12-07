@@ -148,6 +148,7 @@ SAML and WS-Federation forms do not need a path. The edge looks in every
 | [Authelia](/docs/idps/authelia/) | countersignature, or native when it signs ML-DSA | Documented, not tested in CI |
 | [Ping Identity](/docs/idps/ping/) | countersignature | Documented, not tested in CI |
 | [Amazon Cognito](/docs/idps/cognito/) | countersignature | Documented, not tested in CI |
+| [Social login (Google, Facebook, Apple)](/docs/idps/social-login/) | countersignature, best through one of the IdPs above | Documented, not tested in CI |
 | [Any other OIDC or SAML IdP](/docs/idps/generic/) | countersignature, or native | Documented, not tested in CI |
 
 "Tested in CI" means the integration stack in `deploy/compose/integration`

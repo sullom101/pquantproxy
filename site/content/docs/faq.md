@@ -121,6 +121,13 @@ edge forwards to the IdP. Things to know:
   its paths, the change shows up as `missing` in monitor mode before it
   breaks enforcement.
 
+## We use "Sign in with Google" or Facebook. Does this work?
+
+Yes, best when the social button sits in your IdP (Auth0, Okta, Cognito,
+Keycloak, Entra ID): your APIs then see the IdP's tokens, and the edge goes
+in front of the IdP as usual. If your APIs accept Google or Facebook tokens
+directly, it only partly works. See [Social login](/docs/idps/social-login/).
+
 ## What if our IdP signs ML-DSA tokens itself?
 
 Then you don't need an edge for that IdP. Add `native:` to its registry
