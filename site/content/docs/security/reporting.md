@@ -10,10 +10,10 @@ this page summarizes it.
 
 ## How to report
 
-- **GitHub:** use "Report a vulnerability" on the repository's Security
-  tab (GitHub private vulnerability reporting).
-- **Email and PGP:** see SECURITY.md for the current address and key
-  fingerprint.
+Use "Report a vulnerability" on the repository's
+[Security tab](https://github.com/sullom101/pquantproxy/security/advisories/new)
+(GitHub private vulnerability reporting). Only you and the maintainers can
+see the report. Please don't open a public issue.
 
 Include:
 

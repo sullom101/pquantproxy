@@ -12,9 +12,10 @@ pquantproxy has **not had an external security audit yet**.
 
 Please report privately. Don't open a public issue.
 
-- **GitHub:** use "Report a vulnerability" on the repository's Security tab
-  (GitHub private vulnerability reporting).
-- **Email:** `security@<domain>` <!-- TODO(owner): set the real address before publishing -->
+Use "Report a vulnerability" on the repository's
+[Security tab](https://github.com/sullom101/pquantproxy/security/advisories/new)
+(GitHub private vulnerability reporting). Only you and the maintainers can
+see the report, and the fix can be prepared in a private fork.
 
 Include what you found, how to reproduce it, the version (`pquantproxy version`)
 and the config shape (remove secrets). A proof of concept helps but isn't
