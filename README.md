@@ -63,7 +63,9 @@ quickstart: done. Allowed, blocked and monitor-mode requests all behaved as expe
 
 Clean up with `docker compose -f deploy/compose/quickstart/compose.yaml down -v`. The [quickstart page](site/content/docs/quickstart/_index.md) explains each step, and a test runs its commands exactly as written. No Docker? `make demo` runs a similar walk-through with Go only, including an IdP that signs ML-DSA tokens itself.
 
-## Install Until the first release (v0.3.0) is published, this is the only way to install; the binary, container and Helm steps below apply from that release on.
+## Install
+
+**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`, and `make image` builds the container image. No release has been published yet, so until v0.3.0 is out this is the only way to install; the binary, container and Helm steps below apply from that release on.
 
 **Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pquantproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
 
