@@ -12,6 +12,7 @@ keyset:
 idps:
   - name: authentik
     issuers: ["https://authentik.pq.test:8443/application/o/pq-orders/"]
+    saml_entity_ids: ["https://authentik.pq.test:8443/saml/pq-saml"]
 decision_log: {path: /it/logs/edge-authentik.jsonl}
 routes:
   - {name: login-authentik, role: edge, idp: authentik, match: {host: authentik.pq.test}, token_paths: [/application/o/token/], upstreams: ["http://authentik-server:9000"]}

@@ -26,3 +26,61 @@ entries:
     attrs:
       name: pq-orders
       provider: !KeyOf provider
+  # SAML: a test user, and two SAML providers whose assertion consumer
+  # service is the inline guard. pq-saml uses implicit consent, so authentik
+  # answers with an HTML auto-post page; pq-saml-consent asks for consent,
+  # so authentik's login page gets the SAML response as JSON from its flow
+  # API. Tests start IdP-initiated SSO at
+  # /application/saml/<slug>/sso/binding/init/.
+  - model: authentik_core.user
+    identifiers:
+      username: pq-saml-user
+    attrs:
+      name: pq-saml-user
+      email: pq-saml-user@example.test
+      password: !Env AUTHENTIK_TEST_USER_PASSWORD
+  - model: authentik_providers_saml.samlprovider
+    id: saml-provider
+    identifiers:
+      name: pq-saml
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      acs_url: https://guard-inline:9443/saml/acs
+      issuer_override: https://authentik.pq.test:8443/saml/pq-saml
+      audience: https://guard-inline:9443/saml/acs
+      sp_binding: post
+      sign_assertion: true
+      sign_response: true
+      signing_kp: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !Find [authentik_providers_saml.samlpropertymapping, [managed, goauthentik.io/providers/saml/username]]
+        - !Find [authentik_providers_saml.samlpropertymapping, [managed, goauthentik.io/providers/saml/email]]
+      name_id_mapping: !Find [authentik_providers_saml.samlpropertymapping, [managed, goauthentik.io/providers/saml/username]]
+  - model: authentik_core.application
+    identifiers:
+      slug: pq-saml
+    attrs:
+      name: pq-saml
+      provider: !KeyOf saml-provider
+  - model: authentik_providers_saml.samlprovider
+    id: saml-consent
+    identifiers:
+      name: pq-saml-consent
+    attrs:
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-explicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      acs_url: https://guard-inline:9443/saml/acs
+      issuer_override: https://authentik.pq.test:8443/saml/pq-saml
+      audience: https://guard-inline:9443/saml/acs
+      sp_binding: post
+      sign_assertion: true
+      sign_response: true
+      signing_kp: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      name_id_mapping: !Find [authentik_providers_saml.samlpropertymapping, [managed, goauthentik.io/providers/saml/username]]
+  - model: authentik_core.application
+    identifiers:
+      slug: pq-saml-consent
+    attrs:
+      name: pq-saml-consent
+      provider: !KeyOf saml-consent

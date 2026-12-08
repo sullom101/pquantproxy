@@ -3,12 +3,13 @@ title: "authentik"
 weight: 60
 ---
 
-**Status: tested in CI against the real software (OIDC).** `make
-integration` runs authentik 2026.11 with an OAuth2 provider behind its own
-edge, and checks that a guard accepts the countersigned token and refuses
-the original. authentik's SAML provider is not yet verified. The native
-token path is tested with pquantproxy's demo native ML-DSA IdP, because
-authentik does not sign ML-DSA tokens yet.
+**Status: tested in CI against the real software (OIDC and SAML).** `make
+integration` runs authentik 2026.11 behind its own edge. It checks that a
+guard accepts a countersigned client credentials token and refuses the
+original, and that real SAML logins, with and without a consent step,
+reach the app only with their countersignature. The native token path is
+tested with pquantproxy's demo native ML-DSA IdP, because authentik does
+not sign ML-DSA tokens yet.
 
 authentik is self-hosted, so you can use either path:
 
@@ -84,6 +85,34 @@ routes:
 An entry matches when the request path equals it or ends with it at a `/`
 boundary; a trailing slash counts, so list the path as discovery shows it. On the
 guard, add `countersigned_by` to the same IdP entry.
+
+### SAML
+
+The same edge countersigns authentik's SAML logins; no extra route is
+needed. authentik hands the SAML response to the browser in one of two
+ways, and the edge handles both:
+
+- **An HTML page that posts itself**, when the login flow needs nothing
+  more from the user. The edge adds a `PQCountersig` field to the form.
+- **A JSON answer from authentik's flow API**, after an interactive step
+  such as a consent screen. authentik's login page builds the form from
+  the answer's `attrs`. The edge adds `PQCountersig` to `attrs`, and the
+  browser posts it with the SAML response.
+
+List the provider's issuer in `saml_entity_ids` on the edge and on the
+guards, so a forged copy of a login is matched to authentik. authentik
+uses `https://<host>/application/saml/<slug>/metadata/` unless you set an
+issuer on the provider:
+
+```yaml
+idps:
+  - name: authentik
+    issuers: ["https://auth.example.com/application/o/orders/"]
+    saml_entity_ids: ["https://auth.example.com/application/saml/my-app/metadata/"]
+```
+
+The edge logs a warning if it countersigns a SAML login whose issuer is
+not listed.
 
 ## Known issues
 

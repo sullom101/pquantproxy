@@ -78,7 +78,8 @@ services:
 
   # authentik: a real OpenID Connect provider (server, worker, Postgres),
   # reached through its own edge as https://authentik.pq.test:8443. The
-  # worker applies authentik/pq-orders.yaml (provider and application).
+  # worker applies authentik/pq-orders.yaml (OIDC and SAML providers, their
+  # applications and a SAML test user).
   authentik-db:
     image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
     environment:
@@ -103,6 +104,7 @@ services:
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
       AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+      AUTHENTIK_TEST_USER_PASSWORD: ${AUTHENTIK_TEST_USER_PASSWORD:?run with --env-file test-credentials.env}
     shm_size: 512mb
     networks: [backend]
     depends_on:
