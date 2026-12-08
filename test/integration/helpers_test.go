@@ -37,20 +37,21 @@ import (
 
 // published maps service addresses to the ports compose publishes.
 var published = map[string]string{
-	"edge:8443":             "127.0.0.1:8443",
-	"edge-detached:8443":    "127.0.0.1:8443",
-	"edge-short:8443":       "127.0.0.1:8443",
-	"edge-vault:8444":       "127.0.0.1:8444",
-	"authelia.pq.test:8443": "127.0.0.1:8445",
-	"guard-inline:9443":     "127.0.0.1:9443",
-	"envoy:10000":           "127.0.0.1:10000",
-	"nginx:8080":            "127.0.0.1:10080",
-	"traefik:8081":          "127.0.0.1:10081",
-	"keycloak:8080":         "127.0.0.1:18080",
-	"guard-authz-1:8080":    "127.0.0.1:18081",
-	"echo-api:8080":         "127.0.0.1:18082",
-	"demo-idp-native:9000":  "127.0.0.1:19000",
-	"egress:8480":           "127.0.0.1:18480",
+	"edge:8443":              "127.0.0.1:8443",
+	"edge-detached:8443":     "127.0.0.1:8443",
+	"edge-short:8443":        "127.0.0.1:8443",
+	"edge-vault:8444":        "127.0.0.1:8444",
+	"authelia.pq.test:8443":  "127.0.0.1:8445",
+	"authentik.pq.test:8443": "127.0.0.1:8446",
+	"guard-inline:9443":      "127.0.0.1:9443",
+	"envoy:10000":            "127.0.0.1:10000",
+	"nginx:8080":             "127.0.0.1:10080",
+	"traefik:8081":           "127.0.0.1:10081",
+	"keycloak:8080":          "127.0.0.1:18080",
+	"guard-authz-1:8080":     "127.0.0.1:18081",
+	"echo-api:8080":          "127.0.0.1:18082",
+	"demo-idp-native:9000":   "127.0.0.1:19000",
+	"egress:8480":            "127.0.0.1:18480",
 }
 
 // admins are the pquantproxy admin servers.

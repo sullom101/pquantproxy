@@ -1,0 +1,28 @@
+# authentik blueprint for the integration stack: one OAuth2 provider for a
+# machine client (client credentials, RS256 JWTs signed with authentik's
+# default self-signed key pair) and the application that exposes it at
+# /application/o/pq-orders/. The client secret is test-only.
+version: 1
+metadata:
+  name: pquantproxy integration tests
+entries:
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: pq-orders
+    attrs:
+      client_type: confidential
+      client_id: pq-batch
+      client_secret: test-only-authentik-client-secret
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      issuer_mode: per_provider
+      redirect_uris: []   # a machine client never redirects
+      grant_types: [client_credentials]
+  - model: authentik_core.application
+    identifiers:
+      slug: pq-orders
+    attrs:
+      name: pq-orders
+      provider: !KeyOf provider

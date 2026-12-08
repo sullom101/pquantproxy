@@ -1,0 +1,17 @@
+# Edge in front of authentik (one edge per IdP). Clients reach it as
+# authentik.pq.test. authentik gives each application its own issuer.
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:8443
+reload_interval: 2s
+tls: {certificates: [{cert: /it/tls/cert.pem, key: /it/tls/key.pem}]}
+signer: {type: local, local: {dir: /it/edge-authentik/keys}}
+keyset:
+  publish:
+    root: {type: local, dir: /it/edge-authentik/root}
+idps:
+  - name: authentik
+    issuers: ["https://authentik.pq.test:8443/application/o/pq-orders/"]
+decision_log: {path: /it/logs/edge-authentik.jsonl}
+routes:
+  - {name: login-authentik, role: edge, idp: authentik, match: {host: authentik.pq.test}, token_paths: [/application/o/token/], upstreams: ["http://authentik-server:9000"]}

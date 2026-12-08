@@ -123,6 +123,8 @@ func Gen(src, out string) error {
 		func() error { return rsaKey(filepath.Join(out, "authelia", "oidc.key")) },
 		func() error { return keyDir(filepath.Join(out, "edge-authelia", "keys"), keys.MLDSA65) },
 		func() error { return root(filepath.Join(out, "edge-authelia", "root")) },
+		func() error { return keyDir(filepath.Join(out, "edge-authentik", "keys"), keys.MLDSA65) },
+		func() error { return root(filepath.Join(out, "edge-authentik", "root")) },
 		func() error { return strictVariant(filepath.Join(out, "config")) },
 		func() error { return guardCopies(filepath.Join(out, "config"), GuardAuthz...) },
 		func() error {

@@ -76,6 +76,55 @@ services:
     networks:
       backend: {aliases: [authelia.pq.test]}
 
+  # authentik: a real OpenID Connect provider (server, worker, Postgres),
+  # reached through its own edge as https://authentik.pq.test:8443. The
+  # worker applies authentik/pq-orders.yaml (provider and application).
+  authentik-db:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${AUTHENTIK_TEST_PG_PASSWORD:?run with --env-file test-credentials.env}
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -d authentik -U authentik"]
+      interval: 5s
+      retries: 30
+    networks: [backend]
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: server
+    environment: &authentik-env
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_TEST_PG_PASSWORD:?run with --env-file test-credentials.env}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_TEST_SECRET_KEY:?run with --env-file test-credentials.env}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+    shm_size: 512mb
+    networks: [backend]
+    depends_on:
+      authentik-db: {condition: service_healthy}
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: worker
+    environment: *authentik-env
+    shm_size: 512mb
+    volumes: ["./authentik:/blueprints/pq-it:ro"]
+    networks: [backend]
+    depends_on:
+      authentik-db: {condition: service_healthy}
+
+  edge-authentik:
+    <<: *test-image
+    command: [pquantproxy, run, -config, /it/config/edge-authentik.yaml]
+    ports: ["127.0.0.1:8446:8443"]
+    networks:
+      backend: {aliases: [authentik.pq.test]}
+
   echo-api:
     <<: *test-image
     command: [echoapi, -listen, ":8080", -tls-listen, ":8443", -cert, /it/tls/cert.pem, -key, /it/tls/key.pem,

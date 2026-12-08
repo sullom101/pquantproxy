@@ -3,12 +3,16 @@
 package integration
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sullom101/pquantproxy/internal/countersign"
 	"github.com/sullom101/pquantproxy/internal/decision"
@@ -82,4 +86,33 @@ func TestAutheliaClientCredentials(t *testing.T) {
 		t.Fatalf("Authelia token iss %q; the guard config lists https://authelia.pq.test:8443", iss)
 	}
 	checkThroughGuard(t, "authelia", wrapped, original)
+}
+
+// TestAuthentikClientCredentials runs a real authentik (OpenID Connect,
+// client credentials with an automatic service account, RS256 JWTs) behind
+// the edge. The test applies the blueprint itself with authentik's own
+// command, so its errors show up here; authentik needs a minute or two to
+// finish its first start before that works.
+func TestAuthentikClientCredentials(t *testing.T) {
+	const tokenURL = "https://authentik.pq.test:8443/application/o/token/"
+	deadline := time.Now().Add(4 * time.Minute)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		out, err := exec.CommandContext(ctx, "docker", "compose", "-p", "pquantproxy-it", //nolint:gosec // fixed test command
+			"-f", filepath.Join(repoRoot, stackDir, "compose.yaml"), "--env-file", filepath.Join(repoRoot, stackDir, credentials),
+			"exec", "-T", "authentik-worker", "ak", "apply_blueprint", "/blueprints/pq-it/pq-orders.yaml").CombinedOutput()
+		cancel()
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("authentik did not apply the blueprint: %v\n%s", err, out)
+		}
+		time.Sleep(10 * time.Second)
+	}
+	wrapped, original := ossToken(t, tokenURL, "pq-batch", "test-only-authentik-client-secret", url.Values{})
+	if iss := jwtIssuer(t, original); iss != "https://authentik.pq.test:8443/application/o/pq-orders/" {
+		t.Fatalf("authentik token iss %q; the guard config lists https://authentik.pq.test:8443/application/o/pq-orders/", iss)
+	}
+	checkThroughGuard(t, "authentik", wrapped, original)
 }
