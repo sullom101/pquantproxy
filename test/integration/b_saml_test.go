@@ -4,10 +4,12 @@ package integration
 
 import (
 	"html"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sullom101/pquantproxy/internal/decision"
@@ -111,4 +113,33 @@ func TestSAMLViaEnvoy(t *testing.T) {
 	}
 	r = postForm(t, newClient(), "https://envoy:10000/saml/acs", formOf(fs, verify.FormField), nil)
 	want(t, r, http.StatusUnauthorized)
+}
+
+// 10. A real SAML response without its countersignature, sent in a form
+// the guard does not verify (multipart, a malformed escape, the query
+// string), is still refused: through the inline guard and through Envoy.
+// These once reached the app unchecked in enforce mode.
+func TestSAMLOtherEncodingsRefused(t *testing.T) {
+	_, fs := samlLogin(t)
+	form := formOf(fs, verify.FormField)
+	var mp strings.Builder
+	w := multipart.NewWriter(&mp)
+	for k, vs := range form {
+		for _, v := range vs {
+			if err := w.WriteField(k, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, acs := range []string{"https://guard-inline:9443/saml/acs", "https://envoy:10000/saml/acs"} {
+		r := send(t, newClient(), http.MethodPost, acs, map[string]string{"Content-Type": w.FormDataContentType()}, strings.NewReader(mp.String()))
+		wantDeny(t, r, http.StatusUnauthorized, decision.Missing)
+		r = send(t, newClient(), http.MethodPost, acs, map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, strings.NewReader(form.Encode()+"&x=%zz"))
+		wantDeny(t, r, http.StatusUnauthorized, decision.Missing)
+		r = send(t, newClient(), http.MethodGet, acs+"?"+form.Encode(), nil, nil)
+		wantDeny(t, r, http.StatusUnauthorized, decision.Missing)
+	}
 }

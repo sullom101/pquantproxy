@@ -495,3 +495,27 @@ func TestEnforcesAndFailOpenSafe(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardEmptyFormFields checks that form_fields: [] turns form checks
+// off on a guard route (the docs suggest it for upload routes that never
+// take SAML), while an unset list gets the defaults.
+func TestGuardEmptyFormFields(t *testing.T) {
+	c, err := Parse([]byte(`
+version: 2
+listen: ":8443"
+tls: {certificates: [{cert: c.pem, key: k.pem}]}
+idps: [{name: okta, countersigned_by: {keys_dir: pub}, issuers: [https://i]}]
+routes:
+  - {name: uploads, role: guard, match: {path_prefix: /upload}, upstreams: ["http://127.0.0.1:2"], form_fields: []}
+  - {name: app, role: guard, upstreams: ["http://127.0.0.1:2"]}
+`), "yaml", "/cfg", noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Routes[0].FormFields; got == nil || len(got) != 0 {
+		t.Errorf("form_fields: [] became %v, want an empty list", got)
+	}
+	if got := c.Routes[1].FormFields; len(got) != len(DefaultFormFields) {
+		t.Errorf("unset form_fields became %v, want %v", got, DefaultFormFields)
+	}
+}

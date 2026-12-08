@@ -129,7 +129,13 @@ Be honest with your auditors about these:
 - **IdP account takeover.** If an attacker logs in as a real user, the IdP
   issues a genuine token and the edge countersigns it.
 - **SAML artifact and redirect bindings, and `multipart/form-data` posts.**
-  Only the POST binding is countersigned. The others get TLS protection only.
+  Only the POST binding is countersigned. A `SAMLResponse` or `wresult`
+  field that reaches the guard in any other form (a multipart body, the
+  query string, another HTTP method, another letter case, a form Go cannot
+  parse) counts as a login with no post-quantum signature, so enforce mode
+  blocks it. With the artifact binding the service provider fetches the
+  assertion from the IdP itself, so the guard never sees it: that hop gets
+  TLS protection only.
 - **Apps that don't check the classical signature against the token's
   issuer.** Per-IdP policy assumes the app still verifies the IdP's own
   signature and issuer. pquantproxy adds a check; it doesn't replace the app's.
@@ -154,6 +160,7 @@ D: denial of service, E: elevation of privilege.
 | T: countersignature moved to another token | Bound to SHA-384 of the exact value | `TestEachError`, `TestTamperedCountersig` (integration) |
 | T: countersignature reused for another use | `use` claim checked against where the value was found | `TestCountersigUseChecked` |
 | T: SAML countersignature removed | Enforced guard rejects the form | `TestSAMLStrippedCountersig` (integration) |
+| S: SAML field sent where the guard does not verify it (multipart, query string, other method or letter case, a form Go cannot parse, a compressed body) | A protected field anywhere but the edge's urlencoded form counts as a login with no signature | `TestGuardFormBypass`, `TestGuardFormSigned`, `TestInlineGuardReadsMultipart` |
 | T: replay after expiry | `exp` checked with bounded clock skew; lifetime capped | `TestExpiry`, `TestExpiredCountersig` (integration), `TestFailureClockSkew` |
 | R: decision can't be traced | Every decision is logged with request ID and reason | `TestDecisionLine`, `TestDecisionsCountedAndLogged`, `TestDecisionLogAndReport` (integration) |
 | I: tokens or users leak into logs | Tokens never logged; subjects only as HMAC | `TestRedaction`, `TestGuardLogRedaction`, `TestSubjectsOnlyAsHMAC` |

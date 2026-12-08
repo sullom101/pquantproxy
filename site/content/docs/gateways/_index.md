@@ -100,6 +100,17 @@ default), but the NGINX, Traefik and Caddy snippets send none. A form the
 guard never sees is not checked: it passes with no decision, even in
 enforce mode, and does not show up in coverage.
 
+**Where the guard looks for SAML fields.** Web frameworks read a field
+such as `SAMLResponse` from the query string, from multipart bodies, and
+from forms in other spellings, not only from the form the edge sends. So
+the guard looks in all of those places, on every route with `form_fields`
+(the default: `SAMLResponse`, `wresult`). A protected field it cannot
+verify there counts as a login with no post-quantum signature, and enforce
+mode blocks it. A form or multipart body larger than
+`authz.max_request_body` (inline: 1 MiB) cannot be checked, so enforce
+mode answers 413. If a route takes large uploads and never takes SAML
+logins, give it its own guard route with `form_fields: []`.
+
 If the app takes SAML logins through NGINX, Traefik or Caddy, or its
 service provider rejects the extra field, put an inline guard on the ACS
 path only:

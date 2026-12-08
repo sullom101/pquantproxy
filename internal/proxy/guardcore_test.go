@@ -41,7 +41,7 @@ func coreFixture(t *testing.T, mode string, nat NativeVerifier) (*Guard, *keys.S
 	set, _ := keys.NewSet(s.Public())
 	both := []string{config.AcceptCountersig, config.AcceptNative}
 	return NewGuardCore(GuardOptions{
-		Verifier: set, Native: nat, FormFields: []string{"SAMLResponse"},
+		Verifier: set, Native: nat, FormFields: config.DefaultFormFields,
 		Policy: policy.NewFromRules(policy.Rule{Name: "r", Mode: mode, Accept: both}),
 	}), s
 }

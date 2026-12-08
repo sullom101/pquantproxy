@@ -51,7 +51,7 @@ Front doors for gateways that ask pquantproxy whether to let a request through. 
 | `authz.grpc_listen` | text | Address of the Envoy ext_authz v3 gRPC server. |
 | `authz.http_listen` | text | Address of the HTTP forward-auth server (GET or POST /authz) for NGINX, Traefik and Caddy. |
 | `authz.trusted_proxies` | list of text | Networks (CIDR) allowed to send X-Forwarded-* and X-Original-* headers to forward-auth. Default: 127.0.0.1/32 and ::1/128. |
-| `authz.max_request_body` | size | Largest request body a gateway may forward for SAML form checks. Default: 64KiB. |
+| `authz.max_request_body` | size | Largest request body a gateway may forward for SAML form checks. A larger form or multipart body is refused in enforce mode. Default: 64KiB. |
 | `authz.grpc_tls` | section | Optional mutual TLS for the gRPC listener. |
 | `authz.grpc_tls.cert` | text | Server certificate (PEM). |
 | `authz.grpc_tls.key` | text | Server private key (PEM). |
@@ -170,7 +170,7 @@ The host names and paths this process serves, and the role it plays for each. (l
 | `routes[].token_paths` | list of text | Edge: token endpoint paths whose responses are countersigned. A request path matches if it equals an entry or ends with it at a / boundary, so /protocol/openid-connect/token also covers Keycloak realms. Default: well-known IdP token endpoints. |
 | `routes[].wrap` | true/false | Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true. |
 | `routes[].max_ttl` | duration | Edge: longest countersignature lifetime. Default: 1h. |
-| `routes[].form_fields` | list of text | Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. |
+| `routes[].form_fields` | list of text | Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. On a guard, [] turns form checks off (for upload routes that never take SAML logins). |
 | `routes[].form_ttl` | duration | Edge: lifetime of countersignatures on SAML and WS-Federation forms. Default: 5m. |
 | `routes[].egress_ttl` | duration | Egress: countersignature lifetime. Default: 5m. |
 | `routes[].countersign_algorithm` | text | Egress: empty for the profile default, or SLH-DSA-SHAKE-128s for back-channel break-glass. |
