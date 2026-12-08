@@ -7,7 +7,7 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
-## [0.3.0] - unreleased
+## [0.3.0] - 2026-12-08
 
 The first public release of pquantproxy: one post-quantum login policy
 across every identity provider you run, and the evidence to prove it is
