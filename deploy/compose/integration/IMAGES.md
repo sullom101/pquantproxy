@@ -16,6 +16,7 @@ change both the tag and the digest in the same commit.
 | authelia/authelia | 4.39.28 | sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54 | Real IdP (OpenID Connect, client credentials) |
 | ghcr.io/goauthentik/server | 2026.11.0 | sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398 | Real IdP (OpenID Connect, client credentials): server and worker |
 | postgres | 17.7-alpine | sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2 | authentik's database |
+| openbao/openbao | 2.7.3 | sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9 | Transit with ML-DSA keys for the vault-transit signer (dev mode) |
 | golang | 1.27.4 | sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 | Builds the test image (`Dockerfile.test`) |
 | gcr.io/distroless/static-debian12 | nonroot | sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab | Base of the test image |
 

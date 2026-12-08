@@ -128,3 +128,26 @@ func TestRunStops(t *testing.T) {
 	cancel()
 	s.Run(ctx)
 }
+
+// TestTransitKeyTypes checks the key type names of Vault Enterprise
+// (ml-dsa with a parameter set) and of OpenBao (mldsa-NN). The signer once
+// knew only Vault's, so it refused every OpenBao ML-DSA key.
+func TestTransitKeyTypes(t *testing.T) {
+	for _, c := range []struct {
+		typ, set string
+		want     keys.Algorithm
+	}{
+		{"ml-dsa", "44", keys.MLDSA44}, {"ml-dsa", "65", keys.MLDSA65}, {"ml-dsa", "ml-dsa-87", keys.MLDSA87},
+		{"mldsa-44", "", keys.MLDSA44}, {"mldsa-65", "", keys.MLDSA65}, {"MLDSA-87", "", keys.MLDSA87},
+		{"slh-dsa-shake-128s", "", keys.SLHDSASHAKE128s},
+	} {
+		if got, err := algorithm(c.typ, c.set); err != nil || got != c.want {
+			t.Errorf("%s %s: got %s, %v; want %s", c.typ, c.set, got, err, c.want)
+		}
+	}
+	for _, typ := range []string{"mldsa-99", "ed25519", "rsa-2048"} {
+		if _, err := algorithm(typ, ""); err == nil {
+			t.Errorf("%s accepted", typ)
+		}
+	}
+}
