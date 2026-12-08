@@ -14,9 +14,8 @@ jobs:
     permissions:
       contents: write   # create the GitHub release
       packages: write   # push images to ghcr.io
-      id-token: write   # cosign keyless signing
-    outputs:
-      hashes: ${{ steps.hashes.outputs.hashes }}
+      id-token: write   # cosign keyless signing and provenance
+      attestations: write # store the build provenance on GitHub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,25 +52,23 @@ jobs:
             syft "ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}@${digest}" -o spdx-json="sbom-${image}.spdx.json" --quiet
             cosign attest --yes --type spdxjson --predicate "sbom-${image}.spdx.json" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/${image}@${digest}"
           done
-      - name: Hash the archives for provenance
-        id: hashes
+      # SLSA build provenance for every file listed in checksums.txt (the
+      # archives and their SBOMs), signed with this workflow's identity and
+      # stored on GitHub. Check it with `gh attestation verify`. The signed
+      # bundle is also attached to the release for offline checks.
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+      - name: Attach the provenance to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           set -euo pipefail
-          cd dist
-          echo "hashes=$(grep -E '\.(tar\.gz|zip)$' checksums.txt | base64 -w0)" >> "$GITHUB_OUTPUT"
-
-  provenance:
-    name: SLSA provenance
-    needs: goreleaser
-    permissions:
-      actions: read     # read the workflow run
-      id-token: write   # sign the provenance
-      contents: write   # attach it to the release
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
-    with:
-      base64-subjects: ${{ needs.goreleaser.outputs.hashes }}
-      upload-assets: true
-      draft-release: true
+          cp "$BUNDLE" provenance.intoto.jsonl
+          gh release upload "$GITHUB_REF_NAME" provenance.intoto.jsonl --repo "$GITHUB_REPOSITORY" --clobber
 
   helm:
     name: Package and sign the Helm chart

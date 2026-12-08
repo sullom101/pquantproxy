@@ -32,5 +32,5 @@ yourself.
   them all.
 - **How releases are signed.** Checksums and container images are signed
   with cosign keyless signing from the release workflow, with SBOMs (SPDX
-  and CycloneDX) and SLSA v1 provenance. Builds are reproducible.
+  and CycloneDX) and SLSA v1 build provenance. Builds are reproducible.
 - **Supported versions.** The latest 0.3.x release gets security fixes.

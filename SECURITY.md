@@ -74,8 +74,9 @@ Every release has:
   keyless signing (GitHub Actions OIDC identity of the release workflow);
 - container images signed the same way, with SBOM attestations;
 - SBOMs in SPDX JSON and CycloneDX JSON for each archive;
-- SLSA v1 build provenance for the archives, made by
-  `slsa-framework/slsa-github-generator`.
+- SLSA v1 build provenance for the archives and SBOMs, made with GitHub
+  artifact attestations (`actions/attest-build-provenance`) and also
+  attached to the release as `provenance.intoto.jsonl`.
 
 Verify a download in two steps (full commands in
 [Verify a release](site/content/docs/security/verify-release.md)):
@@ -88,13 +89,13 @@ cosign verify-blob \
 sha256sum --ignore-missing -c checksums.txt
 ```
 
-Check provenance with `slsa-verifier`:
+Check provenance with the GitHub CLI:
 
 ```sh
-slsa-verifier verify-artifact pquantproxy_0.3.0_linux_amd64.tar.gz \
-  --provenance-path multiple.intoto.jsonl \
-  --source-uri github.com/sullom101/pquantproxy \
-  --source-tag v0.3.0
+gh attestation verify pquantproxy_0.3.0_linux_amd64.tar.gz \
+  --repo sullom101/pquantproxy \
+  --signer-workflow sullom101/pquantproxy/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.3.0
 ```
 
 ## More
