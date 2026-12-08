@@ -57,6 +57,25 @@ services:
     networks:
       backend: {aliases: [edge-detached, edge-short]}
 
+  # Authelia: a real OpenID Connect provider, reached through the edge as
+  # https://authelia.pq.test:8443. Its config and key come from the it volume.
+  authelia:
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
+    environment:
+      X_AUTHELIA_CONFIG: /it/authelia/configuration.yml
+      X_AUTHELIA_CONFIG_FILTERS: template
+    volumes: [it:/it]
+    networks: [backend]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  edge-authelia:
+    <<: *test-image
+    command: [pquantproxy, run, -config, /it/config/edge-authelia.yaml]
+    ports: ["127.0.0.1:8445:8443"]
+    networks:
+      backend: {aliases: [authelia.pq.test]}
+
   echo-api:
     <<: *test-image
     command: [echoapi, -listen, ":8080", -tls-listen, ":8443", -cert, /it/tls/cert.pem, -key, /it/tls/key.pem,

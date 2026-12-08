@@ -14,6 +14,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -32,7 +36,8 @@ import (
 // Hosts is every name a client may use for a TLS service in the stack.
 var Hosts = []string{
 	"edge", "edge-detached", "edge-short", "edge-vault", "guard-inline", "envoy",
-	"echo-api", "demo-idp-native", "localhost", "127.0.0.1",
+	"echo-api", "demo-idp-native", "authelia.pq.test", "authentik.pq.test",
+	"localhost", "127.0.0.1",
 }
 
 // GuardAuthz names the copies of the authz guard; each gets its own
@@ -113,6 +118,11 @@ func Gen(src, out string) error {
 		func() error { return os.MkdirAll(filepath.Join(out, "logs"), 0o750) },
 		func() error { return os.MkdirAll(filepath.Join(out, "cache"), 0o750) },
 		func() error { return copyTree(filepath.Join(src, "pquantproxy"), filepath.Join(out, "config")) },
+		// Authelia: its config, plus a fresh RS256 key for the tokens it signs.
+		func() error { return copyTree(filepath.Join(src, "authelia"), filepath.Join(out, "authelia")) },
+		func() error { return rsaKey(filepath.Join(out, "authelia", "oidc.key")) },
+		func() error { return keyDir(filepath.Join(out, "edge-authelia", "keys"), keys.MLDSA65) },
+		func() error { return root(filepath.Join(out, "edge-authelia", "root")) },
 		func() error { return strictVariant(filepath.Join(out, "config")) },
 		func() error { return guardCopies(filepath.Join(out, "config"), GuardAuthz...) },
 		func() error {
@@ -276,4 +286,21 @@ func Install(src, dst string) error {
 		return err
 	}
 	return os.Rename(tmp, dst) //nolint:gosec // test tool: paths come from scripts/integration.sh
+}
+
+// rsaKey writes a new RSA private key as PKCS#8 PEM, for an IdP in the
+// stack that signs its tokens with RS256.
+func rsaKey(path string) error {
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }

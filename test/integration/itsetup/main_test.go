@@ -20,7 +20,7 @@ func TestGenAndLoad(t *testing.T) {
 	if err := Gen(src, out); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"tls/cert.pem", "edge/root/root.jwk", "edge-vault/root/root.jwk", "rogue-root/root.jwk", "vault-token", "config/guard-inline-strict.yaml"} {
+	for _, f := range []string{"tls/cert.pem", "edge/root/root.jwk", "edge-vault/root/root.jwk", "rogue-root/root.jwk", "vault-token", "config/guard-inline-strict.yaml", "authelia/configuration.yml", "authelia/oidc.key", "edge-authelia/root/root.jwk"} {
 		if _, err := os.Stat(filepath.Join(out, f)); err != nil {
 			t.Error(err)
 		}
@@ -36,7 +36,7 @@ func TestGenAndLoad(t *testing.T) {
 		t.Fatal("egress has no break-glass key:", err)
 	}
 	names, err := filepath.Glob(filepath.Join(out, "config", "*.yaml"))
-	if err != nil || len(names) != 7 {
+	if err != nil || len(names) != 8 {
 		t.Fatalf("configs: %v %v", names, err)
 	}
 	for _, n := range names {
