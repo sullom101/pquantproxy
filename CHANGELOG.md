@@ -7,28 +7,6 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
-### Added
-
-- **More identity providers tested against the real software.** The
-  integration suite now runs Authelia 4.39 and authentik 2026.11 in
-  containers, each behind its own edge, and checks that a guard accepts the
-  countersigned token and refuses the original.
-- **OpenBao Transit tested against a real server.** The integration suite
-  runs OpenBao 2.7 and signs and verifies with ML-DSA-44, -65 and -87
-  Transit keys.
-
-### Fixed
-
-- **`signer.type: vault-transit` now works with OpenBao.** The proxy
-  refused OpenBao's ML-DSA key types (`mldsa-44`, `mldsa-65`, `mldsa-87`)
-  and accepted only Vault Enterprise's `ml-dsa`. Both are accepted now.
-
-### Changed
-
-- **Clearer support labels.** The README and docs now say for each IdP and
-  key store whether CI tests it against the real software, against a
-  simulation of the vendor's API, or whether it is not yet verified.
-
 ## [0.3.0] - unreleased
 
 The first public release of pquantproxy: one post-quantum login policy
@@ -89,6 +67,21 @@ enforced.
 - **Client names for every IdP.** The guard names a client by `azp`,
   `client_id`, Okta's `cid`, then the audience, in coverage, metrics, the
   decision log and `client_id` policy rules.
+- **OpenBao Transit signing.** `signer.type: vault-transit` works with
+  OpenBao's ML-DSA Transit keys (`mldsa-44`, `mldsa-65`, `mldsa-87`) as
+  well as Vault Enterprise's `ml-dsa` keys, so the private key can stay in
+  an open-source server.
+- **authentik SAML logins in every form.** When an authentik login flow
+  has an interactive step, such as consent, authentik's login page gets the
+  SAML response as JSON from its flow API and builds the form itself. The
+  edge countersigns that JSON as well as HTML login pages.
+- **Tests against the real software.** The integration suite runs
+  Keycloak (OIDC and SAML), authentik (OIDC and SAML, with and without a
+  consent step), Authelia, Vault and OpenBao in containers, and checks that
+  guards accept countersigned logins and refuse the originals. The README
+  and docs say for each IdP and key store whether CI tests it against the
+  real software, against a simulation of the vendor's API, or whether it
+  is not yet verified.
 
 ### Security
 
