@@ -18,16 +18,16 @@ Set the backend with `signer.type`:
 | `signer.type` | Where the private key is | Tested | Use it for |
 | --- | --- | --- | --- |
 | [`local`](/docs/keys/local/) | Files on the proxy's disk | Unit and integration tests | Trials, demos, laptops |
-| [`aws-kms`](/docs/keys/aws-kms/) | AWS KMS; it never leaves KMS | Against a KMS fake; a live test runs only when a real key is configured | Production on AWS |
-| [`vault-transit`](/docs/keys/vault-transit/) | Vault Enterprise Transit; it never leaves Vault | Against a Vault fake | Production with Vault Enterprise |
+| [`aws-kms`](/docs/keys/aws-kms/) | AWS KMS; it never leaves KMS | Against a simulation of the KMS API; an opt-in test runs against a real key | Production on AWS |
+| [`vault-transit`](/docs/keys/vault-transit/) | OpenBao or Vault Enterprise Transit; it never leaves the server | Real OpenBao in the integration stack; Vault Enterprise against a simulation of its API | Production with OpenBao or Vault Enterprise |
 | [`vault-kv`](/docs/keys/vault-kv/) | A Vault (any edition) or OpenBao KV v2 secret; the proxy loads it into memory | Real Vault in the integration stack | Production without KMS or Vault Enterprise |
 
 ```mermaid
 flowchart TD
   Q1{Running on AWS?} -- yes --> KMS[aws-kms]
-  Q1 -- no --> Q2{Vault Enterprise?}
+  Q1 -- no --> Q2{OpenBao or Vault Enterprise?}
   Q2 -- yes --> T[vault-transit]
-  Q2 -- no --> Q3{Vault or OpenBao?}
+  Q2 -- no --> Q3{Open-source Vault?}
   Q3 -- yes --> KV[vault-kv]
   Q3 -- no --> L["local (trials only)"]
 ```
@@ -37,7 +37,7 @@ flowchart TD
 - **The key must not be copyable** (strictest): `aws-kms` or
   `vault-transit`. The proxy asks the service to sign and never sees the
   private key.
-- **No KMS, no Vault Enterprise**: `vault-kv`. The key is in the proxy's
+- **No KMS, no OpenBao, no Vault Enterprise**: `vault-kv`. The key is in the proxy's
   memory while it runs, but not on disk. Vault audits every read, and
   rotation needs no restart.
 - **A trial**: `local`. `pquantproxy check` warns whenever an edge signs with a

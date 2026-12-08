@@ -57,6 +57,74 @@ services:
     networks:
       backend: {aliases: [edge-detached, edge-short]}
 
+  # Authelia: a real OpenID Connect provider, reached through the edge as
+  # https://authelia.pq.test:8443. Its config and key come from the it volume.
+  authelia:
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
+    environment:
+      X_AUTHELIA_CONFIG: /it/authelia/configuration.yml
+      X_AUTHELIA_CONFIG_FILTERS: template
+    volumes: [it:/it]
+    networks: [backend]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  edge-authelia:
+    <<: *test-image
+    command: [pquantproxy, run, -config, /it/config/edge-authelia.yaml]
+    ports: ["127.0.0.1:8445:8443"]
+    networks:
+      backend: {aliases: [authelia.pq.test]}
+
+  # authentik: a real OpenID Connect provider (server, worker, Postgres),
+  # reached through its own edge as https://authentik.pq.test:8443. The
+  # worker applies authentik/pq-orders.yaml (provider and application).
+  authentik-db:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${AUTHENTIK_TEST_PG_PASSWORD:?run with --env-file test-credentials.env}
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -d authentik -U authentik"]
+      interval: 5s
+      retries: 30
+    networks: [backend]
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: server
+    environment: &authentik-env
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_TEST_PG_PASSWORD:?run with --env-file test-credentials.env}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_TEST_SECRET_KEY:?run with --env-file test-credentials.env}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+    shm_size: 512mb
+    networks: [backend]
+    depends_on:
+      authentik-db: {condition: service_healthy}
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+    command: worker
+    environment: *authentik-env
+    shm_size: 512mb
+    volumes: ["./authentik:/blueprints/pq-it:ro"]
+    networks: [backend]
+    depends_on:
+      authentik-db: {condition: service_healthy}
+
+  edge-authentik:
+    <<: *test-image
+    command: [pquantproxy, run, -config, /it/config/edge-authentik.yaml]
+    ports: ["127.0.0.1:8446:8443"]
+    networks:
+      backend: {aliases: [authentik.pq.test]}
+
   echo-api:
     <<: *test-image
     command: [echoapi, -listen, ":8080", -tls-listen, ":8443", -cert, /it/tls/cert.pem, -key, /it/tls/key.pem,
@@ -136,6 +204,17 @@ services:
     ports: ["127.0.0.1:18200:8200", "127.0.0.1:8444:8444", "127.0.0.1:19094:9094"]
     networks:
       backend: {aliases: [edge-vault]}
+
+  # OpenBao (open-source Vault fork) for the vault-transit signer: its
+  # Transit engine has ML-DSA keys (types mldsa-44, -65, -87).
+  openbao:
+    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    command: [server, -dev]
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: ${OPENBAO_DEV_ROOT_TOKEN:?run with --env-file test-credentials.env}
+      BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports: ["127.0.0.1:18201:8200"]
+    networks: [backend]
 
   edge-vault:
     image: pquantproxy-test:dev

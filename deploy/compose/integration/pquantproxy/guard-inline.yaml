@@ -14,6 +14,20 @@ idps:
       roots: [/it/edge/root/root.jwk]
       ca: /it/tls/cert.pem
       cache_dir: /it/cache/guard-inline
+  - name: authelia
+    issuers: ["https://authelia.pq.test:8443"]
+    countersigned_by:
+      keyset_url: https://authelia.pq.test:8443/.well-known/pquantproxy/keyset
+      roots: [/it/edge-authelia/root/root.jwk]
+      ca: /it/tls/cert.pem
+      cache_dir: /it/cache/guard-inline
+  - name: authentik
+    issuers: ["https://authentik.pq.test:8443/application/o/pq-orders/"]
+    countersigned_by:
+      keyset_url: https://authentik.pq.test:8443/.well-known/pquantproxy/keyset
+      roots: [/it/edge-authentik/root/root.jwk]
+      ca: /it/tls/cert.pem
+      cache_dir: /it/cache/guard-inline
   - name: keycloak-vault
     issuers: ["https://edge:8443/realms/pquantproxy"]
     countersigned_by:

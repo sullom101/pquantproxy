@@ -1,0 +1,8 @@
+# One disabled placeholder user: Authelia needs at least one. The tests use
+# the client credentials grant only. Password (test-only): test-only-unused-password
+users:
+  placeholder:
+    disabled: true
+    displayname: 'Placeholder (integration tests)'
+    email: 'placeholder@pq.test'
+    password: '$pbkdf2-sha512$310000$xKkaaD/Xp/l4dprlVNjXmg$3uM.BNIFUrUJhswzO/tre5lkxDjhq1tLUVwc15TQ/rw7yhy9BNMscU4Yx7DCbloaRSREx9BGRGt9VSg1XTkk7A'

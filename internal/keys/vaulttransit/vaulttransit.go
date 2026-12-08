@@ -1,6 +1,7 @@
-// Package vaulttransit signs with a Vault Transit key (Vault Enterprise):
-// type ml-dsa with parameter_set 44, 65 or 87, or an SLH-DSA SHAKE type for
-// the key-set root. The private key never leaves Vault.
+// Package vaulttransit signs with a Transit key: in Vault Enterprise, type
+// ml-dsa with parameter_set 44, 65 or 87, or an SLH-DSA SHAKE type for the
+// key-set root; in OpenBao (2.5 and later), type mldsa-44, mldsa-65 or
+// mldsa-87. The private key never leaves the server.
 //
 // Calls:
 //
@@ -86,12 +87,18 @@ func algorithm(typ, paramSet string) (keys.Algorithm, error) {
 			return keys.MLDSA87, nil
 		}
 		return "", fmt.Errorf("ml-dsa parameter_set %q is not 44, 65 or 87", paramSet)
+	case "mldsa-44": // OpenBao names the parameter set in the type
+		return keys.MLDSA44, nil
+	case "mldsa-65":
+		return keys.MLDSA65, nil
+	case "mldsa-87":
+		return keys.MLDSA87, nil
 	case "slh-dsa-shake-128s":
 		return keys.SLHDSASHAKE128s, nil
 	case "slh-dsa-shake-256s":
 		return keys.SLHDSASHAKE256s, nil
 	}
-	return "", fmt.Errorf("transit key type %q is not supported; use ml-dsa (parameter_set 44, 65 or 87), slh-dsa-shake-128s or slh-dsa-shake-256s", typ)
+	return "", fmt.Errorf("transit key type %q is not supported; use ml-dsa with parameter_set 44, 65 or 87 (Vault Enterprise), mldsa-44, mldsa-65 or mldsa-87 (OpenBao), or slh-dsa-shake-128s or slh-dsa-shake-256s", typ)
 }
 
 // parsePublic accepts a PEM SubjectPublicKeyInfo, base64 DER

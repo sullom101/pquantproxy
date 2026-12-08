@@ -1,0 +1,17 @@
+# Edge in front of Authelia (one edge per IdP: each edge's key set names
+# one IdP). Clients reach it as authelia.pq.test.
+version: 2
+admin: 0.0.0.0:9090
+listen: 0.0.0.0:8443
+reload_interval: 2s
+tls: {certificates: [{cert: /it/tls/cert.pem, key: /it/tls/key.pem}]}
+signer: {type: local, local: {dir: /it/edge-authelia/keys}}
+keyset:
+  publish:
+    root: {type: local, dir: /it/edge-authelia/root}
+idps:
+  - name: authelia
+    issuers: ["https://authelia.pq.test:8443"]
+decision_log: {path: /it/logs/edge-authelia.jsonl}
+routes:
+  - {name: login-authelia, role: edge, idp: authelia, match: {host: authelia.pq.test}, token_paths: [/api/oidc/token], upstreams: ["http://authelia:9091"]}

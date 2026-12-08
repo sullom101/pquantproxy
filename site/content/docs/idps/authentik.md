@@ -3,9 +3,12 @@ title: "authentik"
 weight: 60
 ---
 
-**Status: documented, not tested in CI.** The native token path is tested
-in CI with pquantproxy's demo native ML-DSA IdP, not with authentik. Roll it out
-in monitor mode first.
+**Status: tested in CI against the real software (OIDC).** `make
+integration` runs authentik 2026.11 with an OAuth2 provider behind its own
+edge, and checks that a guard accepts the countersigned token and refuses
+the original. authentik's SAML provider is not yet verified. The native
+token path is tested with pquantproxy's demo native ML-DSA IdP, because
+authentik does not sign ML-DSA tokens yet.
 
 authentik is self-hosted, so you can use either path:
 

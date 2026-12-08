@@ -125,7 +125,7 @@ type GRPCTLS struct {
 
 // Signer says where the signing key lives.
 type Signer struct {
-	Type      string       `json:"type,omitempty" doc:"local (seed files on disk), aws-kms, vault-transit (Vault Enterprise) or vault-kv (seed kept in Vault KV, signing in process). Default: local."`
+	Type      string       `json:"type,omitempty" doc:"local (seed files on disk), aws-kms, vault-transit (OpenBao or Vault Enterprise) or vault-kv (seed kept in Vault KV, signing in process). Default: local."`
 	Local     *LocalSigner `json:"local,omitempty" doc:"Settings for type local."`
 	AWSKMS    *AWSKMS      `json:"aws_kms,omitempty" doc:"Settings for type aws-kms."`
 	Vault     *Vault       `json:"vault,omitempty" doc:"Settings for types vault-transit and vault-kv."`

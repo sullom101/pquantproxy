@@ -1,0 +1,48 @@
+# Authelia for the integration stack: a real OpenID Connect provider behind
+# the pquantproxy edge (host authelia.pq.test). Every secret here is a
+# test-only placeholder; the RS256 signing key is made fresh for each run by
+# itsetup gen. Authelia reads this file with the template filter on.
+server:
+  address: 'tcp://:9091/'
+log:
+  level: info
+identity_validation:
+  reset_password:
+    jwt_secret: 'test-only-authelia-reset-password-secret-0001'
+authentication_backend:
+  file:
+    path: /it/authelia/users.yml
+access_control:
+  default_policy: one_factor
+session:
+  secret: 'test-only-authelia-session-secret-00000001'
+  cookies:
+    - domain: 'pq.test'
+      authelia_url: 'https://authelia.pq.test:8443'
+storage:
+  encryption_key: 'test-only-authelia-storage-encryption-key-0001'
+  local:
+    path: /tmp/authelia.sqlite3
+notifier:
+  filesystem:
+    filename: /tmp/authelia-notifications.txt
+identity_providers:
+  oidc:
+    hmac_secret: 'test-only-authelia-oidc-hmac-secret-000000000001'
+    jwks:
+      - key_id: 'it-rs256'
+        algorithm: 'RS256'
+        use: 'sig'
+        key: {{ secret "/it/authelia/oidc.key" | mindent 10 "|" | msquote }}
+    clients:
+      - client_id: 'pq-batch'
+        client_name: 'pquantproxy integration test'
+        client_secret: '$plaintext$test-only-authelia-client-secret'
+        public: false
+        authorization_policy: 'one_factor'
+        audience: ['https://orders.pq.test']
+        scopes: ['authelia.bearer.authz']
+        grant_types: ['client_credentials']
+        requested_audience_mode: 'implicit'
+        token_endpoint_auth_method: 'client_secret_basic'
+        access_token_signed_response_alg: 'RS256'

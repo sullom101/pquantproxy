@@ -107,9 +107,10 @@ The edge is a reverse proxy, so it can sit in front of any IdP reachable
 over HTTPS: clients use the edge's address for the token endpoint, and the
 edge forwards to the IdP. Things to know:
 
-- **Documented, not tested in CI.** The integration suite runs Keycloak
-  and a demo native IdP. Hosted IdPs are documented on the
-  [IdP pages](/docs/idps/).
+- **How each one is tested.** Okta and Auth0 are tested in CI against
+  simulations of their APIs. Entra ID and Cognito are not yet verified
+  against the real services. Each [IdP page](/docs/idps/) states which
+  applies; roll out in monitor mode first either way.
 - **The edge-to-IdP hop crosses a network.** The threat model assumes the
   edge runs next to the IdP. With a hosted IdP that hop is protected by the
   provider's TLS. pquantproxy uses hybrid ML-KEM on it when the provider

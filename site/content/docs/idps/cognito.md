@@ -3,7 +3,7 @@ title: "Amazon Cognito"
 weight: 90
 ---
 
-**Status: documented, not tested in CI.** The setup below follows from how
+**Status: not yet verified against the real service.** The setup below follows from how
 the edge works and from Cognito's standard endpoints. No test runs against
 Cognito. Roll it out in monitor mode first.
 

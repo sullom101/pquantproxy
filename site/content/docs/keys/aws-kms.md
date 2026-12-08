@@ -7,8 +7,10 @@ With `signer.type: aws-kms` the edge or egress signs with an ML-DSA key in
 AWS KMS. The private key never leaves KMS: the proxy sends what it wants
 signed and gets a signature back.
 
-**Tested:** against a KMS fake in unit tests. A live test runs only when
-`PQUANTPROXY_TEST_AWS_KMS_KEY_ID` names a real key; CI does not run it.
+**Tested:** against a simulation of the KMS API in unit tests, because no
+open-source KMS emulator supports ML-DSA keys yet. A test against a real
+KMS key runs when `PQUANTPROXY_TEST_AWS_KMS_KEY_ID` is set; run it with
+your own key before production.
 
 ## Create the key
 

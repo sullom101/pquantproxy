@@ -138,23 +138,28 @@ SAML and WS-Federation forms do not need a path. The edge looks in every
 
 | IdP | Path | Status |
 | --- | --- | --- |
-| [Keycloak](/docs/idps/keycloak/) | countersignature (OIDC and SAML) | Tested in CI |
+| [Keycloak](/docs/idps/keycloak/) | countersignature (OIDC and SAML) | Tested in CI against the real software |
+| [authentik](/docs/idps/authentik/) | countersignature, or native when it signs ML-DSA | Tested in CI against the real software (OIDC) |
+| [Authelia](/docs/idps/authelia/) | countersignature, or native when it signs ML-DSA | Tested in CI against the real software |
 | Demo native ML-DSA IdP (`demo-idp`) | native | Tested in CI |
-| [Microsoft Entra ID](/docs/idps/entra-id/) | countersignature | Documented, not tested in CI |
-| [Okta](/docs/idps/okta/) | countersignature | Documented, not tested in CI |
-| [Auth0](/docs/idps/auth0/) | countersignature | Documented, not tested in CI |
-| [AD FS](/docs/idps/adfs/) | countersignature (SAML, WS-Federation, OAuth) | Documented, not tested in CI |
-| [authentik](/docs/idps/authentik/) | countersignature, or native when it signs ML-DSA | Documented, not tested in CI |
-| [Authelia](/docs/idps/authelia/) | countersignature, or native when it signs ML-DSA | Documented, not tested in CI |
-| [Ping Identity](/docs/idps/ping/) | countersignature | Documented, not tested in CI |
-| [Amazon Cognito](/docs/idps/cognito/) | countersignature | Documented, not tested in CI |
-| [Social login (Google, Facebook, Apple)](/docs/idps/social-login/) | countersignature, best through one of the IdPs above | Documented, not tested in CI |
-| [Any other OIDC or SAML IdP](/docs/idps/generic/) | countersignature, or native | Documented, not tested in CI |
+| [Okta](/docs/idps/okta/) | countersignature | Tested in CI against a simulation of Okta's API |
+| [Auth0](/docs/idps/auth0/) | countersignature | Tested in CI against a simulation of Auth0's API |
+| [Microsoft Entra ID](/docs/idps/entra-id/) | countersignature | Not yet verified against the real service |
+| [AD FS](/docs/idps/adfs/) | countersignature (SAML, WS-Federation, OAuth) | Not yet verified against a real server; SAML handling tested with AD FS-shaped responses |
+| [Ping Identity](/docs/idps/ping/) | countersignature | Not yet verified against the real service |
+| [Amazon Cognito](/docs/idps/cognito/) | countersignature | Not yet verified against the real service |
+| [Social login (Google, Facebook, Apple)](/docs/idps/social-login/) | countersignature, best through one of the IdPs above | Not yet verified against the real services |
+| [Any other OIDC or SAML IdP](/docs/idps/generic/) | countersignature, or native | Depends on the IdP; verify in monitor mode |
 
-"Tested in CI" means the integration stack in `deploy/compose/integration`
-runs real logins through it on every change. "Documented" means the setup
-follows from how pquantproxy works and the IdP's published endpoints, but no
-test runs against that IdP.
+"Tested in CI against the real software" means the integration stack in
+`deploy/compose/integration` starts that IdP in a container and runs real
+token requests or logins through the edge and a guard on every change.
+"Simulation" means a test server that copies the vendor's token path,
+request format, issuer and claims; it is used for hosted IdPs that offer no
+self-hosted version. "Not yet verified" means the setup follows from how
+pquantproxy works and the IdP's published endpoints, but no test runs
+against that IdP yet. For those, run in monitor mode until the decision log
+shows every login as `valid`.
 
 ## Hosted IdPs: where the edge can run
 
@@ -167,7 +172,7 @@ requests and browser logins to that host name, not to the vendor's.
 
 Whether a hosted IdP accepts traffic forwarded this way depends on the
 vendor (custom domain support, Host header, IP allowlists, bot
-protection). We have not tested any hosted IdP. Try it in monitor mode
+protection), and has not yet been verified with a real hosted tenant. Try it in monitor mode
 first: requests that miss the edge show up as `missing` in the decision
 log and in `pquantproxy coverage` before anything is blocked.
 

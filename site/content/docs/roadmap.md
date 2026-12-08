@@ -41,9 +41,11 @@ decisions. These are honest gaps, not bugs.
 - **Envoy Gateway traffic is not tested end to end.** The Kubernetes
   test checks the chart's `SecurityPolicy`, but does not yet drive traffic
   through Envoy Gateway.
-- **IdPs other than Keycloak and the demo native IdP are documented, not
-  tested in CI.** That includes Entra ID, Okta, Auth0, ADFS, authentik,
-  Authelia, Ping and Cognito.
+- **Some IdPs are not yet verified against the real service.** Keycloak,
+  authentik, Authelia and the demo native IdP run in CI. Okta and Auth0 run
+  against simulations of their APIs. Entra ID, AD FS, Ping and Cognito need
+  vendor accounts or licensed servers that CI does not have yet; reports
+  from real deployments are welcome.
 - **`pquantproxy scan` in the FIPS build can't test X25519.** Run scans with
   the standard build. See [FIPS](/docs/security/fips/).
 - **The scan's largest header probe is 11 KB**, enough to confirm
