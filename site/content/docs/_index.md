@@ -72,7 +72,9 @@ front of the app. See [Concepts](/docs/concepts/) for each part in detail.
 
 ## What is tested
 
-The integration suite runs real Keycloak (OIDC and SAML), Envoy, NGINX,
-Traefik and Vault in Docker Compose, plus a demo IdP that signs native
-ML-DSA tokens. Other IdPs are documented, not tested in CI. Each IdP page
-says which it is.
+The integration suite runs real Keycloak (OIDC and SAML), authentik,
+Authelia, Envoy, NGINX, Traefik, Vault and OpenBao in containers, plus a
+demo IdP that signs native ML-DSA tokens. Okta and Auth0 are tested against
+simulations of their APIs, because they have no self-hosted version. Entra
+ID, AD FS, Ping and Cognito are not yet verified against the real services.
+Each IdP and key store page states which applies.

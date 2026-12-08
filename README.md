@@ -82,13 +82,15 @@ sha256sum --ignore-missing -c checksums.txt
 
 ## Works with
 
-| | Tested in CI | Documented |
-| --- | --- | --- |
-| **Gateways** | Envoy (`ext_authz`), NGINX and Traefik (forward-auth), Istio (nightly Kubernetes test), standalone inline guard | Envoy Gateway, Caddy |
-| **Identity providers** | Keycloak, the demo IdP with native ML-DSA tokens | Entra ID, Okta, Auth0, ADFS, authentik, Authelia, Ping, Cognito |
-| **Key stores** | Vault KV, local files | AWS KMS, Vault Transit (Enterprise), OpenBao |
+| | Tested in CI against the real software | Tested in CI against a simulation of the vendor's API | Not yet verified against the real service |
+| --- | --- | --- | --- |
+| **Gateways** | Envoy (`ext_authz`), NGINX and Traefik (forward-auth), Istio (nightly Kubernetes test), standalone inline guard | | Envoy Gateway, Caddy |
+| **Identity providers** | Keycloak (OIDC and SAML), authentik, Authelia, the demo IdP with native ML-DSA tokens | Okta, Auth0 | Entra ID, ADFS, Ping, Cognito |
+| **Key stores** | Local files, Vault KV, OpenBao Transit (ML-DSA-44, -65 and -87 keys) | AWS KMS, Vault Enterprise Transit | |
 
-Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_index.md), IdP guides in [site/content/docs/idps](site/content/docs/idps/_index.md), and ready-to-copy configs in [deploy/](deploy/README.md). AWS KMS and Vault Transit are tested against fakes of their APIs, not the real services.
+"Real software" means the integration suite starts the actual product in containers and runs logins or signatures through it on every change. "Simulation" means a test server that copies the vendor's request and response formats, used where the vendor offers no self-hosted version; AWS KMS also has an opt-in test against a real key (`PQUANTPROXY_TEST_AWS_KMS_KEY_ID`). For anything in the last column, roll out in monitor mode first and check the decision log before you enforce.
+
+Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_index.md), IdP guides in [site/content/docs/idps](site/content/docs/idps/_index.md), and ready-to-copy configs in [deploy/](deploy/README.md).
 
 ## Roll out in six commands
 

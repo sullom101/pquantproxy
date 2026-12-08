@@ -3,7 +3,7 @@ title: "Microsoft Entra ID"
 weight: 20
 ---
 
-**Status: documented, not tested in CI.** The setup below follows from how
+**Status: not yet verified against the real service.** The setup below follows from how
 the edge works and from Entra ID's standard endpoints. No test runs
 against Entra ID. Roll it out in monitor mode first.
 

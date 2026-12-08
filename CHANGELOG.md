@@ -7,6 +7,28 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
+### Added
+
+- **More identity providers tested against the real software.** The
+  integration suite now runs Authelia 4.39 and authentik 2026.11 in
+  containers, each behind its own edge, and checks that a guard accepts the
+  countersigned token and refuses the original.
+- **OpenBao Transit tested against a real server.** The integration suite
+  runs OpenBao 2.7 and signs and verifies with ML-DSA-44, -65 and -87
+  Transit keys.
+
+### Fixed
+
+- **`signer.type: vault-transit` now works with OpenBao.** The proxy
+  refused OpenBao's ML-DSA key types (`mldsa-44`, `mldsa-65`, `mldsa-87`)
+  and accepted only Vault Enterprise's `ml-dsa`. Both are accepted now.
+
+### Changed
+
+- **Clearer support labels.** The README and docs now say for each IdP and
+  key store whether CI tests it against the real software, against a
+  simulation of the vendor's API, or whether it is not yet verified.
+
 ## [0.3.0] - unreleased
 
 The first public release of pquantproxy: one post-quantum login policy

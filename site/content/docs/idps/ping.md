@@ -3,7 +3,7 @@ title: "Ping Identity"
 weight: 80
 ---
 
-**Status: documented, not tested in CI.** The setup below follows from how
+**Status: not yet verified against the real service.** The setup below follows from how
 the edge works and from Ping's standard endpoints. No test runs against
 any Ping product. Roll it out in monitor mode first.
 

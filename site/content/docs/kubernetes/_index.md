@@ -153,7 +153,7 @@ Set `edge.enabled`, `edge.idpURL`, `edge.idpName` (an entry in `idps`) and
 | `signer.type` | Values | Use |
 | --- | --- | --- |
 | `aws-kms` (default) | `signer.awsKms.keyId`, `region`, `fallbackKeyId`, `roleArn`; IRSA via `serviceAccount.annotations` | Production |
-| `vault-transit` | `signer.vault.address`, `authRole`, `transitKey`, `caSecretName` | Production (Vault Enterprise) |
+| `vault-transit` | `signer.vault.address`, `authRole`, `transitKey`, `caSecretName` | Production (OpenBao or Vault Enterprise) |
 | `vault-kv` | `signer.vault.address`, `authRole`, `kvPath`, `caSecretName` | Production (any Vault edition) |
 | `local` | `signer.local.secretName`, or `signer.local.keys` | Trials only |
 

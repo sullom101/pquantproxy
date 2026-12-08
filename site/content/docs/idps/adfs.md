@@ -3,7 +3,7 @@ title: "AD FS"
 weight: 50
 ---
 
-**Status: documented, not tested in CI.** The SAML form handling is tested
+**Status: not yet verified against a real server.** The SAML form handling is tested
 with AD FS-shaped sample responses in unit tests, but no test runs against
 a real AD FS server. Roll it out in monitor mode first.
 

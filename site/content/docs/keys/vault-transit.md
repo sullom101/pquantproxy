@@ -4,25 +4,38 @@ weight: 30
 ---
 
 With `signer.type: vault-transit` the edge or egress signs with an ML-DSA
-key in HashiCorp Vault's Transit secrets engine. The private key never
-leaves Vault.
+key in a Transit secrets engine. The private key never leaves the server.
+Two servers offer ML-DSA Transit keys:
 
-ML-DSA and SLH-DSA Transit keys need **Vault Enterprise**, and HashiCorp
-marks them experimental. Without Enterprise, use
-[Vault KV](/docs/keys/vault-kv/) instead.
+- **OpenBao** (open source, 2.5 and later): key types `mldsa-44`,
+  `mldsa-65` and `mldsa-87`.
+- **HashiCorp Vault Enterprise**: key type `ml-dsa` with a
+  `parameter_set`. HashiCorp marks these keys experimental. Open-source
+  Vault has no ML-DSA Transit keys; use [Vault KV](/docs/keys/vault-kv/)
+  there instead.
 
-**Tested:** against a Vault fake in unit tests. The integration stack runs
-open-source Vault, which has no ML-DSA Transit keys, so CI does not test
-Transit against a real server.
+**Tested:** `make integration` runs a real OpenBao 2.7 server and signs and
+verifies with all three key sizes. Vault Enterprise is tested against a
+simulation of its Transit API in unit tests, because CI has no Enterprise
+licence.
 
 ## Create the key
+
+OpenBao:
+
+```sh
+bao secrets enable transit
+bao write transit/keys/pquantproxy-edge type=mldsa-65
+```
+
+Vault Enterprise:
 
 ```sh
 vault secrets enable transit
 vault write transit/keys/pquantproxy-edge type=ml-dsa parameter_set=65
 ```
 
-Use `parameter_set=87` for `profile: cnsa2`. The key's algorithm must match
+Use `mldsa-87` or `parameter_set=87` for `profile: cnsa2`. The key's algorithm must match
 `signer.algorithm`, or the proxy refuses to start.
 
 ## Give the proxy access

@@ -65,7 +65,7 @@ How this process signs (edge, egress, key-set publisher). (section)
 
 | Setting | Type | What it does |
 | --- | --- | --- |
-| `signer.type` | text | local (seed files on disk), aws-kms, vault-transit (Vault Enterprise) or vault-kv (seed kept in Vault KV, signing in process). Default: local. |
+| `signer.type` | text | local (seed files on disk), aws-kms, vault-transit (OpenBao or Vault Enterprise) or vault-kv (seed kept in Vault KV, signing in process). Default: local. |
 | `signer.local` | section | Settings for type local. |
 | `signer.local.dir` | text | Key folder created by: pquantproxy keys generate -dir <folder>. |
 | `signer.aws_kms` | section | Settings for type aws-kms. |

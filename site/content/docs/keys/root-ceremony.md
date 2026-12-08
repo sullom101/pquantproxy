@@ -18,7 +18,7 @@ anyone forge a key set.
 | `keyset.publish.root` | Who signs the key set | Use it when |
 | --- | --- | --- |
 | `{dir: root}` (online) | The edge, by itself, whenever its keys change | Trials, and setups where the edge host is well protected |
-| `{type: vault-transit, transit: {key: pquantproxy-root}}` | Vault Enterprise Transit, on the edge's request | You already use Vault Transit for the signer |
+| `{type: vault-transit, transit: {key: pquantproxy-root}}` | OpenBao or Vault Enterprise Transit, on the edge's request | You already use Vault Transit for the signer |
 | `{file: keyset.json}` (offline) | You, on a machine with no network | Production where the strongest separation matters |
 
 With an online root the edge re-signs the key set by itself, including

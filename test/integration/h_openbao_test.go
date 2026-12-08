@@ -35,7 +35,7 @@ func bao(t *testing.T, method, path string, body any) {
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		var msg bytes.Buffer
 		_, _ = msg.ReadFrom(resp.Body)

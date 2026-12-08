@@ -3,8 +3,9 @@ title: "Generic OIDC and SAML"
 weight: 100
 ---
 
-**Status: documented, not tested in CI** for any IdP other than Keycloak
-and the demo native IdP. The steps below work for any IdP whose token
+**Status: depends on the IdP.** The IdPs tested in CI are listed on the
+[IdP overview](/docs/idps/#which-idps-are-tested); for any other, verify in
+monitor mode first. The steps below work for any IdP whose token
 responses or SAML login pages pass through the edge.
 
 ## 1. Find out what your IdP does

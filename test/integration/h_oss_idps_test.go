@@ -94,7 +94,6 @@ func TestAutheliaClientCredentials(t *testing.T) {
 // command, so its errors show up here; authentik needs a minute or two to
 // finish its first start before that works.
 func TestAuthentikClientCredentials(t *testing.T) {
-	const tokenURL = "https://authentik.pq.test:8443/application/o/token/"
 	deadline := time.Now().Add(4 * time.Minute)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -110,7 +109,7 @@ func TestAuthentikClientCredentials(t *testing.T) {
 		}
 		time.Sleep(10 * time.Second)
 	}
-	wrapped, original := ossToken(t, tokenURL, "pq-batch", "test-only-authentik-client-secret", url.Values{})
+	wrapped, original := ossToken(t, "https://authentik.pq.test:8443/application/o/token/", "pq-batch", "test-only-authentik-client-secret", url.Values{})
 	if iss := jwtIssuer(t, original); iss != "https://authentik.pq.test:8443/application/o/pq-orders/" {
 		t.Fatalf("authentik token iss %q; the guard config lists https://authentik.pq.test:8443/application/o/pq-orders/", iss)
 	}

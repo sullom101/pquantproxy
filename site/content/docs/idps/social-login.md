@@ -3,7 +3,7 @@ title: "Social login (Google, Facebook, Apple)"
 weight: 95
 ---
 
-**Status: documented, not tested in CI.** No test runs against Google,
+**Status: not yet verified against the real services.** No test runs against Google,
 Facebook, Apple or any other social login provider. Roll out in monitor
 mode first.
 

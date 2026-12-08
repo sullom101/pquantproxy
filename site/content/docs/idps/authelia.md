@@ -3,9 +3,11 @@ title: "Authelia"
 weight: 70
 ---
 
-**Status: documented, not tested in CI.** The native token path is tested
-in CI with pquantproxy's demo native ML-DSA IdP, not with Authelia. Roll it out
-in monitor mode first.
+**Status: tested in CI against the real software.** `make integration`
+runs Authelia 4.39 with a client credentials client behind its own edge,
+and checks that a guard accepts the countersigned token and refuses the
+original. The native token path is tested with pquantproxy's demo native
+ML-DSA IdP, because Authelia does not sign ML-DSA tokens yet.
 
 Authelia is self-hosted and acts as an OpenID Connect provider. Like
 [authentik](/docs/idps/authentik/), it can use either path:
