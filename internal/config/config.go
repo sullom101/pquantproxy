@@ -110,7 +110,7 @@ type Authz struct {
 	GRPCListen     string   `json:"grpc_listen,omitempty" doc:"Address of the Envoy ext_authz v3 gRPC server."`
 	HTTPListen     string   `json:"http_listen,omitempty" doc:"Address of the HTTP forward-auth server (GET or POST /authz) for NGINX, Traefik and Caddy."`
 	TrustedProxies []string `json:"trusted_proxies,omitzero" doc:"Networks (CIDR) allowed to send X-Forwarded-* and X-Original-* headers to forward-auth. Default: 127.0.0.1/32 and ::1/128."`
-	MaxRequestBody Size     `json:"max_request_body,omitempty" doc:"Largest request body a gateway may forward for SAML form checks. Default: 64KiB."`
+	MaxRequestBody Size     `json:"max_request_body,omitempty" doc:"Largest request body a gateway may forward for SAML form checks. A larger form or multipart body is refused in enforce mode. Default: 64KiB."`
 	GRPCTLS        *GRPCTLS `json:"grpc_tls,omitempty" doc:"Optional mutual TLS for the gRPC listener."`
 	MaxInFlight    int      `json:"max_in_flight,omitempty" doc:"Checks handled at once before new ones are refused quickly with UNAVAILABLE. Default: 4096."`
 	TLSGroupHeader bool     `json:"tls_group_header,omitempty" doc:"Trust the x-pq-tls-group header from the gateway as the key exchange the client used. Set only if the gateway always sets or removes it. Default: false."`
@@ -269,7 +269,7 @@ type Route struct {
 	TokenPaths []string `json:"token_paths,omitzero" doc:"Edge: token endpoint paths whose responses are countersigned. A request path matches if it equals an entry or ends with it at a / boundary, so /protocol/openid-connect/token also covers Keycloak realms. Default: well-known IdP token endpoints."`
 	Wrap       *bool    `json:"wrap,omitempty" doc:"Edge: wrap access tokens (true) or add a detached countersignature field (false). Default: true."`
 	MaxTTL     Duration `json:"max_ttl,omitempty" doc:"Edge: longest countersignature lifetime. Default: 1h."`
-	FormFields []string `json:"form_fields,omitzero" doc:"Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult."`
+	FormFields []string `json:"form_fields,omitzero" doc:"Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. On a guard, [] turns form checks off (for upload routes that never take SAML logins)."`
 	FormTTL    Duration `json:"form_ttl,omitempty" doc:"Edge: lifetime of countersignatures on SAML and WS-Federation forms. Default: 5m."`
 
 	// Egress.

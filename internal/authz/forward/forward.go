@@ -130,7 +130,7 @@ func Handler(o Options) http.Handler {
 		}
 		host = strings.ToLower(host)
 		gr := proxy.GuardRequest{
-			Method: orig.method, Host: host, Path: u.Path, Header: r.Header, Front: decision.FrontHTTP,
+			Method: orig.method, Host: host, Path: u.Path, Query: u.RawQuery, Header: r.Header, Front: decision.FrontHTTP,
 		}
 		if o.TLSGroupHeader {
 			gr.TLSGroup = r.Header.Get("X-PQ-TLS-Group")

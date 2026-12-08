@@ -76,6 +76,7 @@ type Guard struct{ o GuardOptions }
 // GuardRequest is one request as a front door sees it.
 type GuardRequest struct {
 	Route, Method, Host, Path string
+	Query                     string      // raw query string, without "?"
 	Header                    http.Header // read only
 	Body                      []byte      // form posts within the size limit; nil otherwise
 	BodyTooLarge              bool        // a form post was too large to check
@@ -152,16 +153,10 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 	var creds []credential
 
 	// 1. Browser-posted assertions (SAML, WS-Federation).
-	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if len(g.o.FormFields) > 0 && r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded" {
-		switch {
-		case r.BodyTooLarge:
-			creds = append(creds, credential{ev: policy.Evidence{Kind: policy.KindSAML}, kind: decision.ByCountersig, err: errTooLarge})
-		case r.Body != nil:
-			if cr, nb, found := g.checkForm(r.Body, start); found {
-				creds = append(creds, cr)
-				out.NewBody = nb
-			}
+	if len(g.o.FormFields) > 0 {
+		if cr, nb, found := g.checkPosted(r, start); found {
+			creds = append(creds, cr)
+			out.NewBody = nb
 		}
 	}
 
@@ -317,6 +312,48 @@ func OwnerMap(m map[string][]string) func(string) []string {
 		return nil
 	}
 	return func(kid string) []string { return m[kid] }
+}
+
+// checkPosted finds protected form fields wherever a framework might read
+// them (see formscan.go). Only the edge's form, a urlencoded POST body with
+// the fields spelled exactly as configured, can be verified; a protected
+// field anywhere else is a login without a post-quantum signature.
+func (g *Guard) checkPosted(r GuardRequest, now time.Time) (cr credential, forward []byte, found bool) {
+	fields := g.o.FormFields
+	unsigned := credential{ev: policy.Evidence{Kind: policy.KindSAML}, kind: decision.ByCountersig, err: errMissing}
+	inQuery := queryHasField(r.Query, fields)
+	kind := bodyForm(r.Header)
+	if readsBody(kind, r.Method) {
+		switch {
+		case r.BodyTooLarge:
+			return credential{ev: policy.Evidence{Kind: policy.KindSAML}, kind: decision.ByCountersig, err: errTooLarge}, nil, true
+		case len(r.Body) > 0 && encoded(r.Header):
+			return unsigned, nil, true // a compressed form could hide a field
+		case kind == multipartForm:
+			if multipartHasField(r.Header, r.Body, fields) {
+				return unsigned, nil, true
+			}
+		case len(r.Body) > 0:
+			has, exact := urlencodedFields(r.Body, fields)
+			ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			strict := r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded"
+			switch {
+			case has && (!exact || !strict || inQuery):
+				return unsigned, nil, true
+			case strict:
+				if cr, nb, ok := g.checkForm(r.Body, now); ok {
+					return cr, nb, true
+				}
+				if has { // Go could not parse the form, but a framework may
+					return unsigned, nil, true
+				}
+			}
+		}
+	}
+	if inQuery {
+		return unsigned, nil, true
+	}
+	return credential{}, nil, false
 }
 
 // checkForm verifies every protected field in a posted form. found is

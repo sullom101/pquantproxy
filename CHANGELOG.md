@@ -70,6 +70,14 @@ enforced.
 
 ### Security
 
+- **SAML fields are checked wherever a framework may read them.** The
+  guard used to check only urlencoded POST bodies that Go could parse. A
+  forged `SAMLResponse` sent as multipart, in the query string, with
+  another HTTP method or letter case, or with a malformed escape or a `;`
+  in the form, reached the app unchecked in enforce mode. Now any protected
+  field the guard cannot verify counts as a login with no post-quantum
+  signature. Form and multipart bodies too large to check get 413 in
+  enforce mode; give upload-only routes `form_fields: []`.
 - Edge token paths match Keycloak's `/realms/<realm>/...` and Entra's
   `/<tenant>/...` token endpoints, so those responses are countersigned.
 - **Rules that cannot block a forged login are caught.** `pquantproxy check`

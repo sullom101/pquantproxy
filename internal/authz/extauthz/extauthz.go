@@ -188,16 +188,14 @@ func (s *Server) toRequest(h *authv3.AttributeContext_HttpRequest) (proxy.GuardR
 		}
 		hdr.Add(hv.GetKey(), v)
 	}
-	path := h.GetPath()
-	if i := strings.IndexAny(path, "?#"); i >= 0 {
-		path = path[:i]
-	}
+	path, _, _ := strings.Cut(h.GetPath(), "#")
+	path, query, _ := strings.Cut(path, "?")
 	host := strings.ToLower(h.GetHost())
 	if hp, _, err := net.SplitHostPort(host); err == nil {
 		host = hp
 	}
 	gr := proxy.GuardRequest{
-		Method: h.GetMethod(), Host: host, Path: path, Header: hdr,
+		Method: h.GetMethod(), Host: host, Path: path, Query: query, Header: hdr,
 		Front: decision.FrontGRPC, RequestID: h.GetId(),
 	}
 	if gr.RequestID != "" {

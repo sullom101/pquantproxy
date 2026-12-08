@@ -447,10 +447,10 @@ func NewInlineGuard(g *Guard, route string, backend http.RoundTripper, preserveH
 	rp := newReverseProxy(backend, preserveHost, true, log)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := GuardRequest{
-			Route: route, Method: r.Method, Host: hostOnly(r.Host), Path: r.URL.Path,
+			Route: route, Method: r.Method, Host: hostOnly(r.Host), Path: r.URL.Path, Query: r.URL.RawQuery,
 			Header: r.Header, TLSGroup: noteTLS(r, log), Front: decision.FrontInline,
 		}
-		if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); r.Method == http.MethodPost && ct == "application/x-www-form-urlencoded" {
+		if readsBody(bodyForm(r.Header), r.Method) && r.Body != nil && r.Body != http.NoBody {
 			body, rest, over, err := readLimited(r.Body, maxInspectBody)
 			switch {
 			case err != nil:

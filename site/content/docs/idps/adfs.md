@@ -104,7 +104,8 @@ the app. Behind NGINX `auth_request`, which sends no request body, see the
 
 - **SAML artifact binding and redirect binding** are not countersigned.
   Fix: configure the relying party trust to use the POST binding.
-- **`multipart/form-data` posts** are not checked. Fix: use the standard
+- **`multipart/form-data` posts** are not countersigned, so in enforce mode
+  the guard blocks them. Fix: use the standard
   `application/x-www-form-urlencoded` POST binding.
 - **Large WS-Federation responses.** Guards read form posts up to
   `authz.max_request_body` (default 64KiB) when a gateway forwards them.

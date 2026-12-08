@@ -181,8 +181,9 @@ log and in `pquantproxy coverage` before anything is blocked.
   `pquantproxy_decisions_total{decision="monitor_pass"}` and keep new IdP
   routes in monitor until coverage is complete.
 - **SAML artifact binding, redirect binding and `multipart/form-data`
-  posts are not countersigned.** Only the browser POST binding is. Fix:
-  switch the SP connection to the POST binding.
+  posts are not countersigned.** Only the browser POST binding is, and in
+  enforce mode the guard blocks a SAML field that arrives any other way.
+  Fix: switch the SP connection to the POST binding.
 - **Wrapped access tokens are several kilobytes larger.** Some load
   balancers refuse large headers. Fix: run
   `pquantproxy check -config pquantproxy.yaml -gateway-limit 8k` to see whether

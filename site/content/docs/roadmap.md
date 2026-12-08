@@ -30,7 +30,8 @@ decisions. These are honest gaps, not bugs.
 
 - **SAML artifact and redirect bindings, and `multipart/form-data`
   posts, are not countersigned.** Only the SAML and WS-Federation POST
-  binding is. The others get TLS protection only.
+  binding is. In enforce mode the guard blocks a SAML field it finds
+  anywhere else; the artifact binding gets TLS protection only.
 - **Classical hops stay classical.** Edge to IdP, and gateway or guard to
   app, are not post-quantum unless they stay on one host or pod (or the
   upstream supports hybrid ML-KEM TLS).

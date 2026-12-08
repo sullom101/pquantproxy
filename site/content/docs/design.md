@@ -15,7 +15,10 @@ when in doubt, refuse rather than let a login through unchecked.
   guard forwards it without a decision or a log line, and the app applies
   its own rules. Every request that does carry a token or assertion goes
   through the policy, so a login without a post-quantum signature is never
-  allowed in enforce mode.
+  allowed in enforce mode. A protected form field counts wherever a web
+  framework might read it: the query string, a multipart body, another
+  HTTP method or letter case. Only the edge's own form can be verified, so
+  the field anywhere else is a login with no post-quantum signature.
 - **No matching rule means enforce.** The default rule always matches, so
   in practice a rule is always found. If a policy is ever built without
   one, it enforces rather than lets requests through.
