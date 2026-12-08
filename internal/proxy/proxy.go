@@ -225,6 +225,8 @@ func NewEdge(c EdgeConfig) http.Handler {
 			rewrite = c.countersignTokenResponse
 		case len(c.FormFields) > 0 && ct == "text/html":
 			rewrite = c.countersignForms
+		case len(c.FormFields) > 0 && ct == "application/json":
+			rewrite = c.countersignAutoSubmit
 		default:
 			return nil
 		}
@@ -368,6 +370,57 @@ func (c EdgeConfig) countersignForms(page []byte) ([]byte, error) {
 		page = saml.InjectAfter(page, f, FormCountersig, cs)
 	}
 	return page, firstErr
+}
+
+// autoSubmitComponent marks the step of authentik's flow API that carries a
+// SAML response (or WS-Federation wresult) for the browser to post. When
+// the login flow has an interactive step, such as consent, authentik's
+// login page gets the fields as JSON and builds the auto-submit form
+// itself, posting every entry of "attrs" as a hidden field:
+//
+//	{"component": "ak-stage-autosubmit", "url": "https://sp/acs",
+//	 "attrs": {"SAMLResponse": "PHNhbWxwOl...", "RelayState": "..."}}
+const autoSubmitComponent = "ak-stage-autosubmit"
+
+// countersignAutoSubmit adds a PQCountersig entry to the attrs of such a
+// step, so the browser posts it beside the SAML response, as it does for
+// an HTML login page. Any other JSON passes through unchanged.
+func (c EdgeConfig) countersignAutoSubmit(body []byte) ([]byte, error) {
+	if !bytes.Contains(body, []byte(autoSubmitComponent)) {
+		return body, nil
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(body, &m) != nil {
+		return body, nil
+	}
+	var component string
+	if json.Unmarshal(m["component"], &component) != nil || component != autoSubmitComponent {
+		return body, nil
+	}
+	var attrs map[string]json.RawMessage
+	if json.Unmarshal(m["attrs"], &attrs) != nil {
+		return body, nil
+	}
+	for _, name := range c.FormFields {
+		var value string
+		if json.Unmarshal(attrs[name], &value) != nil || value == "" {
+			continue
+		}
+		now := c.Now()
+		c.checkListed(assertionEvidence(name, value))
+		cs, err := c.sign(value, formUse(name), now, now.Add(c.FormTTL).Unix())
+		if err != nil {
+			return nil, err
+		}
+		if attrs[FormCountersig], err = json.Marshal(cs); err != nil {
+			return nil, err
+		}
+		if m["attrs"], err = json.Marshal(attrs); err != nil {
+			return nil, err
+		}
+		return json.Marshal(m)
+	}
+	return body, nil
 }
 
 // formUse maps a form field to the countersignature use.

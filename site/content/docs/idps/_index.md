@@ -139,7 +139,7 @@ SAML and WS-Federation forms do not need a path. The edge looks in every
 | IdP | Path | Status |
 | --- | --- | --- |
 | [Keycloak](/docs/idps/keycloak/) | countersignature (OIDC and SAML) | Tested in CI against the real software |
-| [authentik](/docs/idps/authentik/) | countersignature, or native when it signs ML-DSA | Tested in CI against the real software (OIDC) |
+| [authentik](/docs/idps/authentik/) | countersignature (OIDC and SAML), or native when it signs ML-DSA | Tested in CI against the real software |
 | [Authelia](/docs/idps/authelia/) | countersignature, or native when it signs ML-DSA | Tested in CI against the real software |
 | Demo native ML-DSA IdP (`demo-idp`) | native | Tested in CI |
 | [Okta](/docs/idps/okta/) | countersignature | Tested in CI against a simulation of Okta's API |

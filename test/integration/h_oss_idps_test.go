@@ -88,12 +88,11 @@ func TestAutheliaClientCredentials(t *testing.T) {
 	checkThroughGuard(t, "authelia", wrapped, original)
 }
 
-// TestAuthentikClientCredentials runs a real authentik (OpenID Connect,
-// client credentials with an automatic service account, RS256 JWTs) behind
-// the edge. The test applies the blueprint itself with authentik's own
-// command, so its errors show up here; authentik needs a minute or two to
-// finish its first start before that works.
-func TestAuthentikClientCredentials(t *testing.T) {
+// applyAuthentikBlueprint applies authentik/pq-orders.yaml with
+// authentik's own command, so its errors show up in the test. authentik
+// needs a minute or two to finish its first start before that works.
+func applyAuthentikBlueprint(t *testing.T) {
+	t.Helper()
 	deadline := time.Now().Add(4 * time.Minute)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -102,13 +101,20 @@ func TestAuthentikClientCredentials(t *testing.T) {
 			"exec", "-T", "authentik-worker", "ak", "apply_blueprint", "/blueprints/pq-it/pq-orders.yaml").CombinedOutput()
 		cancel()
 		if err == nil {
-			break
+			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("authentik did not apply the blueprint: %v\n%s", err, out)
 		}
 		time.Sleep(10 * time.Second)
 	}
+}
+
+// TestAuthentikClientCredentials runs a real authentik (OpenID Connect,
+// client credentials with an automatic service account, RS256 JWTs) behind
+// the edge.
+func TestAuthentikClientCredentials(t *testing.T) {
+	applyAuthentikBlueprint(t)
 	wrapped, original := ossToken(t, "https://authentik.pq.test:8443/application/o/token/", "pq-batch", "test-only-authentik-client-secret", url.Values{})
 	if iss := jwtIssuer(t, original); iss != "https://authentik.pq.test:8443/application/o/pq-orders/" {
 		t.Fatalf("authentik token iss %q; the guard config lists https://authentik.pq.test:8443/application/o/pq-orders/", iss)
