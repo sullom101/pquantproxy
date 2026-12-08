@@ -8,7 +8,7 @@ These commands check that what you downloaded is exactly what the release
 workflow built from the tagged source. Run them before you install.
 
 You need [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3
-and, for provenance, [slsa-verifier](https://github.com/slsa-framework/slsa-verifier).
+and, for provenance, the [GitHub CLI](https://cli.github.com/) (`gh`).
 
 Set the version once:
 
@@ -23,7 +23,7 @@ base=https://github.com/sullom101/pquantproxy/releases/download/v${VERSION}
 curl -fsSLO "$base/pquantproxy_${VERSION}_linux_amd64.tar.gz"
 curl -fsSLO "$base/checksums.txt"
 curl -fsSLO "$base/checksums.txt.sigstore.json"
-curl -fsSLO "$base/multiple.intoto.jsonl"
+curl -fsSLO "$base/provenance.intoto.jsonl"
 ```
 
 Pick the archive for your platform: `linux_amd64`, `linux_arm64`,
@@ -55,14 +55,16 @@ must show `OK`.
 ## 4. Check the build provenance
 
 ```sh
-slsa-verifier verify-artifact "pquantproxy_${VERSION}_linux_amd64.tar.gz" \
-  --provenance-path multiple.intoto.jsonl \
-  --source-uri github.com/sullom101/pquantproxy \
-  --source-tag "v${VERSION}"
+gh attestation verify "pquantproxy_${VERSION}_linux_amd64.tar.gz" \
+  --repo sullom101/pquantproxy \
+  --signer-workflow sullom101/pquantproxy/.github/workflows/release.yml \
+  --source-ref "refs/tags/v${VERSION}"
 ```
 
-This proves the archive was built by GitHub Actions from this repository at
-this tag (SLSA build level 3).
+This proves the archive was built by this repository's release workflow on
+GitHub Actions, from this tag (SLSA build level 2). `gh` fetches the
+provenance from GitHub. To check without asking GitHub, use the copy
+attached to the release: add `--bundle provenance.intoto.jsonl`.
 
 ## 5. Read the SBOM
 
