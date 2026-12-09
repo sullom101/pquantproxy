@@ -272,7 +272,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Fallback: fallback, Keys: ownKeys,
 				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
-				FormFields: r.FormFields, FormTTL: r.FormTTL.D(), Log: rlog,
+				FormFields: r.FormFields, FormPaths: r.FormPaths, FormTTL: r.FormTTL.D(), Log: rlog,
 				Route: r.Name, OnCountersign: hooks.OnCountersign,
 			})
 		case config.RoleGuard:

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/sullom101/pquantproxy/internal/config"
@@ -160,16 +161,22 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 		}
 	}
 
-	// 2. Bearer tokens (OAuth, OIDC, SCIM).
+	// 2. Bearer tokens (OAuth, OIDC, SCIM), wherever an app might read one
+	// (see bearerTokens).
 	cs := r.Header.Get(HeaderCountersig)
-	if tok, ok := bearerValue(r.Header.Get("Authorization")); ok {
+	if tok, scheme, n := bearerTokens(r); n > 0 {
 		cr := credential{ev: policy.Evidence{Kind: policy.KindBearer, Token: []byte(tok)}, kind: decision.ByCountersig}
 		switch {
-		case countersign.IsWrapped(tok):
+		case n > 1:
+			// More than one token, or more than one Authorization header:
+			// the guard cannot know which one the app will use, so none
+			// counts as signed.
+			cr.err = errMissing
+		case scheme != "" && countersign.IsWrapped(tok):
 			orig, jws, err := countersign.Unwrap(tok)
 			cr.err = err
 			if err == nil {
-				cr.ev.Token, cr.header = orig, "Bearer "+string(orig)
+				cr.ev.Token, cr.header = orig, scheme+" "+string(orig)
 				cr.res, cr.err = g.verify(orig, jws, countersign.BearerUses, start)
 			}
 		case cs != "":
@@ -210,6 +217,15 @@ func (g *Guard) Check(ctx context.Context, r GuardRequest) GuardResult {
 			if !slices.Contains(owners, cr.res.IDP) {
 				// The key is trusted, but not for the IdP the payload names.
 				cr.err = countersign.ErrUnknownKID
+			}
+		}
+		if cr.err == nil && cr.kind == decision.ByCountersig {
+			// The countersignature speaks for one IdP. A login that names
+			// another IdP's issuer was not issued by the IdP behind that
+			// edge, whatever the edge signed.
+			if iss, other := g.o.Registry.IssuedByOther(cr.ev, cr.res.IDP); other {
+				cr.err = reasonError{decision.IssuerMismatch, "countersigned for IdP " + cr.res.IDP + ", but the issuer belongs to another IdP"}
+				hint = []any{"issuer", clip(iss, maxLoggedIssuer), "countersigned_for", cr.res.IDP}
 			}
 		}
 		ev = cr.ev
@@ -304,6 +320,49 @@ type reasonError struct {
 
 func (e reasonError) Error() string           { return e.msg }
 func (e reasonError) Reason() decision.Reason { return e.r }
+
+// accessTokenParam is the request parameter that carries a bearer token in
+// RFC 6750 sections 2.2 (form body) and 2.3 (query string).
+const accessTokenParam = "access_token"
+
+// bearerTokens finds the bearer tokens of a request wherever an app might
+// read one: every Authorization header with the Bearer or DPoP scheme, and
+// the access_token parameter of the query string and of a urlencoded body.
+// n counts them; an Authorization header with another scheme (Basic, say)
+// next to a token counts too, because some apps read the last header and
+// others join them. Only n == 1 can be verified: tok is then the token and
+// scheme is its Authorization scheme as sent ("" for a parameter).
+func bearerTokens(r GuardRequest) (tok, scheme string, n int) {
+	auth := r.Header.Values("Authorization")
+	for _, h := range auth {
+		if v, ok := bearerValue(h); ok {
+			if n == 0 {
+				tok, scheme = v, authScheme(h)
+			}
+			n++
+		}
+	}
+	if n > 0 && len(auth) > n {
+		n = len(auth)
+	}
+	params := func(s string) {
+		for _, pair := range strings.FieldsFunc(s, func(c rune) bool { return c == '&' || c == ';' }) {
+			k, v, _ := strings.Cut(pair, "=")
+			if strings.TrimSpace(looseUnescape(k)) != accessTokenParam {
+				continue
+			}
+			if n == 0 {
+				tok = looseUnescape(v)
+			}
+			n++
+		}
+	}
+	params(r.Query)
+	if len(r.Body) > 0 && bodyForm(r.Header) == urlencoded {
+		params(string(r.Body))
+	}
+	return tok, scheme, n
+}
 
 // OwnerMap turns a fixed KID → IdPs map into a KeyOwners function. A nil
 // map gives nil (no check).

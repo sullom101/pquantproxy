@@ -7,6 +7,31 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
+### Security
+
+- **The guard checks a token wherever an app might read it.** It used to
+  look only at the first `Authorization: Bearer` header. A forged token in
+  a second `Authorization` header, under the `DPoP` scheme, or in an
+  `access_token` parameter (query string or form body) reached the app
+  unchecked. These are now checked, and a request that carries more than
+  one token counts as a login with no post-quantum signature. In monitor
+  mode such requests now show up as `missing`; check `pquantproxy coverage`
+  before you enforce.
+- **A countersignature must match the token's issuer.** A countersigned
+  login whose issuer the registry lists for a different IdP is refused
+  with `issuer_mismatch`. Before, the edge of one IdP could vouch for a
+  token forged in the name of another.
+- **A guard refuses an expired key set as its first one.** A guard with no
+  key set yet (a new pod) could be handed an old signed key set that still
+  listed a key removed since. Running guards still keep an expired key
+  set. **This can stop new guards from becoming ready** if the published
+  key set has expired: sign a new one before it does (the
+  `PquantproxyKeysetExpiring` alert fires a day ahead).
+- **New edge setting `form_paths`.** It limits SAML and WS-Federation form
+  countersigning to the IdP paths you list. Without it the edge
+  countersigns a form on any IdP page, including one that only echoes a
+  request parameter. The default is unchanged (any path); set it.
+
 ### Changed
 
 - **Envoy Gateway is tested in CI.** The nightly Kubernetes test now also

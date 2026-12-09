@@ -105,7 +105,7 @@ only if you set `idps[].native.cache_dir`.
 | What fails | What the guard does |
 | --- | --- |
 | The edge or key-set URL is unreachable | Keeps using the cached key set. After 1 hour `/status` shows `"stale": true` and `pquantproxy_keyset_age_seconds` passes 3600 |
-| The key set expires | Still uses it; `/readyz` stays ready, so an expired key set never causes an outage. `/status` shows `"expired": true`, `pquantproxy_keyset_expires_in_seconds` goes negative (the `PquantproxyKeysetExpiring` alert fires a day before), and the guard logs a warning at every refresh |
+| The key set expires | Still uses it; `/readyz` stays ready, so an expired key set never causes an outage. `/status` shows `"expired": true`, `pquantproxy_keyset_expires_in_seconds` goes negative (the `PquantproxyKeysetExpiring` alert fires a day before), and the guard logs a warning at every refresh. A guard that starts with no cached key set (a new pod) refuses an expired one and stays not ready, so sign a new key set before the old one expires |
 | A guard restarts with no network | Loads the cache and is ready |
 | A guard starts with no network and no cache | `/readyz` answers 503 "waiting for the first key set"; checks for that IdP get `keyset_unavailable` (503 in enforce) |
 

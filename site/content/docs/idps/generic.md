@@ -50,6 +50,7 @@ routes:
     token_paths: [/connect/token]          # the exact path from discovery
     # wrap: false                          # if clients read the access token
     # form_fields: [SAMLResponse, wresult] # the default; add others if your IdP uses them
+    # form_paths: [/saml/sso]              # recommended: the paths your IdP answers SAML logins on
 ```
 
 For a quick trial without a config file, single-route mode takes the same

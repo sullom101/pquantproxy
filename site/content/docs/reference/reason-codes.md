@@ -29,7 +29,7 @@ The status is what the client gets when the rule is in **enforce**. In
 | `expired` | Past its expiry time (check clocks) | The post-quantum signature has expired. | 401 |
 | `not_yet_valid` | Issued in the future (check clocks) | The post-quantum signature is not valid yet. Check the clocks. | 401 |
 | `lifetime_too_long` | Valid for longer than allowed (24 hours at the guard) | The post-quantum signature is valid for longer than this API allows. | 401 |
-| `issuer_mismatch` | Native token from an issuer this IdP entry doesn't list | The token comes from an identity provider this API does not trust. | 401 |
+| `issuer_mismatch` | Native token from an issuer this IdP entry doesn't list, or a countersigned login whose issuer belongs to a different IdP | The token comes from an identity provider this API does not trust. | 401 |
 | `audience_mismatch` | Native token for another API | The token was issued for a different application. | 401 |
 | `too_large` | Request too large to check | The request is too large to check. | 413 |
 | `keyset_unavailable` | The guard has no keys for this IdP yet | The proxy cannot load the keys it needs to check signatures right now. | 503 |

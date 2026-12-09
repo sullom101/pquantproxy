@@ -15,6 +15,7 @@ import (
 
 	"github.com/sullom101/pquantproxy/internal/demo"
 	"github.com/sullom101/pquantproxy/internal/keys"
+	"github.com/sullom101/pquantproxy/internal/upstream"
 )
 
 // TestEdgeWarnsUnlistedIssuer checks that the edge warns, once per value,
@@ -84,5 +85,53 @@ func TestEdgeWarnsUnlistedIssuer(t *testing.T) {
 	}
 	if n := strings.Count(out, "Countersigned a login"); n != 2 {
 		t.Errorf("want one warning per unlisted issuer (2), got %d:\n%s", n, out)
+	}
+}
+
+// TestEdgeFormPaths: with form_paths set, the edge countersigns a login
+// form only on those IdP paths. A page elsewhere that shows the same field
+// (one that echoes a request parameter, say) gets no countersignature.
+func TestEdgeFormPaths(t *testing.T) {
+	const page = `<form method="post" action="https://sp/acs"><input type="hidden" name="SAMLResponse" value="PHNhbWw+"/></form>`
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, page)
+	}))
+	t.Cleanup(idp.Close)
+	priv, _ := keys.GeneratePrivate(keys.MLDSA44)
+	signer, err := keys.NewSoftSigner(keys.MLDSA44, priv, keys.BackendLocal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, _ := keys.NewSet(signer.Public())
+	pool, err := upstream.New([]string{idp.URL}, upstream.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := func(paths []string, path string) bool {
+		t.Helper()
+		edge := httptest.NewServer(NewEdge(EdgeConfig{
+			Backend: pool, Signer: signer, Keys: set, IDP: "idp", FormFields: []string{"SAMLResponse"}, FormPaths: paths,
+			Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		}))
+		defer edge.Close()
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, edge.URL+path, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return strings.Contains(string(b), FormCountersig)
+	}
+	limited := []string{"/protocol/saml"}
+	if !signed(limited, "/realms/corp/protocol/saml") {
+		t.Error("the login form on a listed path was not countersigned")
+	}
+	if signed(limited, "/realms/corp/account/error") {
+		t.Error("a form on a path outside form_paths was countersigned")
+	}
+	if !signed(nil, "/realms/corp/account/error") {
+		t.Error("with no form_paths, every path is countersigned")
 	}
 }

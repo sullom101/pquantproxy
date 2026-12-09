@@ -7,7 +7,7 @@ This page says what pquantproxy protects, from whom, and what it leaves to
 you. Each mitigation names the test that proves it, so you can run the
 test yourself instead of taking our word for it.
 
-Last reviewed: 2026-12-05. Next review: before v0.4.0, or sooner if the
+Last reviewed: 2026-12-09. Next review: before v0.4.0, or sooner if the
 wire formats or the trust boundaries change.
 
 ## What we protect (assets)
@@ -97,9 +97,10 @@ Other protections:
   sees them (C).
 - A malicious key set server (E) can't add keys: guards accept a key set only
   if a pinned SLH-DSA root signed it, refuse a lower sequence number, and keep
-  the last good set on disk.
+  the last good set on disk. A guard with no set yet refuses an expired one.
 - A countersignature can't be reused for a different token, use or IdP, and
-  stops working when it expires.
+  stops working when it expires. One IdP's edge can't vouch for a login
+  that names another registered IdP's issuer.
 - The decision log and `pquantproxy report` never contain tokens. Subjects are
   written only as HMAC-SHA256 values, and only when you set a subject key.
 - A signing key from one IdP's key set is never accepted for another IdP.
@@ -156,6 +157,8 @@ D: denial of service, E: elevation of privilege.
 | S: token without any signature passes | Policy never allows a missing signature in `enforce` | `TestPropertyNoSignatureNeverAllowed` |
 | S: spoofed `PQ-Verified-*` headers | Removed from every request before forwarding | `TestSpoofedHeadersStripped`, `TestGuardCoreHeaders` |
 | S: spoofed `X-Forwarded-*` in forward-auth | Trusted only from `trusted_proxies` | `TestTrustedProxies`, `TestForwardedHeadersUntrusted` (integration) |
+| S: forged token sent where the guard does not look (a second `Authorization` header, another scheme beside it, the `DPoP` scheme, an `access_token` parameter in the query string or a form body) | Every such token is checked. A request with more than one counts as a login with no signature, because the guard cannot know which one the app reads | `TestGuardChecksEveryTokenLocation` |
+| S: one IdP's edge countersigns a token forged in another IdP's name | A countersigned login whose issuer the registry lists for a different IdP is refused (`issuer_mismatch`) | `TestGuardCountersigIssuerBelongsToIDP` |
 | S: key from one IdP used for another | Keys are scoped to the IdP whose key set listed them | `TestGuardKeyBelongsToIDP`, `TestOrganisationsAreIsolated` |
 | T: countersignature moved to another token | Bound to SHA-384 of the exact value | `TestEachError`, `TestTamperedCountersig` (integration) |
 | T: countersignature reused for another use | `use` claim checked against where the value was found | `TestCountersigUseChecked` |
@@ -175,6 +178,7 @@ D: denial of service, E: elevation of privilege.
 | Threat | Mitigation | Test that proves it |
 | --- | --- | --- |
 | S: client gets a forged token countersigned | Edge signs only IdP responses it proxied, never client input | `TestWrappedTokenFlow`, `TestDetachedTokenFlow`, `TestClientCredentialsWrapped` (integration) |
+| S: an IdP page that is not a login (one that echoes a request parameter, say) shows a `SAMLResponse` field, and the edge countersigns it | Only with `form_paths` set: the edge then countersigns forms on those IdP paths alone. By default it countersigns a form on any path, so set `form_paths` | `TestEdgeFormPaths` |
 | T: wrapped token tampered on the way back to the IdP | Edge unwraps only well-formed `pqw2` values | `TestUnwrapRejects`, `FuzzUnwrap` |
 | I: signing seed readable by other users | Loader refuses seeds readable by group or others; exports never copy seeds | `TestLoadRefusesReadableSeed`, `TestExportNeverCopiesSeeds` |
 | D: signer outage | Circuit breaker, bounded timeout, documented fallback | `TestBreaker`, `TestBreakerTimeout`, `TestEdgeSignFailureAndFallback`, `TestFailureEdgeSigningFails` |
@@ -186,6 +190,7 @@ D: denial of service, E: elevation of privilege.
 | --- | --- | --- |
 | S: malicious key set server adds a key | Key set must be signed by a pinned SLH-DSA root | `TestRules`, `TestKeysetRootPinning` (integration) |
 | T: older key set replayed (rollback) | Sequence number may not go down | `TestRules` |
+| T: old key set handed to a guard that has none yet (a new pod), so it trusts a key removed since | A guard refuses an expired key set as its first one. An old set that has not expired yet is still accepted by a new guard: keep key set validity short | `TestFirstKeysetMustBeCurrent` |
 | T: malformed key set | Strict parser with size and count limits | `TestParseRejects`, `FuzzKeysetParse` |
 | D: key set URL down | Last good set cached on disk; retries | `TestFailureKeysetFetchFails`, `TestFailureRestartWithoutNetwork`, `TestFetcherRetriesFirstFetchSoon` |
 | E: attacker who stole a signing key blocks a guard from the key set URL, so the guard keeps trusting that key after it was removed | Not prevented: a guard keeps its last good key set, even expired, so logins work while the edge is unreachable. Expiry raises a log warning, `pquantproxy_keyset_expires_in_seconds` and the `PquantproxyKeysetExpiring` alert; the [compromised key steps](/docs/keys/rotation/#if-a-signing-key-is-compromised) cover the response | `TestFailureKeysetFetchFails` (keeps the last set) |

@@ -139,6 +139,11 @@ type EdgeConfig struct {
 	MaxTTL       time.Duration // cap on token countersignature lifetime
 	FormFields   []string      // HTML form fields to countersign, e.g. SAMLResponse
 	FormTTL      time.Duration // lifetime of a form countersignature
+	// FormPaths limits form countersigning to these IdP paths (matched
+	// like TokenPaths). Empty: any path. Without it, any page of the IdP
+	// that shows a form field named like a protected one, for example one
+	// that echoes a request parameter, gets that value countersigned.
+	FormPaths []string
 	// Issuers and SAMLIssuers are the IdP's issuers and saml_entity_ids.
 	// The edge warns, once per value, when it countersigns a login whose
 	// issuer is not listed: guards then cannot match a forged copy of that
@@ -213,6 +218,10 @@ func NewEdge(c EdgeConfig) http.Handler {
 		c.FormTTL = 5 * time.Minute
 	}
 	isTokenPath := tokenPathMatcher(c.TokenPaths)
+	isFormPath := func(string) bool { return true }
+	if len(c.FormPaths) > 0 {
+		isFormPath = tokenPathMatcher(c.FormPaths)
+	}
 	rp := newReverseProxy(c.Backend, c.PreserveHost, true, c.Log)
 	rp.ModifyResponse = func(resp *http.Response) error {
 		if resp.StatusCode != http.StatusOK {
@@ -223,9 +232,9 @@ func NewEdge(c EdgeConfig) http.Handler {
 		switch {
 		case isTokenPath(resp.Request.URL.Path) && ct == "application/json":
 			rewrite = c.countersignTokenResponse
-		case len(c.FormFields) > 0 && ct == "text/html":
+		case len(c.FormFields) > 0 && ct == "text/html" && isFormPath(resp.Request.URL.Path):
 			rewrite = c.countersignForms
-		case len(c.FormFields) > 0 && ct == "application/json":
+		case len(c.FormFields) > 0 && ct == "application/json" && isFormPath(resp.Request.URL.Path):
 			rewrite = c.countersignAutoSubmit
 		default:
 			return nil
@@ -268,7 +277,7 @@ func NewEdge(c EdgeConfig) http.Handler {
 					RequestID: decision.RequestID(r.Header.Get("X-Request-Id"))})
 				return
 			}
-			r.Header.Set("Authorization", "Bearer "+string(orig))
+			r.Header.Set("Authorization", authScheme(r.Header.Get("Authorization"))+" "+string(orig))
 		}
 		rp.ServeHTTP(w, r)
 	})
@@ -627,12 +636,23 @@ const (
 
 func bearer(r *http.Request) (string, bool) { return bearerValue(r.Header.Get("Authorization")) }
 
-// bearerValue returns the token of an "Authorization: Bearer" value.
+// bearerValue returns the token of an "Authorization: Bearer" value. A
+// DPoP-bound access token ("Authorization: DPoP", RFC 9449) is a bearer
+// token to the guard too: the IdP signed it the same way.
 func bearerValue(h string) (string, bool) {
-	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
-		return strings.TrimSpace(h[7:]), true
+	for _, scheme := range []string{"bearer ", "dpop "} {
+		if n := len(scheme); len(h) > n && strings.EqualFold(h[:n], scheme) {
+			return strings.TrimSpace(h[n:]), true
+		}
 	}
 	return "", false
+}
+
+// authScheme returns the scheme of an Authorization value as it was sent
+// ("Bearer", "DPoP"), so an unwrapped token goes on under the same scheme.
+func authScheme(h string) string {
+	scheme, _, _ := strings.Cut(h, " ")
+	return scheme
 }
 
 // reasonOf maps an error to a fixed metric label so attacker-chosen input

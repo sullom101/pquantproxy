@@ -5,6 +5,7 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/sullom101/pquantproxy/internal/config"
@@ -37,19 +38,25 @@ type Registry struct {
 	byIss  map[string]string
 	bySAML map[string]string
 	names  map[string]bool
+	// Every IdP that lists an issuer or SAML entity ID (byIss and bySAML
+	// keep only the first).
+	issOwners, samlOwners map[string][]string
 }
 
 // NewRegistry builds a registry from the configured IdPs.
 func NewRegistry(idps []config.IDP) *Registry {
-	r := &Registry{byIss: map[string]string{}, bySAML: map[string]string{}, names: map[string]bool{}}
+	r := &Registry{byIss: map[string]string{}, bySAML: map[string]string{}, names: map[string]bool{},
+		issOwners: map[string][]string{}, samlOwners: map[string][]string{}}
 	for _, d := range idps {
 		r.names[d.Name] = true
 		for _, i := range d.Issuers {
+			r.issOwners[i] = append(r.issOwners[i], d.Name)
 			if _, dup := r.byIss[i]; !dup {
 				r.byIss[i] = d.Name
 			}
 		}
 		for _, e := range d.SAMLEntityIDs {
+			r.samlOwners[e] = append(r.samlOwners[e], d.Name)
 			if _, dup := r.bySAML[e]; !dup {
 				r.bySAML[e] = d.Name
 			}
@@ -75,6 +82,26 @@ func (r *Registry) BySAMLIssuer(e string) string {
 		return ""
 	}
 	return r.bySAML[e]
+}
+
+// IssuedByOther reports whether the credential names an issuer (the iss of
+// a bearer JWT, or the <Issuer> of an assertion) that the registry lists,
+// but not for idp. A guard uses it to refuse a countersignature made by one
+// IdP's edge for a login that claims to come from another IdP. It is false
+// for opaque tokens and for issuers no IdP lists.
+func (r *Registry) IssuedByOther(ev Evidence, idp string) (issuer string, other bool) {
+	if r == nil {
+		return "", false
+	}
+	issuer = IssuerOf(ev)
+	if issuer == "" {
+		return "", false
+	}
+	owners := r.issOwners[issuer]
+	if ev.Kind != KindBearer {
+		owners = r.samlOwners[issuer]
+	}
+	return issuer, len(owners) > 0 && !slices.Contains(owners, idp)
 }
 
 // Evidence is what the guard learned about a request's credential.

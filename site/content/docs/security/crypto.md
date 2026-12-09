@@ -166,10 +166,12 @@ A guard accepts a key set when:
    so a root can be replaced by signing with old and new roots for a while);
 2. `idp` matches the registry entry;
 3. `seq` is not lower than the last accepted one (no rollback);
-4. the document is at most 1 MiB.
+4. the document is at most 1 MiB;
+5. it has not expired, if the guard holds no key set yet. A new guard has
+   no sequence number to compare with, so its first set must be current.
 
-An expired key set is still used, with a warning, so an outage at the
-publisher doesn't stop logins.
+A guard that already holds a key set keeps using it after it expires, with
+a warning, so an outage at the publisher doesn't stop logins.
 
 ## Decision log subjects
 

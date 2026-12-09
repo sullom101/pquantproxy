@@ -370,3 +370,39 @@ func TestRootFiles(t *testing.T) {
 		t.Fatal("missing file accepted")
 	}
 }
+
+// TestFirstKeysetMustBeCurrent: a guard with no key set has no sequence
+// number to compare with, so whoever controls the key set URL could hand
+// it an old signed set that still lists a key removed since. An expired
+// set is therefore refused as the first one, and kept once in use.
+func TestFirstKeysetMustBeCurrent(t *testing.T) {
+	a, _ := roots(t)
+	old, _ := Parse(signed(t, payload(10, edgeKey(t, StatusActive)), a), false)
+	clk := &clock{t: old.ExpiresAt().Add(time.Hour)}
+	srv, _ := serve(t, func() *Set { return old })
+	var results []string
+	opts := FetcherOptions{IDP: "okta", URL: srv.URL, Roots: []keys.PublicKey{a.Public()}, Now: clk.Now, CacheDir: t.TempDir(),
+		OnFetch: func(_, r string) { results = append(results, r) }}
+	fresh, err := NewFetcher(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.Refresh(context.Background())
+	if fresh.Loaded() || results[0] != "rollback" || !strings.Contains(fresh.Status().LastError, "expired") {
+		t.Fatalf("a new guard took an expired key set: loaded=%v %v %q", fresh.Loaded(), results, fresh.Status().LastError)
+	}
+
+	// A guard that loaded the set while it was current keeps it after it
+	// expires, across refreshes and a restart.
+	clk.t = old.IssuedAt().Add(time.Minute)
+	running, _ := NewFetcher(opts)
+	running.Refresh(context.Background())
+	clk.t = old.ExpiresAt().Add(time.Hour)
+	running.Refresh(context.Background())
+	if !running.Loaded() || !running.Status().Expired {
+		t.Fatalf("a running guard dropped its expired key set: %+v", running.Status())
+	}
+	if restarted, _ := NewFetcher(opts); !restarted.Loaded() {
+		t.Fatal("a restarted guard did not load its cached key set")
+	}
+}
