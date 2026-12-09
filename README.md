@@ -106,12 +106,12 @@ flowchart TB
     direction LR
     g1["pquantproxy init guard -trust ...<br/>name your gateway"] --> g2["Paste the gateway snippet<br/>app code unchanged"] --> g3["Guards start in monitor<br/>nothing is blocked yet"]
   end
-  e3 -. "trust bundle" .-> g1
   subgraph both["Both teams, one route at a time"]
     direction LR
     c["pquantproxy coverage<br/>unsigned traffic left"] --> f["pquantproxy enforce<br/>refuses if unsafe"] --> r["pquantproxy report<br/>evidence for auditors"]
   end
-  g3 --> c
+  idt -. "trust bundle" .-> bet
+  bet --> both
 ```
 
 ## Roll out in six commands
