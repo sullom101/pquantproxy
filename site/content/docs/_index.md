@@ -74,7 +74,8 @@ front of the app. See [Concepts](/docs/concepts/) for each part in detail.
 
 The integration suite runs real Keycloak (OIDC and SAML), authentik,
 Authelia, Envoy, NGINX, Traefik, Vault and OpenBao in containers, plus a
-demo IdP that signs native ML-DSA tokens. Okta and Auth0 are tested against
+demo IdP that signs native ML-DSA tokens. A nightly Kubernetes test sends
+tokens through Istio and Envoy Gateway. Okta and Auth0 are tested against
 simulations of their APIs, because they have no self-hosted version. Entra
 ID, AD FS, Ping and Cognito are not yet verified against the real services.
 Each IdP and key store page states which applies.

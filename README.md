@@ -84,7 +84,7 @@ sha256sum --ignore-missing -c checksums.txt
 
 | | Tested in CI against the real software | Tested in CI against a simulation of the vendor's API | Not yet verified against the real service |
 | --- | --- | --- | --- |
-| **Gateways** | Envoy (`ext_authz`), NGINX and Traefik (forward-auth), Istio (nightly Kubernetes test), standalone inline guard | | Envoy Gateway, Caddy |
+| **Gateways** | Envoy (`ext_authz`), NGINX and Traefik (forward-auth), Istio and Envoy Gateway (nightly Kubernetes test), standalone inline guard | | Caddy |
 | **Identity providers** | Keycloak and authentik (OIDC and SAML), Authelia, the demo IdP with native ML-DSA tokens | Okta, Auth0 | Entra ID, ADFS, Ping, Cognito |
 | **Key stores** | Local files, Vault KV, OpenBao Transit (ML-DSA-44, -65 and -87 keys) | AWS KMS, Vault Enterprise Transit | |
 

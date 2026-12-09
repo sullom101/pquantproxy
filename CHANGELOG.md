@@ -7,6 +7,13 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
+### Changed
+
+- **Envoy Gateway is tested in CI.** The nightly Kubernetes test now also
+  installs Envoy Gateway 1.10.0 and sends tokens through it: countersigned
+  tokens get 200, unsigned tokens 401. Form logins through Envoy Gateway
+  are still documented, not tested with traffic.
+
 ## [0.3.0] - 2026-12-08
 
 The first public release of pquantproxy: one post-quantum login policy
