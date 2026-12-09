@@ -259,6 +259,13 @@ func (v *Verifier) refresh(ctx context.Context, d *idp) {
 	d.mu.Unlock()
 
 	set, raw, err := v.fetch(ctx, d)
+	// Save the cache before the keys are in use, so a verifier that shows
+	// its keys as loaded has already written the copy a restart will need.
+	if err == nil && d.cfg.CacheDir != "" {
+		if err := d.saveCache(raw); err != nil {
+			v.o.Log.Warn("could not save the JWKS cache", "idp", d.cfg.Name, "err", err)
+		}
+	}
 	d.mu.Lock()
 	if err != nil {
 		d.lastErr = err.Error()
@@ -271,11 +278,6 @@ func (v *Verifier) refresh(ctx context.Context, d *idp) {
 	d.inflight = nil
 	close(ch)
 	d.mu.Unlock()
-	if err == nil && d.cfg.CacheDir != "" {
-		if err := d.saveCache(raw); err != nil {
-			v.o.Log.Warn("could not save the JWKS cache", "idp", d.cfg.Name, "err", err)
-		}
-	}
 }
 
 func (v *Verifier) fetch(ctx context.Context, d *idp) (map[string]keys.PublicKey, []byte, error) {
