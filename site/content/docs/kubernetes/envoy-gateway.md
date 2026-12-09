@@ -9,10 +9,13 @@ Envoy ask the pquantproxy guards about each request on that route, over gRPC
 SecurityPolicy per entry in `policies`, plus a `ReferenceGrant` so policies
 in other namespaces may reach the guard Service.
 
-This setup is documented, not tested with traffic in CI. The rendered
-objects are checked against the Envoy Gateway and Gateway API CRD schemas,
-and the optional end-to-end step (`E2E_ENVOY_GATEWAY=1`) checks that the
-chart's SecurityPolicy is created in a real cluster.
+Tokens through this setup are tested in CI every night. The end-to-end
+test (`E2E_ENVOY_GATEWAY=1`) installs Envoy Gateway 1.10.0 in a kind
+cluster, applies the chart's SecurityPolicy and sends requests through a
+real Gateway: a countersigned token gets 200, an unsigned token 401. The
+rendered objects are also checked against the Envoy Gateway and Gateway API
+CRD schemas. Form logins through Envoy Gateway are documented, not tested
+with traffic yet.
 
 ## Values
 
@@ -130,8 +133,9 @@ Envoy then buffers request bodies up to 64 KiB on that route and answers
 413 to larger ones, which is why `forms: true` belongs on the login route,
 not on API routes that take uploads. ext_authz can't change the body, so the
 `PQCountersig` field stays in the form your app receives; apps ignore
-unknown form fields. This is rendered and validated by `make helm-lint`;
-traffic through Envoy Gateway is documented, not tested in CI.
+unknown form fields. This is rendered and validated by `make helm-lint`.
+The nightly kind test sends tokens through Envoy Gateway; form logins through
+it are documented, not tested with traffic yet.
 
 ## NetworkPolicy
 

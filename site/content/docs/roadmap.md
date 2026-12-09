@@ -38,9 +38,9 @@ decisions. These are honest gaps, not bugs.
 - **Bearer semantics don't change.** A stolen valid token works until it
   expires. Keep token lifetimes short. The egress countersignature limits
   stolen SCIM tokens.
-- **Envoy Gateway traffic is not tested end to end.** The Kubernetes
-  test checks the chart's `SecurityPolicy`, but does not yet drive traffic
-  through Envoy Gateway.
+- **Form logins through Istio and Envoy Gateway are not tested with
+  traffic.** The nightly Kubernetes test sends tokens through both; SAML
+  and WS-Federation forms through them are documented only.
 - **Some IdPs are not yet verified against the real service.** Keycloak,
   authentik, Authelia and the demo native IdP run in CI. Okta and Auth0 run
   against simulations of their APIs. Entra ID, AD FS, Ping and Cognito need

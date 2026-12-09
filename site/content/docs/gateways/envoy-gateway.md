@@ -7,11 +7,13 @@ Envoy Gateway configures Envoy from Gateway API resources. A
 `SecurityPolicy` with `extAuth` attached to an `HTTPRoute` makes Envoy ask
 the guard about each request on that route, over gRPC.
 
-This setup is documented, not tested with traffic in CI. The snippet
-follows Envoy Gateway's `SecurityPolicy` v1alpha1 fields, and the Helm
-chart's SecurityPolicy is checked against the CRD schema. The optional
-Envoy Gateway step of the end-to-end test only checks that the chart
-rendered the SecurityPolicy.
+Tokens through Envoy Gateway are tested in CI every night. The kind
+end-to-end test installs Envoy Gateway 1.10.0 with the Helm chart's
+SecurityPolicy, then sends requests through a real Gateway: a countersigned
+token gets 200 and an unsigned token gets 401. SAML and WS-Federation forms
+(`bodyToExtAuth`) are documented, not tested with traffic yet. The snippet
+below follows Envoy Gateway's `SecurityPolicy` v1alpha1 fields, and the
+chart's SecurityPolicy is checked against the CRD schema.
 
 If you install the guards with the Helm chart, read
 [Envoy Gateway with the Helm chart](/docs/kubernetes/envoy-gateway/): the

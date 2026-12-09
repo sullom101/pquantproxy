@@ -85,7 +85,7 @@ Header names are listed in the [headers reference](/docs/reference/headers/).
 | --- | --- | --- | --- | --- | --- | --- |
 | [Envoy](/docs/gateways/envoy/) | ext_authz gRPC | yes | yes, with `with_request_body` | no (the app sees the extra field) | `failure_mode_allow` | yes (compose integration tests, including SAML) |
 | [Istio](/docs/gateways/istio/) | ext_authz gRPC | yes | yes, with `includeRequestBodyInCheck` (documented) | no | `failOpen` in the mesh config | tokens: yes (kind e2e, nightly); forms: documented |
-| [Envoy Gateway](/docs/gateways/envoy-gateway/) | ext_authz gRPC | yes (documented) | yes, with `bodyToExtAuth` (documented) | no | `extAuth.failOpen` | the chart's SecurityPolicy is rendered; traffic is not driven (documented) |
+| [Envoy Gateway](/docs/gateways/envoy-gateway/) | ext_authz gRPC | yes (documented) | yes, with `bodyToExtAuth` (documented) | no | `extAuth.failOpen` | tokens: yes (kind e2e, nightly); forms: documented |
 | [NGINX](/docs/gateways/nginx/) | forward-auth | yes | no: `auth_request` sends no body | n/a | none | yes (compose integration tests) |
 | [Traefik](/docs/gateways/traefik/) | forward-auth | yes | no with the generated snippet (no body is sent) | n/a | none | yes (compose integration tests) |
 | [Caddy](/docs/gateways/caddy/) | forward-auth | yes (documented) | no with the generated snippet (no body is sent) | n/a | none | no (documented) |
