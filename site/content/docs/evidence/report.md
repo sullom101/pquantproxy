@@ -37,6 +37,29 @@ pquantproxy report \
   -since 90d -out q4-report.html
 ```
 
+## Where to run it
+
+`pquantproxy report` is a command, not a service. Nothing extra needs to
+be hosted or kept running. It reads two things, the guards' decision log
+files and the config in force, and writes one file (HTML, Markdown or
+JSON) that you share or attach to an audit. Run it on any machine that can
+read those logs:
+
+| Where | How the logs get there | Good for |
+| --- | --- | --- |
+| A laptop | Copy the decision log files from each guard | A one-off report or a first look |
+| A CI or scheduled job | Mount or download the log files, run the command, keep the output as a build artifact | A monthly or quarterly report |
+| A Kubernetes cluster | Install the chart with `decisionLog.persistence: true`, so each guard keeps its log on its own volume (`/var/log/pquantproxy`). Copy the files out with a helper container that has `tar`, for example `kubectl debug` with a shell image; the guard image itself has no shell, so plain `kubectl cp` does not work | Clusters that use the Helm chart |
+| Next to your log system | Keep pquantproxy's raw JSON lines in your log store, export them to files, run the command on those files | Teams that already collect logs centrally |
+
+With the Helm chart's default (`decisionLog.persistence: false`), guards
+write decisions to stdout. In that case your log collector must keep each
+line exactly as written: a collector that adds prefixes makes the lines
+unreadable for the report (section 8 then counts them as skipped).
+
+The report never connects to guards. `-status` is the one optional network
+call: it asks each edge which signer backend it uses.
+
 Exit codes: 0 when the report was written, 1 when no file matches `-logs`
 or a file cannot be read, 2 for a bad command line. An edge that does not
 answer on `-status` is a warning, not a failure: its signer is left out.

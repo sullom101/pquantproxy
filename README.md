@@ -65,7 +65,7 @@ Clean up with `docker compose -f deploy/compose/quickstart/compose.yaml down -v`
 
 ## Install
 
-**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`, and `make image` builds the container image. No release has been published yet, so until v0.3.0 is out this is the only way to install; the binary, container and Helm steps below apply from that release on.
+**From source.** Go 1.27 or newer: `make build` writes the binaries to `dist/bin`, and `make image` builds the container image. Use this to try an unreleased commit; for anything else, install a release as below.
 
 **Binary.** Download the archive for your platform and `checksums.txt` from the [releases page](https://github.com/sullom101/pquantproxy/releases), then check the signature before you install ([how](site/content/docs/security/verify-release.md)):
 
@@ -92,6 +92,28 @@ sha256sum --ignore-missing -c checksums.txt
 
 Gateway guides are in [site/content/docs/gateways](site/content/docs/gateways/_index.md), IdP guides in [site/content/docs/idps](site/content/docs/idps/_index.md), and ready-to-copy configs in [deploy/](deploy/README.md).
 
+## Who does what
+
+Neither team changes its IdP or app code. Each runs one setup command, the identity team hands over a folder of public keys, and nothing is blocked until both agree to enforce a route.
+
+```mermaid
+flowchart TB
+  subgraph idt["Identity team: owns the IdPs"]
+    direction LR
+    e1["pquantproxy init edge<br/>point it at the IdP"] --> e2["Send logins through the edge<br/>IdP config unchanged"] --> e3["Share pq-edge/trust-bundle<br/>public keys only"]
+  end
+  subgraph bet["Backend team: owns the apps and APIs"]
+    direction LR
+    g1["pquantproxy init guard -trust ...<br/>name your gateway"] --> g2["Paste the gateway snippet<br/>app code unchanged"] --> g3["Guards start in monitor<br/>nothing is blocked yet"]
+  end
+  subgraph both["Both teams, one route at a time"]
+    direction LR
+    c["pquantproxy coverage<br/>unsigned traffic left"] --> f["pquantproxy enforce<br/>refuses if unsafe"] --> r["pquantproxy report<br/>evidence for auditors"]
+  end
+  idt -. "trust bundle" .-> bet
+  bet --> both
+```
+
 ## Roll out in six commands
 
 ```sh
@@ -106,6 +128,8 @@ pquantproxy report -logs 'pq-guard/decisions.jsonl*' -config pq-guard/pquantprox
 `scan` shows what your IdP and apps support today. `init` writes a working config and `NEXT_STEPS.md`. `-issuer` is the `iss` value in the IdP's tokens: it lets guards recognise a forged token that claims to be from `corp`. `init edge` uses the same value for SAML; if your IdP's SAML `<Issuer>` differs (Entra ID and Okta), pass `-saml-entity-id` too, or a forged SAML login will not be blocked. The edge logs a warning when it countersigns a login from an issuer it does not list.
 
 Guards start in monitor mode: they log logins without a post-quantum signature but block nothing. `-admin` on `init guard` is where the guard answers `coverage` and `enforce`; use a private address that the machine running those commands can reach, never a public one. (On one machine with the edge, use `127.0.0.1:9091`, since the edge has `127.0.0.1:9090`.) `coverage` shows, per IdP and route, whether it is safe to enforce. `enforce` refuses when the guards, over the last 24 hours, saw a request it would block or one that matched no IdP; when fewer than 2 guards run; and when a guard restarted within the last 24 hours, because a guard forgets what it saw when it restarts. A test runs these commands and checks that a forged token and a forged SAML login are both blocked at the end. The [rollout guide](site/content/docs/rollout.md) walks through each step.
+
+`report` is a command, not a service: there is nothing extra to host. Run it on any machine that can read the guards' decision logs (a laptop with copied files, a CI job, or a scheduled job), and share the HTML file it writes. The [report guide](site/content/docs/evidence/report.md#where-to-run-it) shows each option.
 
 ## Example policy
 

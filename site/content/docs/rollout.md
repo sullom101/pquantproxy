@@ -18,6 +18,39 @@ flowchart LR
   enf -. "rollback" .-> back["pquantproxy monitor"]
 ```
 
+## Who does what
+
+Two teams usually share a rollout. Neither changes its IdP or app code.
+
+```mermaid
+flowchart TB
+  subgraph idt["Identity team: owns the IdPs"]
+    direction LR
+    e1["pquantproxy init edge<br/>point it at the IdP"] --> e2["Send logins through the edge<br/>IdP config unchanged"] --> e3["Share pq-edge/trust-bundle<br/>public keys only"]
+  end
+  subgraph bet["Backend team: owns the apps and APIs"]
+    direction LR
+    g1["pquantproxy init guard -trust ...<br/>name your gateway"] --> g2["Paste the gateway snippet<br/>app code unchanged"] --> g3["Guards start in monitor<br/>nothing is blocked yet"]
+  end
+  subgraph both["Both teams, one route at a time"]
+    direction LR
+    c["pquantproxy coverage<br/>unsigned traffic left"] --> f["pquantproxy enforce<br/>refuses if unsafe"] --> r["pquantproxy report<br/>evidence for auditors"]
+  end
+  idt -. "trust bundle" .-> bet
+  bet --> both
+```
+
+- **Identity team.** Runs `pquantproxy init edge` next to each IdP and
+  sends logins through the edge. The IdP keeps its own config and keys.
+  It hands the `trust-bundle` folder to the backend team. The folder holds
+  public keys only, so it is safe to send by any normal channel.
+- **Backend team.** Runs `pquantproxy init guard` with that folder and
+  pastes the snippet it writes into the gateway (or uses `-gateway none`
+  to put the guard in front of the app). Guards start in monitor.
+- **Together.** Watch `pquantproxy coverage`, then `pquantproxy enforce`
+  one route or IdP at a time. Whoever answers auditors runs
+  `pquantproxy report`; see [where to run it](/docs/evidence/report/#where-to-run-it).
+
 ## Day 0: scan
 
 See what is classical today. `pquantproxy scan` is read-only and never sends
