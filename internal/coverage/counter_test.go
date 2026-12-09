@@ -169,3 +169,25 @@ func TestFetch(t *testing.T) {
 		t.Errorf("404: %v", err)
 	}
 }
+
+// A guard with an admin token answers 401 until the command sends it, and
+// the error says which environment variable to set.
+func TestFetchSendsAdminToken(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(w, "token needed", http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(NewCounter(nil).Report())
+	}))
+	defer srv.Close()
+	t.Setenv(AdminTokenEnv, "")
+	if _, err := Fetch(context.Background(), srv.URL, nil); err == nil || !strings.Contains(err.Error(), AdminTokenEnv) {
+		t.Fatalf("without the token: %v", err)
+	}
+	t.Setenv(AdminTokenEnv, token)
+	if _, err := Fetch(context.Background(), srv.URL, nil); err != nil {
+		t.Fatalf("with the token: %v", err)
+	}
+}

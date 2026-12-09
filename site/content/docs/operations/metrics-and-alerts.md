@@ -34,6 +34,34 @@ scrape_configs:
       - targets: ["guard-1:9090", "guard-2:9090", "edge-1:9090"]
 ```
 
+### Protect the admin port with a token
+
+`/metrics`, `/status` and `/coverage` tell a reader which routes exist,
+how much traffic each gets and what state the keys are in. On the default
+address (`127.0.0.1:9090`) only local programs can read them. When the
+admin address is reachable from other machines, set a token:
+
+```bash
+head -c 32 /dev/urandom | base64 > /etc/pquantproxy/admin.token
+```
+
+```yaml
+# pquantproxy.yaml
+admin: 0.0.0.0:9090
+admin_token_file: /etc/pquantproxy/admin.token
+```
+
+Those three endpoints then need `Authorization: Bearer <token>`.
+`/healthz`, `/readyz` and `/keyset` stay open, so health probes need no
+change. A new token needs a restart.
+
+- **Prometheus:** add `authorization: {credentials_file: /etc/pquantproxy/admin.token}`
+  to the scrape job.
+- **Helm:** put the token in a Secret and set `admin.tokenSecret.name`.
+  The chart mounts it and the ServiceMonitor sends it.
+- **`pquantproxy coverage`, `check -admin`, `mode` and `report -status`:**
+  set the environment variable `PQUANTPROXY_ADMIN_TOKEN` to the token.
+
 ## The metrics that matter
 
 | Metric | Labels | Watch it for |

@@ -502,3 +502,61 @@ func TestStatusShowsLimits(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 }
+
+// With admin_token_file set, the endpoints that describe traffic and
+// configuration need the token. Health checks and the signed key set
+// stay open.
+func TestAdminToken(t *testing.T) {
+	f := newFixture(t)
+	const token = "0123456789abcdef0123456789abcdef-test-only"
+	if err := os.WriteFile(filepath.Join(f.dir, "admin.token"), []byte(token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.writeRaw(t, strings.Replace(baseConfig, "%s", "monitor", 1)+"admin_token_file: admin.token\n")
+	f.start(t)
+	get := func(path, auth string) int {
+		req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://"+f.srv.Load().Addrs()["admin"]+path, nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, path := range []string{"/healthz", "/readyz"} {
+		if c := get(path, ""); c != http.StatusOK {
+			t.Errorf("%s without a token: %d, want 200 (orchestrator probes carry no token)", path, c)
+		}
+	}
+	for _, path := range []string{"/status", "/coverage", "/metrics"} {
+		for name, auth := range map[string]string{
+			"no token":     "",
+			"wrong token":  "Bearer " + strings.Repeat("x", len(token)),
+			"prefix":       "Bearer " + token[:len(token)-1],
+			"wrong scheme": "Basic " + token,
+		} {
+			if c := get(path, auth); c != http.StatusUnauthorized {
+				t.Errorf("%s with %s: %d, want 401", path, name, c)
+			}
+		}
+		if c := get(path, "Bearer "+token); c != http.StatusOK {
+			t.Errorf("%s with the token: %d, want 200", path, c)
+		}
+	}
+
+	// A token that is too short to resist guessing stops startup.
+	if err := os.WriteFile(filepath.Join(f.dir, "short.token"), []byte("hunter2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadAdminToken(filepath.Join(f.dir, "short.token")); err == nil || !strings.Contains(err.Error(), "at least 32") {
+		t.Fatalf("short token: %v", err)
+	}
+	// Changing the token file needs a restart, like moving the listener.
+	a := &config.Config{Admin: "a", AdminTokenFile: "one"}
+	if sameListeners(a, &config.Config{Admin: "a", AdminTokenFile: "two"}) == nil {
+		t.Error("an admin_token_file change was accepted on reload")
+	}
+}

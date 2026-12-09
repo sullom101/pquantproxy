@@ -70,6 +70,7 @@ type Config struct {
 	Version        int      `json:"version" doc:"Format version. Must be 2."`
 	Profile        string   `json:"profile,omitempty" doc:"default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default."`
 	Admin          string   `json:"admin,omitempty" doc:"Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to \"off\" to disable."`
+	AdminTokenFile string   `json:"admin_token_file,omitempty" cfg:"path" doc:"File holding a token of at least 32 characters. If set, /status, /coverage and /metrics need the header Authorization: Bearer <token>; /healthz, /readyz and /keyset stay open. Set it whenever admin is not on a loopback address. Restart to apply a new token."`
 	DrainDelay     Duration `json:"drain_delay,omitempty" doc:"On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s."`
 	ReloadInterval Duration `json:"reload_interval,omitempty" doc:"How often to look for changes to this file and the files it names. SIGHUP reloads at once. Default: 30s."`
 	ClockSkew      Duration `json:"clock_skew,omitempty" doc:"How far clocks may disagree when checking expiry. Default: 60s. Maximum: 5m."`
@@ -222,6 +223,7 @@ type Native struct {
 	Algorithms []string `json:"algorithms,omitzero" doc:"Accepted algorithms. Default: ML-DSA-65, ML-DSA-87."`
 	CA         string   `json:"ca,omitempty" cfg:"path" doc:"CA bundle for the IdP's certificate. Default: system roots."`
 	CacheDir   string   `json:"cache_dir,omitempty" cfg:"path" doc:"Folder for the last good JWKS. Default: none."`
+	AllowTLS12 bool     `json:"allow_tls12,omitempty" doc:"Accept TLS 1.2 when fetching the JWKS, for an IdP that cannot do TLS 1.3. Default: false (TLS 1.3 only)."`
 }
 
 // Policy decides what happens to each login.
@@ -312,6 +314,9 @@ type Tunnel struct {
 	CA         string `json:"ca,omitempty" cfg:"path" doc:"Mode out: CA bundle for the far end. Default: system roots."`
 	ServerName string `json:"server_name,omitempty" doc:"Mode out: expected server name. Default: the upstream host."`
 	TLSPolicy  string `json:"tls_policy,omitempty" doc:"pq-only, cnsa2 or pq-preferred. Default: tls.policy."`
+	// MaxConnections and IdleTimeout bound what one tunnel can hold open.
+	MaxConnections int      `json:"max_connections,omitempty" doc:"Most connections open at once. More are closed at once. Default: 1024."`
+	IdleTimeout    Duration `json:"idle_timeout,omitempty" doc:"Close a connection after this long with no bytes in either direction. Default: 1h."`
 }
 
 // Duration is a time.Duration written as a string such as "30s" or "1h".

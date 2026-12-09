@@ -11,7 +11,10 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -21,6 +24,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	goruntime "runtime"
 	"runtime/debug"
 	"slices"
@@ -80,11 +85,13 @@ type Server struct {
 	dlog     *decision.Log
 	cov      *coverage.Counter
 
-	mu        sync.Mutex
-	inlineLn  net.Listener
-	adminLn   net.Listener
-	tunnelLns []net.Listener
-	authz     *authzServers
+	mu       sync.Mutex
+	inlineLn net.Listener
+	adminLn  net.Listener
+	// adminToken guards /status, /coverage and /metrics; empty means open.
+	adminToken []byte
+	tunnelLns  []net.Listener
+	authz      *authzServers
 }
 
 // Run starts pquantproxy and blocks until ctx is cancelled and the drain
@@ -155,6 +162,17 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	var admin *http.Server
 	if cfg.AdminEnabled() {
+		if cfg.AdminTokenFile != "" {
+			tok, err := ReadAdminToken(cfg.AdminTokenFile)
+			if err != nil {
+				s.closeAll(rt)
+				return fmt.Errorf("admin_token_file: %w", err)
+			}
+			s.adminToken = tok
+		} else if !isLoopback(cfg.Admin) {
+			s.log.Warn("the admin server is reachable from other machines and has no token: anyone who can connect can read /status, /coverage and /metrics. Set admin_token_file, or keep admin on 127.0.0.1",
+				"admin", cfg.Admin)
+		}
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Admin)
 		if err != nil {
 			s.closeAll(rt)
@@ -465,6 +483,9 @@ func sameListeners(a, b *config.Config) error {
 	if !sameDecisionLog(a.DecisionLog, b.DecisionLog) {
 		return errors.New("decision_log changed; restart pquantproxy to apply that change")
 	}
+	if a.AdminTokenFile != b.AdminTokenFile {
+		return errors.New("admin_token_file changed; restart pquantproxy to apply that change")
+	}
 	if a.Listen != b.Listen || a.Admin != b.Admin || (a.TLS == nil) != (b.TLS == nil) || a.HasInline() != b.HasInline() {
 		return errors.New("listen, admin or tls was added, removed or moved; restart pquantproxy to apply that change")
 	}
@@ -548,7 +569,47 @@ func (s *Server) refreshGauges() {
 	}
 }
 
-// AdminHandler serves /healthz, /readyz, /status, /coverage and /metrics.
+// MinAdminTokenSize is the shortest admin token accepted.
+const MinAdminTokenSize = 32
+
+// ReadAdminToken reads the admin token file. Line ends are dropped.
+func ReadAdminToken(path string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	b = bytes.TrimSpace(b)
+	if len(b) < MinAdminTokenSize {
+		return nil, fmt.Errorf("%s holds %d characters; use at least %d random ones (for example: head -c 32 /dev/urandom | base64 > %s)", path, len(b), MinAdminTokenSize, path)
+	}
+	return b, nil
+}
+
+// needsToken wraps an admin endpoint that tells a reader about traffic or
+// configuration. With no token configured it serves everyone, as before.
+func (s *Server) needsToken(h http.Handler) http.Handler {
+	if len(s.adminToken) == 0 {
+		return h
+	}
+	want := sha256.Sum256(s.adminToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		got := sha256.Sum256([]byte(tok))
+		// Hashing first makes the comparison take the same time whatever
+		// the length of what was sent.
+		if !ok || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="pquantproxy admin"`)
+			http.Error(w, "this endpoint needs the admin token: send the header Authorization: Bearer <token> (the token is in admin_token_file)", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// AdminHandler serves /healthz, /readyz, /status, /coverage, /metrics and
+// /keyset. With an admin token, /status, /coverage and /metrics need it.
+// Health checks stay open for the orchestrator, and /keyset holds only
+// signed public keys.
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
 	// Liveness: the process is running. Never depends on upstreams, so an
@@ -565,19 +626,19 @@ func (s *Server) AdminHandler() http.Handler {
 		}
 		_, _ = w.Write([]byte("ready\n"))
 	})
-	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
+	mux.Handle("GET /status", s.needsToken(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(s.Status())
-	})
-	mux.HandleFunc("GET /coverage", func(w http.ResponseWriter, _ *http.Request) {
+	})))
+	mux.Handle("GET /coverage", s.needsToken(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(s.Coverage())
-	})
-	mux.Handle("GET /metrics", s.m.Registry.Handler())
+	})))
+	mux.Handle("GET /metrics", s.needsToken(s.m.Registry.Handler()))
 	mux.HandleFunc("GET /keyset", func(w http.ResponseWriter, r *http.Request) {
 		s.cur.Load().rt.ServeKeyset(w, r)
 	})

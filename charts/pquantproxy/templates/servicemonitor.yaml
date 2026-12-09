@@ -11,5 +11,13 @@ spec:
       app.kubernetes.io/name: pquantproxy
       app.kubernetes.io/instance: {{ .Release.Name }}
   endpoints:
-    - {port: admin, path: /metrics, interval: 30s}
+    - port: admin
+      path: /metrics
+      interval: 30s
+      {{- with .Values.admin.tokenSecret }}
+      {{- if .name }}
+      authorization:
+        credentials: {name: {{ .name }}, key: {{ .key }}}
+      {{- end }}
+      {{- end }}
 {{- end }}

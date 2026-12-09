@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sullom101/pquantproxy/internal/config"
@@ -70,6 +71,16 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 	default:
 		return nil, nil, fmt.Errorf("tunnel %q: unknown mode %q", t.Name, t.Mode)
 	}
+	maxConns := t.MaxConnections
+	if maxConns <= 0 {
+		maxConns = config.DefaultTunnelMaxConnections
+	}
+	idle := time.Duration(t.IdleTimeout)
+	if idle <= 0 {
+		idle = time.Hour
+	}
+	slots := make(chan struct{}, maxConns)
+	var lastFullLog atomic.Int64
 	serve := func(ctx context.Context) {
 		go func() { <-ctx.Done(); _ = ln.Close() }()
 		for {
@@ -82,7 +93,20 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 				time.Sleep(50 * time.Millisecond)
 				continue
 			}
+			select {
+			case slots <- struct{}{}:
+			default:
+				// Full: refuse before the TLS handshake, so a flood of
+				// connections costs almost nothing.
+				_ = c.Close()
+				mConns.Add(t.Name+"/over_limit", 1)
+				if now, last := time.Now().Unix(), lastFullLog.Load(); now-last >= 10 && lastFullLog.CompareAndSwap(last, now) {
+					log.Warn("connection refused: the tunnel is at max_connections", "max_connections", maxConns, "remote", c.RemoteAddr().String())
+				}
+				continue
+			}
 			go func() {
+				defer func() { <-slots }()
 				defer func() { _ = c.Close() }()
 				if tc, ok := c.(*tls.Conn); ok {
 					hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -102,7 +126,9 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 				}
 				defer func() { _ = up.Close() }()
 				mConns.Add(t.Name+"/ok", 1)
-				pipe(c, up)
+				if pipe(c, up, idle) {
+					mConns.Add(t.Name+"/idle_closed", 1)
+				}
 			}()
 		}
 	}
@@ -110,12 +136,37 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 	return ln, serve, nil
 }
 
-// pipe copies both ways and returns when both directions are finished.
-func pipe(a, b net.Conn) {
+// pipe copies both ways and returns when both directions are finished. A
+// connection with no bytes in either direction for idle is closed; pipe
+// then reports true.
+func pipe(a, b net.Conn, idle time.Duration) (timedOut bool) {
+	var last atomic.Int64 // UnixNano of the newest byte in either direction
+	last.Store(time.Now().UnixNano())
+	var hit atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTimer(idle)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				quiet := time.Since(time.Unix(0, last.Load()))
+				if quiet >= idle {
+					hit.Store(true)
+					_ = a.Close()
+					_ = b.Close()
+					return
+				}
+				t.Reset(idle - quiet)
+			}
+		}
+	}()
 	var wg sync.WaitGroup
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
-		_, _ = io.Copy(dst, src)
+		_, _ = io.Copy(dst, activeReader{src, &last})
 		// Tell the other side there is no more data, but keep reading
 		// its reply.
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
@@ -128,4 +179,20 @@ func pipe(a, b net.Conn) {
 	go cp(a, b)
 	go cp(b, a)
 	wg.Wait()
+	close(done)
+	return hit.Load()
+}
+
+// activeReader notes when bytes last arrived.
+type activeReader struct {
+	io.Reader
+	last *atomic.Int64
+}
+
+func (r activeReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.last.Store(time.Now().UnixNano())
+	}
+	return n, err
 }

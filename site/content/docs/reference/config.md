@@ -25,6 +25,7 @@ Durations are written like `30s`, `5m` or `1h`. Sizes are written like
 | `version` | number | Format version. Must be 2. |
 | `profile` | text | default, or cnsa2 for the CNSA 2.0 suite (ML-DSA-87 signatures, ML-KEM-1024 key exchange only). Default: default. |
 | `admin` | text | Address of the admin server: /healthz /readyz /status /metrics /coverage /keyset. Keep it on a private address. Default: 127.0.0.1:9090. Set to "off" to disable. |
+| `admin_token_file` | text | File holding a token of at least 32 characters. If set, /status, /coverage and /metrics need the header Authorization: Bearer <token>; /healthz, /readyz and /keyset stay open. Set it whenever admin is not on a loopback address. Restart to apply a new token. |
 | `drain_delay` | duration | On shutdown, how long /readyz reports not ready before listeners close, so load balancers stop sending traffic. Default: 5s. |
 | `reload_interval` | duration | How often to look for changes to this file and the files it names. SIGHUP reloads at once. Default: 30s. |
 | `clock_skew` | duration | How far clocks may disagree when checking expiry. Default: 60s. Maximum: 5m. |
@@ -130,6 +131,7 @@ The IdP registry: one entry per identity provider you run. (list of sections)
 | `idps[].native.algorithms` | list of text | Accepted algorithms. Default: ML-DSA-65, ML-DSA-87. |
 | `idps[].native.ca` | text | CA bundle for the IdP's certificate. Default: system roots. |
 | `idps[].native.cache_dir` | text | Folder for the last good JWKS. Default: none. |
+| `idps[].native.allow_tls12` | true/false | Accept TLS 1.2 when fetching the JWKS, for an IdP that cannot do TLS 1.3. Default: false (TLS 1.3 only). |
 
 ## `policy`
 
@@ -209,3 +211,5 @@ TCP tunnels that carry non-HTTP identity traffic (LDAP, RADIUS, Kerberos) throug
 | `tunnels[].ca` | text | Mode out: CA bundle for the far end. Default: system roots. |
 | `tunnels[].server_name` | text | Mode out: expected server name. Default: the upstream host. |
 | `tunnels[].tls_policy` | text | pq-only, cnsa2 or pq-preferred. Default: tls.policy. |
+| `tunnels[].max_connections` | number | Most connections open at once. More are closed at once. Default: 1024. |
+| `tunnels[].idle_timeout` | duration | Close a connection after this long with no bytes in either direction. Default: 1h. |

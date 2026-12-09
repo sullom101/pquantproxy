@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -323,5 +327,35 @@ func TestWaitsForRunningFetch(t *testing.T) {
 	now := time.Now()
 	if _, err := v.Verify(ctx, token(t, k, claimsFor(idp.URL, now)), now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The JWKS is fetched over TLS 1.3 only, unless the IdP entry allows 1.2.
+func TestJWKSFetchNeedsTLS13(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	srv.TLS = &tls.Config{MaxVersion: tls.VersionTLS12, MinVersion: tls.VersionTLS12} //nolint:gosec // a deliberately old server, to prove it is refused
+	srv.StartTLS()
+	defer srv.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	get := func(allow12 bool) error {
+		c, err := newClient(ca, allow12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+		resp, err := c.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err
+	}
+	if err := get(false); err == nil || !strings.Contains(err.Error(), "protocol version") {
+		t.Fatalf("a TLS 1.2 IdP was accepted by default: %v", err)
+	}
+	if err := get(true); err != nil {
+		t.Fatalf("allow_tls12 did not allow TLS 1.2: %v", err)
 	}
 }

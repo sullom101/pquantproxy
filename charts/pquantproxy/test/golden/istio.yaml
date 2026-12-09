@@ -87,6 +87,7 @@ data:
     version: 2
     profile: default
     admin: 0.0.0.0:9090
+    admin_token_file: /etc/pquantproxy/admin/token
     drain_delay: 5s
     reload_interval: 10s
     authz:
@@ -468,7 +469,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: 84b9baeb584cfd1359d1cbf648c4743e2dfeeaa942c087e171fc9b17b3bab023
+        checksum/config-shape: 322cbaf8b5764a7773c601f0220379279fe3e82cb10b32ca0ff4fcb3190140e8
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false
@@ -531,6 +532,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
             - {name: cache, mountPath: /var/lib/pquantproxy}
+            - {name: admin-token, mountPath: /etc/pquantproxy/admin, readOnly: true}
             - {name: trust, mountPath: /etc/pquantproxy/trust, readOnly: true}
             - {name: decisions, mountPath: /var/log/pquantproxy}
       volumes:
@@ -538,6 +540,8 @@ spec:
           configMap: {name: pquantproxy-config}
         - name: cache
           emptyDir: {sizeLimit: 64Mi}
+        - name: admin-token
+          secret: {secretName: pquantproxy-admin-token}
         - name: trust
           secret: {secretName: pquantproxy-trust}
   volumeClaimTemplates:
@@ -715,7 +719,11 @@ spec:
       app.kubernetes.io/name: pquantproxy
       app.kubernetes.io/instance: pquantproxy
   endpoints:
-    - {port: admin, path: /metrics, interval: 30s}
+    - port: admin
+      path: /metrics
+      interval: 30s
+      authorization:
+        credentials: {name: pquantproxy-admin-token, key: token}
 ---
 # Source: pquantproxy/templates/tests/test-readyz.yaml
 apiVersion: v1

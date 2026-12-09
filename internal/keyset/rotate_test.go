@@ -2,6 +2,8 @@ package keyset
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/pem"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -404,5 +406,38 @@ func TestFirstKeysetMustBeCurrent(t *testing.T) {
 	}
 	if restarted, _ := NewFetcher(opts); !restarted.Loaded() {
 		t.Fatal("a restarted guard did not load its cached key set")
+	}
+}
+
+// The key set is fetched over TLS 1.3 only: the edge that serves it never
+// speaks anything older.
+func TestKeysetFetchNeedsTLS13(t *testing.T) {
+	for _, tc := range []struct {
+		max  uint16
+		good bool
+	}{{tls.VersionTLS12, false}, {tls.VersionTLS13, true}} {
+		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+		srv.TLS = &tls.Config{MaxVersion: tc.max, MinVersion: tls.VersionTLS12} //nolint:gosec // a deliberately old server, to prove it is refused
+		srv.StartTLS()
+		ca := filepath.Join(t.TempDir(), "ca.pem")
+		if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := newClient(ca)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+		resp, err := c.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		srv.Close()
+		if tc.good && err != nil {
+			t.Fatalf("TLS 1.3 refused: %v", err)
+		}
+		if !tc.good && (err == nil || !strings.Contains(err.Error(), "protocol version")) {
+			t.Fatalf("a TLS 1.2 server was accepted: %v", err)
+		}
 	}
 }

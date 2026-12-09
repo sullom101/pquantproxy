@@ -19,7 +19,9 @@ which role it plays (`routes[].role`).
 | **egress** | Inline, beside a program that calls out (SCIM jobs, backend clients) | Adds a countersignature to the program's outbound bearer tokens and dials the far side over post-quantum TLS. |
 
 pquantproxy also has **tunnels** (`tunnels:`) that carry LDAP, RADIUS or
-Kerberos over post-quantum TLS. Tunnels add no signatures.
+Kerberos over post-quantum TLS. Tunnels add no signatures. Each tunnel
+holds at most `max_connections` (default 1024) and closes a connection
+that has been silent for `idle_timeout` (default 1h).
 
 ```mermaid
 flowchart LR

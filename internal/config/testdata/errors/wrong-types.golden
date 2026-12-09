@@ -14,7 +14,7 @@ config has 11 problems:
   - routes: expected a list
     Fix: write it as [a, b] or as lines starting with "- "
   - routes_extra: unknown setting "routes_extra" at the top level
-    Fix: remove it; known settings here are: version, profile, admin, drain_delay, reload_interval, clock_skew, listen, tls, authz, signer, keyset, idps, policy, routes, decision_log, tunnels
+    Fix: remove it; known settings here are: version, profile, admin, admin_token_file, drain_delay, reload_interval, clock_skew, listen, tls, authz, signer, keyset, idps, policy, routes, decision_log, tunnels
   - tunnels[0].listen: expected text
     Fix: put the value in quotes
   - tunnels[0].mode: expected text
