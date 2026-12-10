@@ -178,8 +178,8 @@ func (f *Fetcher) fetch(ctx context.Context) error {
 	}
 	req.Header.Set("Accept", "application/json")
 	f.mu.RLock()
-	etag, minSeq := f.etag, uint64(0)
-	if f.set != nil {
+	etag, minSeq, first := f.etag, uint64(0), f.set == nil
+	if !first {
 		minSeq = f.set.Payload.Seq
 	}
 	f.mu.RUnlock()
@@ -214,17 +214,25 @@ func (f *Fetcher) fetch(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if first && s.Expired(f.o.Now()) {
+		// A guard that already holds a set keeps using it after it
+		// expires, and takes a newer one even if that has expired too. The
+		// first set has nothing to be newer than, so it must be current.
+		return fmt.Errorf("%w (seq %d, expired %s)", ErrExpiredFirst, s.Payload.Seq, s.ExpiresAt().UTC().Format(time.RFC3339))
+	}
+	// Save the cache before the set is in use, so a guard that reports
+	// ready has already written the copy a restart will need.
+	if f.o.CacheDir != "" {
+		if err := writeAtomic(f.o.CacheDir, f.cachePath(), raw); err != nil {
+			f.o.Log.Warn("cannot save the key set cache; a restart without network will not verify until a fetch succeeds", "idp", f.o.IDP, "err", err)
+		}
+	}
 	f.mu.Lock()
 	changed := f.set == nil || f.set.Payload.Seq != s.Payload.Seq
 	f.set, f.etag = s, resp.Header.Get("ETag")
 	f.mu.Unlock()
 	if changed {
 		f.o.OnLoad(s)
-	}
-	if f.o.CacheDir != "" {
-		if err := writeAtomic(f.o.CacheDir, f.cachePath(), raw); err != nil {
-			f.o.Log.Warn("cannot save the key set cache; a restart without network will not verify until a fetch succeeds", "idp", f.o.IDP, "err", err)
-		}
 	}
 	return nil
 }

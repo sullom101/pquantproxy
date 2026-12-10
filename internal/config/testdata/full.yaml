@@ -75,6 +75,7 @@ routes:
     wrap: true
     max_ttl: 1h
     form_fields: [SAMLResponse, wresult]
+    form_paths: [/protocol/saml]
     form_ttl: 5m
     upstream_tls_policy: pq-preferred
     health_interval: 5s

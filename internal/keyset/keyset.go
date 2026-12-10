@@ -49,6 +49,11 @@ var (
 	ErrBadSignature = errors.New("no pinned root signed this key set")
 	ErrRollback     = errors.New("the key set is older than the one already in use (seq went down)")
 	ErrIDPMismatch  = errors.New("the key set is for a different IdP")
+	// ErrExpiredFirst refuses an expired key set as the first one a guard
+	// loads. A guard with no key set has no sequence number to compare
+	// with, so without this anyone who controls the key set URL could hand
+	// it an old signed set that still lists a key removed since.
+	ErrExpiredFirst = errors.New("the key set has expired, and this guard has no earlier one to compare it with; sign a new one (pquantproxy root sign) and publish it on the edge")
 )
 
 // Result maps an error to a pquantproxy_keyset_fetch_total result label.
@@ -58,7 +63,7 @@ func Result(err error) string {
 		return "ok"
 	case errors.Is(err, ErrBadSignature):
 		return "rejected_signature"
-	case errors.Is(err, ErrRollback):
+	case errors.Is(err, ErrRollback), errors.Is(err, ErrExpiredFirst):
 		return "rollback"
 	}
 	return "error"

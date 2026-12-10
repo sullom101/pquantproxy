@@ -175,7 +175,7 @@ The `unknown` row is the demo's stolen SCIM token sent straight to the app: SCIM
 A login check that goes down takes logins with it, so:
 
 - **Guards are stateless.** Run three or more; any copy answers any request. The chart sets a PodDisruptionBudget and spreads guards across zones.
-- **Key sets are cached on disk.** An unreachable edge or an expired key set never stops a running guard; it raises an alert instead. A guard that starts for the first time (a new pod, for example) needs to reach the edge once.
+- **Key sets are cached on disk.** An unreachable edge or an expired key set never stops a running guard; it raises an alert instead. A guard that starts for the first time (a new pod, for example) needs to reach the edge once, and the key set it gets must not have expired.
 - **Config changes don't need restarts.** A broken config is refused and the old one keeps running.
 - **Shutdown drains.** A stopping guard reports not ready first, then finishes requests in flight.
 - **Fail-open is tied to policy.** Gateways let requests through while nothing enforces, and refuse them once something does.

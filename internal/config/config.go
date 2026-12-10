@@ -271,6 +271,7 @@ type Route struct {
 	MaxTTL     Duration `json:"max_ttl,omitempty" doc:"Edge: longest countersignature lifetime. Default: 1h."`
 	FormFields []string `json:"form_fields,omitzero" doc:"Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. On a guard, [] turns form checks off (for upload routes that never take SAML logins)."`
 	FormTTL    Duration `json:"form_ttl,omitempty" doc:"Edge: lifetime of countersignatures on SAML and WS-Federation forms. Default: 5m."`
+	FormPaths  []string `json:"form_paths,omitzero" doc:"Edge: IdP paths whose pages may carry a login form to countersign, matched like token_paths. Default: any path. Set it to the paths your IdP answers SAML and WS-Federation logins on, so that no other page of the IdP that shows a form field can get one countersigned."`
 
 	// Egress.
 	EgressTTL            Duration `json:"egress_ttl,omitempty" doc:"Egress: countersignature lifetime. Default: 5m."`

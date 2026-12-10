@@ -172,6 +172,7 @@ The host names and paths this process serves, and the role it plays for each. (l
 | `routes[].max_ttl` | duration | Edge: longest countersignature lifetime. Default: 1h. |
 | `routes[].form_fields` | list of text | Edge and guard: browser-posted form fields carrying signed assertions. Default: SAMLResponse, wresult. On a guard, [] turns form checks off (for upload routes that never take SAML logins). |
 | `routes[].form_ttl` | duration | Edge: lifetime of countersignatures on SAML and WS-Federation forms. Default: 5m. |
+| `routes[].form_paths` | list of text | Edge: IdP paths whose pages may carry a login form to countersign, matched like token_paths. Default: any path. Set it to the paths your IdP answers SAML and WS-Federation logins on, so that no other page of the IdP that shows a form field can get one countersigned. |
 | `routes[].egress_ttl` | duration | Egress: countersignature lifetime. Default: 5m. |
 | `routes[].countersign_algorithm` | text | Egress: empty for the profile default, or SLH-DSA-SHAKE-128s for back-channel break-glass. |
 | `routes[].upstream_tls_policy` | text | Key exchange policy for an https upstream. Default: pq-preferred, or pq-only for egress. |

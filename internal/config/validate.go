@@ -459,6 +459,11 @@ func (c *Config) validateEdge(v *validator, f string, r *Route) {
 			v.add(fmt.Sprintf("%s.token_paths[%d]", f, j), fmt.Sprintf("%q must start with /", p), "write it like /oauth2/token")
 		}
 	}
+	for j, p := range r.FormPaths {
+		if !strings.HasPrefix(p, "/") {
+			v.add(fmt.Sprintf("%s.form_paths[%d]", f, j), fmt.Sprintf("%q must start with /", p), "write it like /protocol/saml")
+		}
+	}
 	if r.MaxTTL.D() <= 0 || r.MaxTTL.D() > 24*time.Hour {
 		v.add(f+".max_ttl", fmt.Sprintf("%s is outside 1s to 24h", r.MaxTTL), "set max_ttl to the longest access token lifetime, for example 1h")
 	}

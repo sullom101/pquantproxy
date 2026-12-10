@@ -28,7 +28,7 @@
   "routes": [
     {"name": "billing", "role": "guard", "front": "authz", "match": {"host": "billing.example.com", "path_prefix": "/"}},
     {"name": "login", "role": "edge", "match": {"host": "edge.example.com"}, "upstreams": ["http://127.0.0.1:3000"],
-     "idp": "okta-staff", "token_paths": [], "wrap": true, "max_ttl": "1h", "form_fields": ["SAMLResponse", "wresult"], "form_ttl": "5m",
+     "idp": "okta-staff", "token_paths": [], "wrap": true, "max_ttl": "1h", "form_fields": ["SAMLResponse", "wresult"], "form_paths": ["/protocol/saml"], "form_ttl": "5m",
      "upstream_tls_policy": "pq-preferred", "health_interval": "5s", "response_timeout": "30s", "preserve_host": true}
   ],
   "decision_log": {"path": "stdout", "max_size": "100MiB", "max_files": 10, "sample_allowed": 1.0, "subject_hmac_key_file": ""},

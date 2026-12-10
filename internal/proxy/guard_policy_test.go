@@ -148,13 +148,82 @@ func TestGuardDenyBody(t *testing.T) {
 
 func TestGuardKeyBelongsToIDP(t *testing.T) {
 	g := newPolicyGuard(t, enforceAll(), map[string][]string{}, nil)
-	tok := fakeJWT(`{"iss":"https://partner.example"}`)
+	tok := fakeJWT(`{"iss":"https://okta.example"}`)
 	code, _, body := g.get(t, g.wrap(t, tok, "partner")) // okta-staff's key speaking for partner
 	if code != 401 || !strings.Contains(body, `"reason":"unknown_kid"`) {
 		t.Fatalf("%d %s", code, body)
 	}
 	if code, _, _ := g.get(t, g.wrap(t, tok, "okta-staff")); code != 200 {
 		t.Fatal(code)
+	}
+}
+
+// A countersignature made by one IdP's edge must not carry a login that
+// names another IdP's issuer: the weakest IdP could otherwise get a token
+// forged in the name of the strongest one countersigned.
+func TestGuardCountersigIssuerBelongsToIDP(t *testing.T) {
+	g := newPolicyGuard(t, enforceAll(), nil, nil)
+	forged := fakeJWT(`{"iss":"https://partner.example","sub":"admin"}`)
+	code, _, body := g.get(t, g.wrap(t, forged, "okta-staff")) // okta-staff's edge signed a partner token
+	if code != 401 || !strings.Contains(body, `"reason":"issuer_mismatch"`) {
+		t.Fatalf("%d %s", code, body)
+	}
+	if d := g.decisions()[0]; d.Outcome != decision.Deny || d.Reason != decision.IssuerMismatch {
+		t.Fatalf("%+v", d)
+	}
+	// Opaque tokens and issuers no IdP lists carry nothing to compare.
+	for _, tok := range []string{"opaque-token", fakeJWT(`{"iss":"https://unlisted.example"}`), fakeJWT(`{"iss":"https://okta.example"}`)} {
+		if code, _, body := g.get(t, g.wrap(t, tok, "okta-staff")); code != 200 || body != "Bearer "+tok {
+			t.Fatalf("%s: %d %s", tok, code, body)
+		}
+	}
+}
+
+// A forged token must not reach the app beside, or in place of, a checked
+// one: in a second Authorization header, under another scheme, or as an
+// access_token parameter.
+func TestGuardChecksEveryTokenLocation(t *testing.T) {
+	g := newPolicyGuard(t, enforceAll(), nil, nil)
+	genuine := fakeJWT(`{"iss":"https://okta.example","sub":"user"}`)
+	forged := fakeJWT(`{"iss":"https://okta.example","sub":"admin"}`)
+	wrapped := g.wrap(t, genuine, "okta-staff")
+	do := func(path string, auth ...string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(context.Background(), "GET", g.url+path, nil)
+		for _, a := range auth {
+			req.Header.Add("Authorization", a)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	for name, tc := range map[string]struct {
+		path string
+		auth []string
+	}{
+		"two bearer headers":         {"/orders", []string{"Bearer " + wrapped, "Bearer " + forged}},
+		"another scheme first":       {"/orders", []string{"Basic Zm9vOmJhcg==", "Bearer " + forged}},
+		"DPoP scheme":                {"/orders", []string{"DPoP " + forged}},
+		"query parameter":            {"/orders?access_token=" + forged, nil},
+		"encoded query parameter":    {"/orders?x=1&access%5Ftoken=" + forged, nil},
+		"header and query parameter": {"/orders?access_token=" + forged, []string{"Bearer " + wrapped}},
+	} {
+		if code, body := do(tc.path, tc.auth...); code != 401 || !strings.Contains(body, `"reason":"missing"`) {
+			t.Errorf("%s: %d %s", name, code, body)
+		}
+	}
+	// A wrapped DPoP token goes on under its own scheme.
+	if code, body := do("/orders", "DPoP "+wrapped); code != 200 || body != "DPoP "+genuine {
+		t.Fatalf("%d %q", code, body)
+	}
+	// Basic alone carries no token: nothing to check.
+	n := len(g.decisions())
+	if code, _ := do("/orders", "Basic Zm9vOmJhcg=="); code != 200 || len(g.decisions()) != n {
+		t.Fatal(code, len(g.decisions()))
 	}
 }
 

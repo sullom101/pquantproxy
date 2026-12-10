@@ -1,4 +1,4 @@
-config has 6 problems:
+config has 7 problems:
   - routes[0].idp: edge route "e1" does not say which IdP it fronts
     Fix: set idp to a name from idps; it goes into every countersignature
   - routes[0]: edge route "e1" signs tokens, but there is no signer
@@ -9,5 +9,7 @@ config has 6 problems:
     Fix: add signer: {local: {dir: keys}} and create the key with: pquantproxy keys generate -dir keys
   - routes[1].token_paths[0]: "token" must start with /
     Fix: write it like /oauth2/token
+  - routes[1].form_paths[0]: "saml" must start with /
+    Fix: write it like /protocol/saml
   - routes[1].max_ttl: 48h is outside 1s to 24h
     Fix: set max_ttl to the longest access token lifetime, for example 1h
