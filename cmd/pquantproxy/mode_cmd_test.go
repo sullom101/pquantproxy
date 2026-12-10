@@ -56,6 +56,16 @@ func TestEnforceAndMonitor(t *testing.T) {
 			f = strings.Replace(f, "  - name: corp\n", "  - name: corp\n    issuers: [https://login.example.com]\n", 1)
 			return strings.Replace(f, "    mode: \"monitor\" # switch with pquantproxy enforce\n", "", 1)
 		}},
+		// Behind Envoy ext_authz the gateway has a failure switch that
+		// pquantproxy cannot set. The first enforce and the last monitor
+		// say which way it must now point.
+		{"enforce-grpc-first", []string{"enforce", "-route", "billing", "-admin", clean1 + "," + clean2}, cli.OK, true, func(f string) string {
+			return strings.Replace(f, "http_listen: 127.0.0.1:8080", "grpc_listen: 127.0.0.1:9191", 1)
+		}},
+		{"monitor-grpc-last", []string{"monitor", "-route", "billing"}, cli.OK, true, func(f string) string {
+			f = strings.Replace(f, "http_listen: 127.0.0.1:8080", "grpc_listen: 127.0.0.1:9191", 1)
+			return strings.Replace(f, "mode: \"monitor\" # switch", "mode: \"enforce\" # switch", 1)
+		}},
 		{"monitor-rule", []string{"monitor", "-rule", "okta-users"}, cli.OK, false, nil},
 		{"monitor-route", []string{"monitor", "-route", "reports"}, cli.OK, true, nil},
 	} {

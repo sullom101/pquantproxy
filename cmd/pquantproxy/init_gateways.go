@@ -16,6 +16,27 @@ type gatewayData struct {
 	GRPC, HTTP   string // pquantproxy authz listeners
 	GRPCPort     string
 	HeaderBuffer int // NGINX large_client_header_buffers size, in KiB
+	// FailOpen is what the gateway does when no guard answers. It is true
+	// while the guard only monitors: a gateway that blocked then would turn
+	// a guard outage into a login outage and stop no forged login.
+	FailOpen bool
+}
+
+// FailNote is the comment beside the failure switch in a snippet.
+func (d gatewayData) FailNote() string {
+	if d.FailOpen {
+		return "set to false before you enforce"
+	}
+	return "this guard enforces: keep false"
+}
+
+// failStep is the next step about the gateway's failure switch. name is
+// what the gateway calls it and where.
+func (d gatewayData) failStep(name string) string {
+	if d.FailOpen {
+		return fmt.Sprintf("%s is true: while the guard only monitors, requests pass if no guard answers, so a guard outage cannot stop logins. Set it to false before you enforce anything; if it stays true, unsigned logins pass whenever the guards are down. pquantproxy check says which value your config needs.", name)
+	}
+	return fmt.Sprintf("Keep %s false: this guard enforces, so the gateway must refuse requests when no guard answers.", name)
 }
 
 type genFile struct{ name, what, body string }
@@ -51,16 +72,16 @@ func gatewayFiles(gateway string, d gatewayData) ([]genFile, []string) {
 	switch gateway {
 	case "envoy":
 		return []genFile{{"envoy-ext-authz.yaml", "the Envoy filter and cluster to merge into your Envoy config", render(gateway, envoyTmpl, d)}},
-			[]string{"Merge envoy-ext-authz.yaml into your Envoy config: the pquantproxy cluster under static_resources.clusters, and the ext_authz filter before the router filter of " + d.listener() + ".", "Keep failure_mode_allow: false. Set it to true only while every route is in monitor mode, if you prefer traffic to flow when pquantproxy is down."}
+			[]string{"Merge envoy-ext-authz.yaml into your Envoy config: the pquantproxy cluster under static_resources.clusters, and the ext_authz filter before the router filter of " + d.listener() + ".", d.failStep("failure_mode_allow in envoy-ext-authz.yaml")}
 	case "istio":
 		return []genFile{
 				{"istio-meshconfig.yaml", "the extension provider to add to the Istio mesh config", render(gateway, istioMeshTmpl, d)},
 				{"istio-authorizationpolicy.yaml", "the policy that sends requests for the app to pquantproxy", render(gateway, istioPolicyTmpl, d)},
 			},
-			[]string{"Run pquantproxy in the cluster (the Helm chart, or a Deployment and a Service named pquantproxy in namespace pquantproxy on port 9191).", "Add the extension provider from istio-meshconfig.yaml to your mesh config (istioctl install -f, or the istio ConfigMap).", "Edit the selector in istio-authorizationpolicy.yaml to match your app's pods, then: kubectl apply -f istio-authorizationpolicy.yaml"}
+			[]string{"Run pquantproxy in the cluster (the Helm chart, or a Deployment and a Service named pquantproxy in namespace pquantproxy on port 9191).", "Add the extension provider from istio-meshconfig.yaml to your mesh config (istioctl install -f, or the istio ConfigMap).", "Edit the selector in istio-authorizationpolicy.yaml to match your app's pods, then: kubectl apply -f istio-authorizationpolicy.yaml", d.failStep("failOpen in istio-meshconfig.yaml")}
 	case "envoy-gateway":
 		return []genFile{{"envoy-gateway-securitypolicy.yaml", "the SecurityPolicy that sends requests for the app to pquantproxy", render(gateway, envoyGatewayTmpl, d)}},
-			[]string{"Run pquantproxy in the cluster (the Helm chart, or a Deployment and a Service named pquantproxy on port 9191) in the namespace of your HTTPRoute.", "Edit targetRefs in envoy-gateway-securitypolicy.yaml to name your HTTPRoute, then: kubectl apply -f envoy-gateway-securitypolicy.yaml"}
+			[]string{"Run pquantproxy in the cluster (the Helm chart, or a Deployment and a Service named pquantproxy on port 9191) in the namespace of your HTTPRoute.", "Edit targetRefs in envoy-gateway-securitypolicy.yaml to name your HTTPRoute, then: kubectl apply -f envoy-gateway-securitypolicy.yaml", d.failStep("extAuth.failOpen in envoy-gateway-securitypolicy.yaml")}
 	case "nginx":
 		return []genFile{{"nginx-pquantproxy.conf", "the NGINX map, header buffer size and location blocks", render(gateway, nginxTmpl, d)}},
 			[]string{fmt.Sprintf("Merge nginx-pquantproxy.conf into the server block for %s. The header buffers (%dk) fit the largest post-quantum token; NGINX's default of 8k does not.", d.Host, d.HeaderBuffer), "Reload NGINX: nginx -t && nginx -s reload", "NGINX's auth_request sends no request body, so SAML and WS-Federation forms are not checked through it. If the app takes SAML logins, put a guard with -gateway none on its ACS path."}
@@ -103,7 +124,7 @@ http_filters:
       grpc_service:
         envoy_grpc: {cluster_name: pquantproxy}
         timeout: 0.5s
-      failure_mode_allow: false
+      failure_mode_allow: {{.FailOpen}}     # {{.FailNote}}
       with_request_body:            # needed to check SAML and WS-Federation forms
         max_request_bytes: 65536
         allow_partial_message: false
@@ -123,7 +144,7 @@ meshConfig:
         service: pquantproxy.pquantproxy.svc.cluster.local
         port: {{.GRPCPort}}
         timeout: 0.5s
-        failOpen: false
+        failOpen: {{.FailOpen}}             # {{.FailNote}}
         includeRequestBodyInCheck:   # needed to check SAML and WS-Federation forms
           maxRequestBytes: 65536
           allowPartialMessage: false
@@ -161,7 +182,7 @@ spec:
       kind: HTTPRoute
       name: my-route        # the HTTPRoute for {{.Host}}
   extAuth:
-    failOpen: false
+    failOpen: {{.FailOpen}}          # {{.FailNote}}
     bodyToExtAuth:          # needed to check SAML and WS-Federation forms
       maxRequestBytes: 65536
     grpc:

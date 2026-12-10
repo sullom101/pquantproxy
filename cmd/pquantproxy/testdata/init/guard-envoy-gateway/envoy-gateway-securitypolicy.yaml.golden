@@ -10,7 +10,7 @@ spec:
       kind: HTTPRoute
       name: my-route        # the HTTPRoute for api.example.com
   extAuth:
-    failOpen: false
+    failOpen: true          # set to false before you enforce
     bodyToExtAuth:          # needed to check SAML and WS-Federation forms
       maxRequestBytes: 65536
     grpc:

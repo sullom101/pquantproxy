@@ -1,0 +1,12 @@
+Route billing: monitor -> enforce in <config>.
+In the last 24 hours the guards checked 150 requests for it, all with a valid post-quantum signature: nothing seen would have been blocked.
+From now on, requests for route billing without a valid post-quantum signature are blocked (401 or 403) instead of passing.
+
+Gateway: this is the first change in <config> that enforces, so the gateway must now refuse requests when no guard answers. Set Envoy failure_mode_allow: false (Istio and Envoy Gateway failOpen: false) and reload the gateway; with the Helm chart, helm upgrade sets it (for Istio, it prints the value to set). Until you do, unsigned logins pass whenever the guards are down.
+
+A running pquantproxy re-reads <config> within 30s. To apply it now:
+  kill -HUP $(pgrep -x pquantproxy)
+On Kubernetes:
+  helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=<config>
+To undo:
+  pquantproxy monitor -config <config> -route billing

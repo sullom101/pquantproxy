@@ -7,6 +7,20 @@ minor release may break things; this file says what.
 
 ## [Unreleased]
 
+### Changed
+
+- **Generated gateway configs fail open while the guard only monitors.**
+  `pquantproxy init guard` for Envoy, Istio and Envoy Gateway used to write
+  `failure_mode_allow: false` (`failOpen: false`) even though a new guard
+  blocks nothing, so a guard outage stopped logins for no gain. It now
+  writes `true`, as the Helm chart already did, and `false` only with
+  `-enforce`. **Set it to `false` before you enforce**: `pquantproxy
+  enforce` now says so when its change is the first that enforces (and
+  `pquantproxy monitor` when nothing enforces any more), for configs with
+  a gRPC listener. Configs you already generated are not changed.
+- The docs now say plainly that, until the external audit, monitor mode is
+  the safe default and enforcing is a risk to accept on purpose.
+
 ### Security
 
 - **The guard checks a token wherever an app might read it.** It used to

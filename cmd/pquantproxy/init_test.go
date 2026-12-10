@@ -181,3 +181,46 @@ func TestNginxBuffer(t *testing.T) {
 		}
 	}
 }
+
+// A gateway that refuses requests when no guard answers turns a guard
+// outage into a login outage. That is the price of enforcing; a guard that
+// only monitors blocks nothing, so its gateway must not pay it. The
+// generated snippets once failed closed in both modes.
+func TestInitGuardGatewayFailsOpenOnlyWhileMonitoring(t *testing.T) {
+	td := t.TempDir()
+	edge := filepath.Join(td, "edge")
+	if code, _, errOut := runCLI(t, nil, "init", "edge", "-dir", edge, "-idp-url", "http://127.0.0.1:8080", "-idp-name", "corp", "-issuer", "https://login.example.com"); code != cli.OK {
+		t.Fatal(errOut)
+	}
+	for _, c := range []struct{ gateway, file, key string }{
+		{"envoy", "envoy-ext-authz.yaml", "failure_mode_allow: "},
+		{"istio", "istio-meshconfig.yaml", "failOpen: "},
+		{"envoy-gateway", "envoy-gateway-securitypolicy.yaml", "failOpen: "},
+	} {
+		for _, enforce := range []bool{false, true} {
+			dir := filepath.Join(td, c.gateway, map[bool]string{false: "monitor", true: "enforce"}[enforce])
+			args := []string{"init", "guard", "-dir", dir, "-gateway", c.gateway, "-trust", filepath.Join(edge, bundleDir)}
+			if enforce {
+				args = append(args, "-enforce")
+			}
+			if code, _, errOut := runCLI(t, nil, args...); code != cli.OK {
+				t.Fatal(errOut)
+			}
+			b, err := os.ReadFile(filepath.Join(dir, c.file)) //nolint:gosec // test temp file
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := c.key + map[bool]string{false: "true ", true: "false "}[enforce]
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s with -enforce=%v: want %q in %s:\n%s", c.gateway, enforce, want, c.file, b)
+			}
+			steps, err := os.ReadFile(filepath.Join(dir, nextStepsFile)) //nolint:gosec // test temp file
+			if err != nil {
+				t.Fatal(err)
+			}
+			if said := strings.Contains(string(steps), "Set it to false before you enforce"); said == enforce {
+				t.Errorf("%s with -enforce=%v: %s says to set the switch to false before enforcing: %v", c.gateway, enforce, nextStepsFile, said)
+			}
+		}
+	}
+}

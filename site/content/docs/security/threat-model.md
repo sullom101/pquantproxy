@@ -217,7 +217,7 @@ D: denial of service, E: elevation of privilege.
 | R: policy changed without trace | Policy changes written to the decision log | `TestPolicyChangeLines`, `TestReloadSuccessAndPolicyChange` |
 | I: anyone who can reach the admin port reads routes, key set state, traffic counts and metrics | With `admin_token_file`, `/status`, `/coverage` and `/metrics` need the token; `/healthz`, `/readyz` and `/keyset` stay open. Without it the port is open: the default address is loopback, and startup and `pquantproxy check` warn when it is not | `TestAdminToken`, `TestFetchSendsAdminToken` |
 | D: one client fills a tunnel with connections, or holds them open and silent | `max_connections` (default 1024) refuses the rest before the TLS handshake; `idle_timeout` (default 1h) closes a connection with no bytes in either direction | `TestTunnelMaxConnections`, `TestTunnelIdleTimeout` |
-| E: gateway set to fail open in front of an enforced guard | `pquantproxy check`, the Helm chart and `init` set fail-closed whenever any route enforces | `TestEnforcesAndFailOpenSafe`, `TestCheckExplainsGatewayFailureMode` |
+| E: gateway set to fail open in front of an enforced guard | `pquantproxy check`, the Helm chart and `init` set fail-closed whenever any route enforces. Configs from `init guard` start fail-open (monitor only) and are changed by hand: `pquantproxy enforce` prints the instruction when its change is the first that enforces, but cannot check that the gateway was changed | `TestEnforcesAndFailOpenSafe`, `TestCheckExplainsGatewayFailureMode`, `TestInitGuardGatewayFailsOpenOnlyWhileMonitoring`, `TestEnforceAndMonitor` |
 
 ## Assumptions
 

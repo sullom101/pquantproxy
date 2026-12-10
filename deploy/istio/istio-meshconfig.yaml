@@ -8,7 +8,7 @@ meshConfig:
         service: pquantproxy.pquantproxy.svc.cluster.local
         port: 9191
         timeout: 0.5s
-        failOpen: false
+        failOpen: true             # set to false before you enforce
         includeRequestBodyInCheck:   # needed to check SAML and WS-Federation forms
           maxRequestBytes: 65536
           allowPartialMessage: false

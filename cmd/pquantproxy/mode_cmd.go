@@ -145,6 +145,9 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 	for _, w := range ed.warnings {
 		env.Printf("Note: %s\n", w)
 	}
+	if note := gatewayFailNote(o.path, cfg, next); note != "" {
+		env.Printf("\n%s\n", note)
+	}
 	other := "monitor"
 	if mode == "monitor" {
 		other = "enforce"
@@ -153,6 +156,22 @@ func runMode(env *cli.Env, mode string, o modeOptions) int {
 	env.Printf("\nA running pquantproxy re-reads %s within %s. To apply it now:\n  kill -HUP $(pgrep -x pquantproxy)\nOn Kubernetes:\n  helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-file config=%s\nTo undo:\n  pquantproxy %s -config %s -%s %s\n",
 		o.path, cfg.ReloadInterval.D(), o.path, other, o.path, flagName, val)
 	return cli.OK
+}
+
+// gatewayFailNote says what to do with the gateway's failure switch when a
+// change is the first to enforce, or leaves nothing enforcing. Only Envoy
+// ext_authz gateways have the switch (NGINX, Traefik and Caddy refuse
+// requests when the guard does not answer), and pquantproxy cannot set it:
+// left to fail open in front of an enforcing guard, the gateway would let
+// unsigned logins through whenever the guards are down.
+func gatewayFailNote(path string, cfg, next *config.Config) string {
+	if next.Authz == nil || next.Authz.GRPCListen == "" || cfg.FailOpenSafe() == next.FailOpenSafe() {
+		return ""
+	}
+	if next.FailOpenSafe() {
+		return fmt.Sprintf("Gateway: nothing in %s enforces any more, so the gateway may let requests through when no guard answers (Envoy failure_mode_allow: true; Istio and Envoy Gateway failOpen: true). A guard outage then cannot stop logins. With the Helm chart, helm upgrade sets it (for Istio, it prints the value to set).", path)
+	}
+	return fmt.Sprintf("Gateway: this is the first change in %s that enforces, so the gateway must now refuse requests when no guard answers. Set Envoy failure_mode_allow: false (Istio and Envoy Gateway failOpen: false) and reload the gateway; with the Helm chart, helm upgrade sets it (for Istio, it prints the value to set). Until you do, unsigned logins pass whenever the guards are down.", path)
 }
 
 func targetFlag(t modeTarget) (string, string) {

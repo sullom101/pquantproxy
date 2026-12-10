@@ -58,6 +58,13 @@ So: turn on post-quantum key exchange first, and start the signature
 rollout in monitor mode now, so that enforcement is a config change when
 you need it.
 
+Monitor mode costs you nothing if pquantproxy fails: the guard blocks no
+login, and the gateway configs it generates let requests through when no
+guard answers. Enforcing is different. It puts pquantproxy, which has not
+had an external audit yet, in the path of every login, against a threat
+that is not here today. Until the audit, enforce only where you have
+decided that trade is worth it.
+
 ## The CNSA 2.0 timeline
 
 CNSA 2.0 is the NSA's Commercial National Security Algorithm Suite 2.0,
