@@ -54,6 +54,26 @@ minor release may break things; this file says what.
   guard reported ready, and showed native keys as loaded, a moment before
   it wrote the disk cache. A guard that stopped in between then could not
   verify without the network. The cache is now written first.
+- **`pquantproxy_upstream_errors_total` now counts.** The metric was
+  listed in `/metrics` but never went up: upstream failures were counted in
+  a Go `expvar` variable that no endpoint served. Each request that no
+  upstream target of a route could answer is now counted. If you alert on
+  this metric, expect it to start reporting.
+- **Egress signs different tokens at the same time.** An egress route made
+  one countersignature at a time, so a slow signing key held up every
+  request on the route, each for up to the 2 s signing timeout. Now only
+  requests with the same token wait for each other, and they share one
+  signature. Measured with 5 ms per signature (a remote key) and many
+  callers that each send a new token: about 135 requests per second
+  before, about 26,000 after. With a local key: about 2,900 before, about
+  27,500 after (14 cores).
+
+### Added
+
+- **Tunnel metric `pquantproxy_tunnel_connections_total`.** It counts
+  tunnel connections by `tunnel` and `result`: `ok`, `handshake_failed`,
+  `upstream_failed`, `over_limit` and `idle_closed`. Tunnels had no
+  metrics in `/metrics` before.
 
 ### Changed
 

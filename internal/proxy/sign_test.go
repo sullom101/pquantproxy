@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -74,7 +75,7 @@ func (c *counts) get(k string) int {
 	return c.m[k]
 }
 
-func soft(t *testing.T, alg keys.Algorithm) *keys.SoftSigner {
+func soft(t testing.TB, alg keys.Algorithm) *keys.SoftSigner {
 	t.Helper()
 	priv, _ := keys.GeneratePrivate(alg)
 	s, err := keys.NewSoftSigner(alg, priv, keys.BackendLocal)
@@ -234,5 +235,75 @@ func TestNoIDPClaimUsesSingleOwner(t *testing.T) {
 	}
 	if d := check([]string{"a", "b"}); d.Reason != decision.UnknownKID {
 		t.Fatalf("two owners, no idp claim: %+v", d)
+	}
+}
+
+// gateSigner counts signatures and holds each one until release is closed,
+// reporting how many are in progress at once.
+type gateSigner struct {
+	keys.Signer
+	release  chan struct{}
+	mu       sync.Mutex
+	signs    int
+	inFlight int
+	most     int
+}
+
+func (g *gateSigner) Sign(ctx context.Context, m []byte) ([]byte, error) {
+	g.mu.Lock()
+	g.signs++
+	g.inFlight++
+	g.most = max(g.most, g.inFlight)
+	g.mu.Unlock()
+	<-g.release
+	g.mu.Lock()
+	g.inFlight--
+	g.mu.Unlock()
+	return g.Signer.Sign(ctx, m)
+}
+
+func (g *gateSigner) state() (signs, most int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.signs, g.most
+}
+
+// A slow signature for one token does not hold up requests with other
+// tokens, and requests with the same token share one signature.
+func TestEgressSignsTokensInParallel(t *testing.T) {
+	g := &gateSigner{Signer: soft(t, keys.MLDSA65), release: make(chan struct{})}
+	backend := rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get(HeaderCountersig) == "" {
+			t.Error("a request was forwarded without a countersignature")
+		}
+		return &http.Response{StatusCode: 204, Request: r, Body: http.NoBody, Header: http.Header{}}, nil
+	})
+	h := NewEgress(EgressConfig{Backend: backend, Signer: g, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	const tokens, perToken = 4, 3
+	var wg sync.WaitGroup
+	for i := range tokens * perToken {
+		wg.Go(func() {
+			req := httptest.NewRequestWithContext(context.Background(), "POST", "http://127.0.0.1/scim/v2/Users", nil)
+			req.Header.Set("Authorization", "Bearer token-"+strconv.Itoa(i%tokens))
+			h.ServeHTTP(httptest.NewRecorder(), req)
+		})
+	}
+	// All four tokens are being signed at once while the signer is held.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, most := g.state(); most == tokens {
+			break
+		}
+		if time.Now().After(deadline) {
+			_, most := g.state()
+			close(g.release)
+			t.Fatalf("%d signatures ran at once, want %d: signing is serialized", most, tokens)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(g.release)
+	wg.Wait()
+	if signs, _ := g.state(); signs != tokens {
+		t.Fatalf("%d signatures for %d tokens: requests with the same token did not share one", signs, tokens)
 	}
 }

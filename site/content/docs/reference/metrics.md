@@ -30,5 +30,6 @@ unexpected values cannot use up memory.
 | `pquantproxy_policy_mode` | gauge | `rule`, `mode` | 1000 | 1 for the mode each policy rule is in. |
 | `pquantproxy_sign_seconds` | histogram | `backend` | 1000 | Time to make one signature. |
 | `pquantproxy_tls_handshakes_total` | counter | `listener`, `group`, `pq` | 1000 | Completed TLS handshakes by key exchange group. |
+| `pquantproxy_tunnel_connections_total` | counter | `tunnel`, `result` | 1000 | Tunnel connections by result: ok (connected through), handshake_failed, upstream_failed, over_limit (refused at max_connections), idle_closed (closed after idle_timeout; also counted as ok when it connected). |
 | `pquantproxy_upstream_errors_total` | counter | `route` | 1000 | Requests that no upstream target could answer. |
 | `pquantproxy_upstream_up` | gauge | `route`, `upstream` | 1000 | 1 when an upstream target passes health checks. |

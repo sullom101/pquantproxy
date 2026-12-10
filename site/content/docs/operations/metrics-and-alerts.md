@@ -81,6 +81,7 @@ change. A new token needs a restart.
 | `pquantproxy_tls_handshakes_total` | `listener`, `group`, `pq` | Inline listeners only: `pq="false"` means a classical key exchange was accepted (`pq-preferred`) |
 | `pquantproxy_upstream_up` | `route`, `upstream` | 1 when an inline upstream passes health checks |
 | `pquantproxy_upstream_errors_total` | `route` | Requests no upstream could answer |
+| `pquantproxy_tunnel_connections_total` | `tunnel`, `result` | Tunnel connections: `ok` (connected through), `handshake_failed`, `upstream_failed`, `over_limit` (refused at `max_connections`) or `idle_closed` (closed after `idle_timeout`) |
 | `pquantproxy_metrics_label_overflow_total` | `metric` | A metric reached its series cap and new label values are counted as `other` |
 
 ## Useful queries
