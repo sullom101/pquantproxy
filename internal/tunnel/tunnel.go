@@ -97,9 +97,10 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 			case slots <- struct{}{}:
 			default:
 				// Full: refuse before the TLS handshake, so a flood of
-				// connections costs almost nothing.
-				_ = c.Close()
+				// connections costs almost nothing. Count it first, so the
+				// counter never lags behind what the client saw.
 				mConns.Add(t.Name+"/over_limit", 1)
+				_ = c.Close()
 				if now, last := time.Now().Unix(), lastFullLog.Load(); now-last >= 10 && lastFullLog.CompareAndSwap(last, now) {
 					log.Warn("connection refused: the tunnel is at max_connections", "max_connections", maxConns, "remote", c.RemoteAddr().String())
 				}
