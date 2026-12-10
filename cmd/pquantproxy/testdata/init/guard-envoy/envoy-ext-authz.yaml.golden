@@ -27,7 +27,7 @@ http_filters:
       grpc_service:
         envoy_grpc: {cluster_name: pquantproxy}
         timeout: 0.5s
-      failure_mode_allow: false
+      failure_mode_allow: true     # set to false before you enforce
       with_request_body:            # needed to check SAML and WS-Federation forms
         max_request_bytes: 65536
         allow_partial_message: false

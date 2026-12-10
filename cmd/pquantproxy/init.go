@@ -588,7 +588,7 @@ func (o *guardOptions) run() ([]string, error) {
 	cfgPath := filepath.Join(o.dir, configFile)
 	steps := []string{"Check the config: pquantproxy check -config " + cfgPath, "Start it: pquantproxy run -config " + cfgPath}
 
-	g := gatewayData{Host: o.appHost, HeaderBuffer: nginxBuffer(guardAlgorithms(c)), GRPCPort: "9191"}
+	g := gatewayData{Host: o.appHost, HeaderBuffer: nginxBuffer(guardAlgorithms(c)), GRPCPort: "9191", FailOpen: !o.enforce}
 	if g.Host == "" {
 		g.Host, g.Example = "api.example.com", true
 	}

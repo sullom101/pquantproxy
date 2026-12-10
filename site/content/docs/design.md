@@ -69,6 +69,9 @@ when in doubt, refuse rather than let a login through unchecked.
   to let requests through when pquantproxy is down. Otherwise it must fail
   closed. `pquantproxy check` prints which way your gateway should fail,
   and the Helm chart sets Envoy's `failure_mode_allow` from the same rule.
+  `pquantproxy init guard` writes gateway configs that fail open, since a
+  new guard only monitors, and `pquantproxy enforce` says when the gateway
+  has to change.
   See [failures and restarts](/docs/operations/failures-and-restarts/).
 - **Deciding never waits for the decision log.** When the log queue (10,000
   lines) is full, allows are dropped first, then monitor and off lines.

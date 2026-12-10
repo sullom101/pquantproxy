@@ -52,7 +52,7 @@ meshConfig:
         service: pquantproxy.pquantproxy.svc.cluster.local
         port: 9191
         timeout: 0.5s
-        failOpen: false
+        failOpen: true             # set to false before you enforce
         includeRequestBodyInCheck:   # needed to check SAML and WS-Federation forms
           maxRequestBytes: 65536
           allowPartialMessage: false
@@ -96,10 +96,12 @@ inside the mesh.
 ## Failure mode
 
 `failOpen` in the extension provider is Istio's name for Envoy's
-`failure_mode_allow`. Keep it `false` once any route or policy rule
-enforces. It may be `true` only while everything is in monitor mode, if you
-prefer traffic to flow when no guard answers. `pquantproxy check` says which
-one your config needs. With the Helm chart, `helm install` prints the right
+`failure_mode_allow`. `pquantproxy init guard` writes `true`, because a new
+guard only monitors and a guard outage should not stop logins. Set it to
+`false` before any route or policy rule enforces; left `true`, unsigned
+logins pass whenever the guards are down. `pquantproxy enforce` reminds you
+when its change is the first that enforces, and `pquantproxy check` says
+which value your config needs. With the Helm chart, `helm install` prints the right
 value in its notes.
 
 ## Forms

@@ -68,7 +68,7 @@ http_filters:
       grpc_service:
         envoy_grpc: {cluster_name: pquantproxy}
         timeout: 0.5s
-      failure_mode_allow: false
+      failure_mode_allow: true     # set to false before you enforce
       with_request_body:            # needed to check SAML and WS-Federation forms
         max_request_bytes: 65536
         allow_partial_message: false
@@ -156,8 +156,13 @@ path.
 | Everything in monitor | `true` is allowed | Requests pass |
 | Any route or rule enforces | `false` | Requests are refused |
 
-`pquantproxy check` says which one your config needs. Keep `false` unless you
-prefer traffic to flow while pquantproxy is down and nothing enforces yet.
+`pquantproxy init guard` writes `true`, because a new guard only monitors: it
+blocks nothing, so a gateway that refused requests during a guard outage
+would stop logins and no forged ones. Set `false` before you enforce.
+`pquantproxy enforce` reminds you when its change is the first that enforces,
+and `pquantproxy check` says which value your config needs. If the switch
+stays `true` in front of an enforcing guard, unsigned logins pass whenever
+the guards are down.
 
 ## Access logs and TLS coverage
 

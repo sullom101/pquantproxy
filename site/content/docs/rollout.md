@@ -198,8 +198,15 @@ helm upgrade pquantproxy charts/pquantproxy -n pquantproxy --reuse-values --set-
 ```
 
 When any rule enforces, the gateway must fail closed when no guard answers.
-`pquantproxy check` tells you, and the Helm chart sets it with
-`failureModeAllow: auto`.
+The Envoy, Istio and Envoy Gateway configs from `pquantproxy init guard`
+fail open, so that a guard outage cannot stop logins while you only
+monitor. Before your first enforce, set `failure_mode_allow: false` (Istio
+and Envoy Gateway: `failOpen: false`) and reload the gateway; otherwise
+unsigned logins pass whenever the guards are down. `pquantproxy enforce`
+prints this when its change is the first that enforces, `pquantproxy check`
+tells you which value your config needs, and the Helm chart sets it with
+`failureModeAllow: auto`. NGINX, Traefik and Caddy have no such switch:
+they refuse requests when the guard does not answer.
 
 ## Step 5: report
 

@@ -178,7 +178,7 @@ A login check that goes down takes logins with it, so:
 - **Key sets are cached on disk.** An unreachable edge or an expired key set never stops a running guard; it raises an alert instead. A guard that starts for the first time (a new pod, for example) needs to reach the edge once, and the key set it gets must not have expired.
 - **Config changes don't need restarts.** A broken config is refused and the old one keeps running.
 - **Shutdown drains.** A stopping guard reports not ready first, then finishes requests in flight.
-- **Fail-open is tied to policy.** Gateways let requests through while nothing enforces, and refuse them once something does.
+- **Fail-open is tied to policy.** While nothing enforces, a guard outage must not stop logins: the Envoy, Istio and Envoy Gateway configs that `init guard` writes let requests through when no guard answers, and so does the Helm chart. Once something enforces, the gateway must refuse them instead. The Helm chart switches by itself (for Istio it prints the value to set); with `init guard` configs you set it, and `pquantproxy enforce` tells you when.
 
 Each failure and what pquantproxy does about it: [high availability](site/content/docs/operations/high-availability.md).
 
@@ -187,7 +187,7 @@ Each failure and what pquantproxy does about it: [high availability](site/conten
 - [Threat model](site/content/docs/security/threat-model.md): what pquantproxy protects, what it doesn't, and the test behind each claim.
 - Releases are reproducible, with SBOMs, cosign signatures and SLSA provenance ([verify a release](site/content/docs/security/verify-release.md)).
 - Report a vulnerability privately: [SECURITY.md](SECURITY.md).
-- **Status: not audited yet.** An external audit is planned before 1.0.
+- **Status: not audited yet.** An external audit is planned before 1.0. Until then, monitor mode is the safe default: it gives you coverage and the evidence report, and a guard outage cannot stop logins. Enforcing puts unaudited code in the login path against a threat that is not here yet; treat that as a risk you accept on purpose, route by route.
 
 ## Limits
 

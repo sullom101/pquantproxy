@@ -53,7 +53,7 @@ spec:
       kind: HTTPRoute
       name: my-route        # the HTTPRoute for api.example.com
   extAuth:
-    failOpen: false
+    failOpen: true          # set to false before you enforce
     bodyToExtAuth:          # needed to check SAML and WS-Federation forms
       maxRequestBytes: 65536
     grpc:
@@ -85,9 +85,11 @@ spec:
 
 ## Failure mode
 
-`extAuth.failOpen` is Envoy's `failure_mode_allow`. Keep it `false` once any
-route or policy rule enforces. It may be `true` only while everything is in
-monitor mode. `pquantproxy check` says which one your config needs; the Helm
+`extAuth.failOpen` is Envoy's `failure_mode_allow`. `pquantproxy init guard`
+writes `true`, because a new guard only monitors and a guard outage should
+not stop logins. Set it to `false` before any route or policy rule
+enforces; left `true`, unsigned logins pass whenever the guards are down.
+`pquantproxy enforce` reminds you when its change is the first that enforces. `pquantproxy check` says which one your config needs; the Helm
 chart sets it from your rules.
 
 ## Forms
