@@ -53,6 +53,25 @@ type Hooks struct {
 	OnCountersign func(route, kind, result string)
 	OnKeysetFetch func(idp, result string)
 	OnKeysetLoad  func(*keyset.Set)
+	// OnUpstreamError (optional) counts a request that no upstream target
+	// of the route could answer.
+	OnUpstreamError func(route string)
+}
+
+// countErrors reports each request that backend could not answer. A
+// request the caller gave up on is not the upstream's fault and is not
+// counted.
+type countErrors struct {
+	backend http.RoundTripper
+	onError func()
+}
+
+func (c countErrors) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.backend.RoundTrip(r)
+	if err != nil && r.Context().Err() == nil {
+		c.onError()
+	}
+	return resp, err
 }
 
 // KeysetStatus describes every key set this guard fetches.
@@ -259,6 +278,10 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 		}
 		pool.Start(ctx)
 		rt.pools[r.Name] = pool
+		var backend http.RoundTripper = pool
+		if hooks.OnUpstreamError != nil {
+			backend = countErrors{pool, func() { hooks.OnUpstreamError(r.Name) }}
+		}
 
 		var h http.Handler
 		switch r.Role {
@@ -269,14 +292,14 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 			}
 			h = NewEdge(EdgeConfig{
 				Issuers: iss, SAMLIssuers: samlIss,
-				Backend: pool, PreserveHost: *r.PreserveHost, Signer: signer, Fallback: fallback, Keys: ownKeys,
+				Backend: backend, PreserveHost: *r.PreserveHost, Signer: signer, Fallback: fallback, Keys: ownKeys,
 				Iss: issuerURL(r), IDP: r.IDP,
 				TokenPaths: r.TokenPaths, Wrap: *r.Wrap, MaxTTL: r.MaxTTL.D(),
 				FormFields: r.FormFields, FormPaths: r.FormPaths, FormTTL: r.FormTTL.D(), Log: rlog,
 				Route: r.Name, OnCountersign: hooks.OnCountersign,
 			})
 		case config.RoleGuard:
-			h = NewInlineGuard(NewGuardCore(guardOpts(r)), r.Name, pool, *r.PreserveHost, rlog)
+			h = NewInlineGuard(NewGuardCore(guardOpts(r)), r.Name, backend, *r.PreserveHost, rlog)
 		case config.RoleEgress:
 			if !hasHTTPS(r.Upstreams) {
 				rlog.Warn("egress upstream is plain http, so the outbound hop is not encrypted at all")
@@ -292,7 +315,7 @@ func Build(c *config.Config, log *slog.Logger, hooks Hooks) (*Runtime, error) {
 				}
 			}
 			h = NewEgress(EgressConfig{
-				Backend: pool, Signer: es, Fallback: efb, Iss: issuerURL(r), IDP: r.IDP, TTL: r.EgressTTL.D(), Log: rlog,
+				Backend: backend, Signer: es, Fallback: efb, Iss: issuerURL(r), IDP: r.IDP, TTL: r.EgressTTL.D(), Log: rlog,
 				Route: r.Name, OnCountersign: hooks.OnCountersign,
 			})
 		}

@@ -22,6 +22,7 @@ type Set struct {
 	NativeJWKSFetch    *Counter
 	UpstreamUp         *Gauge
 	UpstreamErrors     *Counter
+	TunnelConnections  *Counter
 	ConfigReloads      *Counter
 	PolicyMode         *Gauge
 	BuildInfo          *Gauge
@@ -44,6 +45,7 @@ func NewSet(r *Registry) *Set {
 		NativeJWKSFetch:    r.NewCounter("pquantproxy_native_jwks_fetch_total", "JWKS downloads for native ML-DSA tokens by result.", []string{"idp", "result"}),
 		UpstreamUp:         r.NewGauge("pquantproxy_upstream_up", "1 when an upstream target passes health checks.", []string{"route", "upstream"}),
 		UpstreamErrors:     r.NewCounter("pquantproxy_upstream_errors_total", "Requests that no upstream target could answer.", []string{"route"}),
+		TunnelConnections:  r.NewCounter("pquantproxy_tunnel_connections_total", "Tunnel connections by result: ok (connected through), handshake_failed, upstream_failed, over_limit (refused at max_connections), idle_closed (closed after idle_timeout; also counted as ok when it connected).", []string{"tunnel", "result"}),
 		ConfigReloads:      r.NewCounter("pquantproxy_config_reloads_total", "Configuration reloads by result.", []string{"result"}),
 		PolicyMode:         r.NewGauge("pquantproxy_policy_mode", "1 for the mode each policy rule is in.", []string{"rule", "mode"}),
 		BuildInfo:          r.NewGauge("pquantproxy_build_info", "Always 1; labels describe the build.", []string{"version", "commit", "go", "fips"}),

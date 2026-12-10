@@ -150,7 +150,7 @@ func Run(ctx context.Context, opts Options) error {
 	s.mu.Unlock()
 	var tunnelServes []func(context.Context)
 	for _, t := range cfg.Tunnels {
-		ln, serve, err := tunnel.Listen(t, s.log)
+		ln, serve, err := tunnel.Listen(t, s.log, func(name, result string) { s.m.TunnelConnections.Inc(name, result) })
 		if err != nil {
 			s.closeAll(rt)
 			return err
@@ -435,6 +435,7 @@ func (s *Server) hooks() proxy.Hooks {
 		OnCountersign: func(route, kind, result string) {
 			s.m.Countersign.Inc(route, kind, result)
 		},
+		OnUpstreamError: func(route string) { s.m.UpstreamErrors.Inc(route) },
 	}
 }
 

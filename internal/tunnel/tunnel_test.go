@@ -6,13 +6,13 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"expvar"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,13 +55,13 @@ func TestTunnelPair(t *testing.T) {
 	defer cancel()
 
 	in, serveIn, err := Listen(config.Tunnel{Name: "in", Mode: "in", Listen: "127.0.0.1:0", Upstream: lineServer(t),
-		Cert: filepath.Join(dir, "cert.pem"), Key: filepath.Join(dir, "key.pem"), TLSPolicy: "pq-only"}, log)
+		Cert: filepath.Join(dir, "cert.pem"), Key: filepath.Join(dir, "key.pem"), TLSPolicy: "pq-only"}, log, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	go serveIn(ctx)
 	out, serveOut, err := Listen(config.Tunnel{Name: "out", Mode: "out", Listen: "127.0.0.1:0", Upstream: in.Addr().String(),
-		CA: filepath.Join(dir, "cert.pem"), ServerName: "ldap.test", TLSPolicy: "pq-only"}, log)
+		CA: filepath.Join(dir, "cert.pem"), ServerName: "ldap.test", TLSPolicy: "pq-only"}, log, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +90,9 @@ func TestTunnelPair(t *testing.T) {
 }
 
 // openTunnel starts a plain ("out") tunnel in front of upstream.
-func openTunnel(t *testing.T, tun config.Tunnel) string {
+func openTunnel(t *testing.T, tun config.Tunnel) (string, *results) {
 	t.Helper()
+	counts := &results{n: map[string]int{}}
 	tun.Mode, tun.Listen = "out", "127.0.0.1:0"
 	dir := t.TempDir()
 	if err := selfsigned.Write(dir, []string{"127.0.0.1"}); err != nil {
@@ -99,12 +100,12 @@ func openTunnel(t *testing.T, tun config.Tunnel) string {
 	}
 	// The far end is a TLS tunnel, so the pair behaves like a real one.
 	in, serveIn, err := Listen(config.Tunnel{Name: tun.Name + "-in", Mode: "in", Listen: "127.0.0.1:0", Upstream: tun.Upstream,
-		Cert: filepath.Join(dir, "cert.pem"), Key: filepath.Join(dir, "key.pem"), TLSPolicy: "pq-only"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		Cert: filepath.Join(dir, "cert.pem"), Key: filepath.Join(dir, "key.pem"), TLSPolicy: "pq-only"}, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tun.Upstream, tun.CA, tun.ServerName, tun.TLSPolicy = in.Addr().String(), filepath.Join(dir, "cert.pem"), "127.0.0.1", "pq-only"
-	out, serveOut, err := Listen(tun, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	out, serveOut, err := Listen(tun, slog.New(slog.NewTextHandler(io.Discard, nil)), counts.add)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func openTunnel(t *testing.T, tun config.Tunnel) string {
 	t.Cleanup(cancel)
 	go serveIn(ctx)
 	go serveOut(ctx)
-	return out.Addr().String()
+	return out.Addr().String(), counts
 }
 
 func echoLine(t *testing.T, c net.Conn, s string) error {
@@ -134,7 +135,7 @@ func echoLine(t *testing.T, c net.Conn, s string) error {
 // A tunnel holds at most max_connections; the next one is closed at once,
 // and a slot frees when a connection ends.
 func TestTunnelMaxConnections(t *testing.T) {
-	addr := openTunnel(t, config.Tunnel{Name: "cap", Upstream: lineServer(t), MaxConnections: 2})
+	addr, counts := openTunnel(t, config.Tunnel{Name: "cap", Upstream: lineServer(t), MaxConnections: 2})
 	dial := func() net.Conn {
 		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 		if err != nil {
@@ -143,7 +144,6 @@ func TestTunnelMaxConnections(t *testing.T) {
 		t.Cleanup(func() { _ = c.Close() })
 		return c
 	}
-	refused := counter("cap/over_limit")
 	a, b := dial(), dial()
 	for _, c := range []net.Conn{a, b} {
 		if err := echoLine(t, c, "cn=alice"); err != nil {
@@ -153,8 +153,8 @@ func TestTunnelMaxConnections(t *testing.T) {
 	if err := echoLine(t, dial(), "cn=mallory"); err == nil {
 		t.Fatal("a third connection was served with max_connections: 2")
 	}
-	if got := counter("cap/over_limit"); got != refused+1 {
-		t.Fatalf("over_limit counter went from %d to %d", refused, got)
+	if got := counts.get(ResultOverLimit); got != 1 {
+		t.Fatalf("over_limit was reported %d times, want 1", got)
 	}
 	// The two that were open still work, and closing one frees a slot.
 	if err := echoLine(t, a, "cn=bob"); err != nil {
@@ -176,8 +176,7 @@ func TestTunnelMaxConnections(t *testing.T) {
 // A connection with no bytes in either direction for idle_timeout is
 // closed; one that keeps talking stays open past it.
 func TestTunnelIdleTimeout(t *testing.T) {
-	addr := openTunnel(t, config.Tunnel{Name: "idle", Upstream: lineServer(t), IdleTimeout: config.Duration(400 * time.Millisecond)})
-	closed := counter("idle/idle_closed")
+	addr, counts := openTunnel(t, config.Tunnel{Name: "idle", Upstream: lineServer(t), IdleTimeout: config.Duration(400 * time.Millisecond)})
 	busy, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -203,24 +202,33 @@ func TestTunnelIdleTimeout(t *testing.T) {
 	if _, err := quiet.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Fatalf("the idle connection is still open: %v", err)
 	}
-	waitCounter(t, "idle/idle_closed", closed+1)
+	counts.wait(t, ResultIdleClosed, 1)
 }
 
-// counter reads one tunnel counter; they are process-wide, so tests compare
-// before and after.
-func counter(name string) int64 {
-	if v, ok := mConns.Get(name).(*expvar.Int); ok {
-		return v.Value()
-	}
-	return 0
+// results records what one tunnel reported through onConn.
+type results struct {
+	mu sync.Mutex
+	n  map[string]int
 }
 
-func waitCounter(t *testing.T, name string, atLeast int64) {
+func (r *results) add(_, result string) {
+	r.mu.Lock()
+	r.n[result]++
+	r.mu.Unlock()
+}
+
+func (r *results) get(result string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.n[result]
+}
+
+func (r *results) wait(t *testing.T, result string, atLeast int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for counter(name) < atLeast {
+	for r.get(result) < atLeast {
 		if time.Now().After(deadline) {
-			t.Fatalf("%s = %d, want at least %d", name, counter(name), atLeast)
+			t.Fatalf("%s reported %d times, want at least %d", result, r.get(result), atLeast)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
