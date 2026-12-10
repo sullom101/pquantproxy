@@ -196,6 +196,7 @@ D: denial of service, E: elevation of privilege.
 | E: attacker who stole a signing key blocks a guard from the key set URL, so the guard keeps trusting that key after it was removed | Not prevented: a guard keeps its last good key set, even expired, so logins work while the edge is unreachable. Expiry raises a log warning, `pquantproxy_keyset_expires_in_seconds` and the `PquantproxyKeysetExpiring` alert; the [compromised key steps](/docs/keys/rotation/#if-a-signing-key-is-compromised) cover the response | `TestFailureKeysetFetchFails` (keeps the last set) |
 | D: native IdP JWKS down | Stale cache and disk cache | `TestStaleAndDiskCache`, `TestFailureNativeJWKSFails` |
 | S: native JWKS fetched over plain HTTP | HTTPS required | `TestHTTPSRequired` |
+| T: key set or native JWKS fetched over TLS 1.2 | TLS 1.3 only. `native.allow_tls12` opts one IdP out, and `pquantproxy check` reports it. The connection is classical TLS either way: the key set is also signed by the root, the JWKS is not | `TestKeysetFetchNeedsTLS13`, `TestJWKSFetchNeedsTLS13` |
 | T: wrong key behind a `kid` | `kid` derived from the public key and rechecked | `TestKIDStable`, `TestCheckRejectsMismatchedKID` |
 | E: rotation leaves a gap | Staged rotation (`next`, `active`, `retired`) | `TestStagedRotation`, `TestKeysetRotation` (integration) |
 | I: KMS or Vault credentials misused | Provider access control; startup refuses wrong key types | `TestStartupRefusals`, `TestKVRefusals`, `TestTransitRefusals` |
@@ -214,6 +215,8 @@ D: denial of service, E: elevation of privilege.
 | T: typo silently disables a check | Unknown fields are errors with a suggestion | `TestUnknownFieldSuggestion`, `TestErrorGolden` |
 | T: bad config pushed at runtime | Reload keeps the old config on failure | `TestReloadFailureKeepsOldConfig`, `TestFailureBadConfig` |
 | R: policy changed without trace | Policy changes written to the decision log | `TestPolicyChangeLines`, `TestReloadSuccessAndPolicyChange` |
+| I: anyone who can reach the admin port reads routes, key set state, traffic counts and metrics | With `admin_token_file`, `/status`, `/coverage` and `/metrics` need the token; `/healthz`, `/readyz` and `/keyset` stay open. Without it the port is open: the default address is loopback, and startup and `pquantproxy check` warn when it is not | `TestAdminToken`, `TestFetchSendsAdminToken` |
+| D: one client fills a tunnel with connections, or holds them open and silent | `max_connections` (default 1024) refuses the rest before the TLS handshake; `idle_timeout` (default 1h) closes a connection with no bytes in either direction | `TestTunnelMaxConnections`, `TestTunnelIdleTimeout` |
 | E: gateway set to fail open in front of an enforced guard | `pquantproxy check`, the Helm chart and `init` set fail-closed whenever any route enforces | `TestEnforcesAndFailOpenSafe`, `TestCheckExplainsGatewayFailureMode` |
 
 ## Assumptions

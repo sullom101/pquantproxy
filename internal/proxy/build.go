@@ -526,7 +526,7 @@ func loadNative(c *config.Config, log *slog.Logger, skew time.Duration, onFetch 
 		if n == nil {
 			continue
 		}
-		ni := native.IDP{Name: d.Name, Issuers: d.Issuers, JWKSURL: n.JWKSURL, Audiences: n.Audiences, CA: n.CA, CacheDir: n.CacheDir}
+		ni := native.IDP{Name: d.Name, Issuers: d.Issuers, JWKSURL: n.JWKSURL, Audiences: n.Audiences, CA: n.CA, CacheDir: n.CacheDir, AllowTLS12: n.AllowTLS12}
 		for _, a := range n.Algorithms {
 			ni.Algorithms = append(ni.Algorithms, keys.Algorithm(a))
 		}

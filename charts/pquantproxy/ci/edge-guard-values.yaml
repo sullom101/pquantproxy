@@ -24,3 +24,4 @@ policy:
 policies:
   - {name: echo-api, namespace: e2e, selector: {app: echo-api}}
 istio: {enabled: true}
+admin: {tokenSecret: {name: pquantproxy-admin-token, key: admin.token}}

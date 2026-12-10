@@ -70,6 +70,7 @@ data:
     version: 2
     profile: default
     admin: 0.0.0.0:9090
+    admin_token_file: /etc/pquantproxy/admin/admin.token
     drain_delay: 5s
     reload_interval: 10s
     authz:
@@ -88,6 +89,7 @@ data:
     version: 2
     profile: default
     admin: 0.0.0.0:9090
+    admin_token_file: /etc/pquantproxy/admin/admin.token
     listen: 0.0.0.0:8443
     drain_delay: 5s
     reload_interval: 10s
@@ -467,7 +469,7 @@ spec:
         app.kubernetes.io/instance: pquantproxy
         app.kubernetes.io/component: edge
       annotations:
-        checksum/config-shape: aa9818492f03fbf6cb8304ddf96fc1646aca887e6915e6b0b5ddbaf524cbc7fc
+        checksum/config-shape: abf896e2beb5173355fad274dfad62545b10e1140bebc3c8c76d11d2d35866e6
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false
@@ -559,6 +561,7 @@ spec:
             - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
             - {name: tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
             - {name: run, mountPath: /var/run/pquantproxy}
+            - {name: admin-token, mountPath: /etc/pquantproxy/admin, readOnly: true}
       volumes:
         - name: config
           configMap: {name: pquantproxy-config}
@@ -566,6 +569,8 @@ spec:
           secret: {secretName: pquantproxy-e2e-tls}
         - name: run
           emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: admin-token
+          secret: {secretName: pquantproxy-admin-token}
         - name: root
           secret: {secretName: pquantproxy-e2e-root}
         - name: secret-keys
@@ -599,7 +604,7 @@ spec:
         # Restart only when the shape of the config changes. Mode changes
         # (monitor, enforce, off) are picked up by hot reload of the
         # ConfigMap volume, without a restart.
-        checksum/config-shape: aa9818492f03fbf6cb8304ddf96fc1646aca887e6915e6b0b5ddbaf524cbc7fc
+        checksum/config-shape: abf896e2beb5173355fad274dfad62545b10e1140bebc3c8c76d11d2d35866e6
     spec:
       serviceAccountName: pquantproxy
       automountServiceAccountToken: false
@@ -662,12 +667,15 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
             - {name: cache, mountPath: /var/lib/pquantproxy}
+            - {name: admin-token, mountPath: /etc/pquantproxy/admin, readOnly: true}
             - {name: trust, mountPath: /etc/pquantproxy/trust, readOnly: true}
       volumes:
         - name: config
           configMap: {name: pquantproxy-config}
         - name: cache
           emptyDir: {sizeLimit: 64Mi}
+        - name: admin-token
+          secret: {secretName: pquantproxy-admin-token}
         - name: trust
           secret: {secretName: pquantproxy-e2e-trust}
 ---

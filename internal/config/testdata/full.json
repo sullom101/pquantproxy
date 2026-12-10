@@ -2,6 +2,7 @@
   "version": 2,
   "profile": "default",
   "admin": "127.0.0.1:9090",
+  "admin_token_file": "admin.token",
   "drain_delay": "5s",
   "reload_interval": "30s",
   "clock_skew": "60s",
@@ -13,7 +14,7 @@
   "idps": [
     {"name": "okta-staff", "issuers": ["https://corp.okta.com/oauth2/default"], "saml_entity_ids": [],
      "countersigned_by": {"keyset_url": "https://edge-okta.internal/.well-known/pquantproxy/keyset", "roots": ["trust/okta-root.pub"]},
-     "native": {"jwks_url": "", "audiences": ["api://billing"], "algorithms": ["ML-DSA-65", "ML-DSA-87"]}},
+     "native": {"jwks_url": "", "audiences": ["api://billing"], "algorithms": ["ML-DSA-65", "ML-DSA-87"], "allow_tls12": false}},
     {"name": "partner-saml", "saml_entity_ids": ["https://idp.partner.example/saml"], "countersigned_by": {"keys_dir": "trust/partner-keys"}}
   ],
   "policy": {
@@ -32,5 +33,5 @@
      "upstream_tls_policy": "pq-preferred", "health_interval": "5s", "response_timeout": "30s", "preserve_host": true}
   ],
   "decision_log": {"path": "stdout", "max_size": "100MiB", "max_files": 10, "sample_allowed": 1.0, "subject_hmac_key_file": ""},
-  "tunnels": [{"name": "ldap", "mode": "in", "listen": ":1636", "upstream": "127.0.0.1:389", "cert": "tls/cert.pem", "key": "tls/key.pem"}]
+  "tunnels": [{"name": "ldap", "mode": "in", "listen": ":1636", "upstream": "127.0.0.1:389", "cert": "tls/cert.pem", "key": "tls/key.pem", "max_connections": 1024, "idle_timeout": "1h"}]
 }

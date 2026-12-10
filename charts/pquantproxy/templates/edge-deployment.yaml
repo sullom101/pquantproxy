@@ -91,6 +91,9 @@ spec:
             - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
             - {name: tls, mountPath: /etc/pquantproxy/tls, readOnly: true}
             - {name: run, mountPath: /var/run/pquantproxy}
+            {{- if .Values.admin.tokenSecret.name }}
+            - {name: admin-token, mountPath: /etc/pquantproxy/admin, readOnly: true}
+            {{- end }}
             {{- if not $onlineRoot }}
             - {name: root, mountPath: /etc/pquantproxy/root, readOnly: true}
             {{- end }}
@@ -104,6 +107,10 @@ spec:
           secret: {secretName: {{ required "edge.tls.secretName is required with edge.enabled" .Values.edge.tls.secretName }}}
         - name: run
           emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        {{- if .Values.admin.tokenSecret.name }}
+        - name: admin-token
+          secret: {secretName: {{ .Values.admin.tokenSecret.name }}}
+        {{- end }}
         - name: root
           {{- if .Values.keyset.signedSecretName }}
           secret: {secretName: {{ .Values.keyset.signedSecretName }}}

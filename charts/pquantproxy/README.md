@@ -49,6 +49,8 @@ rendered from these values, pass it with `--set-file config=pquantproxy.yaml`.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| admin.tokenSecret.key | string | `"token"` | Key in that Secret. |
+| admin.tokenSecret.name | string | `""` | Secret holding a token (32 characters or more) that /status, /coverage and /metrics on the admin port then require. Health probes stay open. The ServiceMonitor sends it. Empty: the admin port has no token, so limit who can reach it (networkPolicy.enabled). |
 | config | string | `""` | A complete pquantproxy config for the guards, used instead of the one this chart renders from the values below. Use with: --set-file config=pquantproxy.yaml |
 | decisionLog.persistence | bool | `false` | Keep decision logs on a volume per guard (the guards then run as a StatefulSet). Off: logs go to stdout. |
 | decisionLog.size | string | `"5Gi"` | Volume size per guard. |

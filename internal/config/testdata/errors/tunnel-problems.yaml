@@ -3,3 +3,4 @@ tunnels:
   - {name: t, mode: in, listen: ":1"}
   - {name: t, mode: sideways, listen: "nope", upstream: "nohost", tls_policy: none}
   - {mode: in, listen: ":2", upstream: "h:3", cert: c.pem}
+  - {name: limits, mode: out, listen: ":4", upstream: "h:5", max_connections: -1, idle_timeout: 10ms}

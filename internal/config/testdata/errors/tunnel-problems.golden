@@ -1,4 +1,4 @@
-config has 8 problems:
+config has 10 problems:
   - tunnels[0]: tunnel "t" needs listen and upstream
     Fix: set listen (where clients connect) and upstream (host:port to forward to)
   - tunnels[0]: tunnel "t" in mode in accepts TLS, so it needs cert and key
@@ -15,3 +15,7 @@ config has 8 problems:
     Fix: set it to pq-only, cnsa2 or pq-preferred
   - tunnels[2]: tunnel "tunnel-3" in mode in accepts TLS, so it needs cert and key
     Fix: set cert and key
+  - tunnels[3].max_connections: -1 is negative
+    Fix: set a positive number, or remove it for the default of 1024
+  - tunnels[3].idle_timeout: 10ms is shorter than 1s
+    Fix: set idle_timeout: 1h

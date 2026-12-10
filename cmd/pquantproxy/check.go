@@ -227,6 +227,16 @@ func check(o checkOptions) *checkResult {
 			}
 		}
 	}
+	if cfg.AdminEnabled() && cfg.AdminTokenFile == "" && !isLoopback(cfg.Admin) {
+		add("open-admin", fmt.Sprintf("The admin server %s can be reached from other machines and has no token, so anyone who connects can read /status, /coverage and /metrics.", cfg.Admin),
+			"Set admin_token_file (Helm: admin.tokenSecret), or set admin: 127.0.0.1:9090.")
+	}
+	for _, d := range cfg.IDPs {
+		if d.Native != nil && d.Native.AllowTLS12 {
+			add("native-tls12", fmt.Sprintf("IdP %s allows TLS 1.2 when its signing keys are fetched. Those keys are trusted because of that connection.", d.Name),
+				"Remove native.allow_tls12 once the IdP serves TLS 1.3.")
+		}
+	}
 	checkHeaderLimit(cfg, o, add)
 	checkCNSA2(cfg, add)
 	checkDecisionLog(cfg, add)

@@ -24,6 +24,10 @@ var (
 	DefaultTrustedProxies = []string{"127.0.0.1/32", "::1/128"}
 )
 
+// DefaultTunnelMaxConnections is how many connections a tunnel holds open
+// unless max_connections says otherwise.
+const DefaultTunnelMaxConnections = 1024
+
 // DefaultAlgorithm is the signing algorithm of a profile.
 func DefaultAlgorithm(profile string) string {
 	if profile == ProfileCNSA2 {
@@ -138,6 +142,10 @@ func (c *Config) applyDefaults() {
 			pol = c.TLS.Policy
 		}
 		setStr(&t.TLSPolicy, pol)
+		if t.MaxConnections == 0 {
+			t.MaxConnections = DefaultTunnelMaxConnections
+		}
+		setDur(&t.IdleTimeout, time.Hour)
 	}
 }
 

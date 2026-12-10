@@ -534,6 +534,12 @@ func (c *Config) validateTunnels(v *validator) {
 		default:
 			v.add(f+".mode", fmt.Sprintf("%q is not a tunnel mode", t.Mode), "set mode to in (accept post-quantum TLS) or out (send over post-quantum TLS)")
 		}
+		if t.MaxConnections < 0 {
+			v.add(f+".max_connections", fmt.Sprintf("%d is negative", t.MaxConnections), "set a positive number, or remove it for the default of 1024")
+		}
+		if d := time.Duration(t.IdleTimeout); d < time.Second {
+			v.add(f+".idle_timeout", fmt.Sprintf("%s is shorter than 1s", d), "set idle_timeout: 1h")
+		}
 		if !slices.Contains(tlsPolicies, t.TLSPolicy) {
 			v.add(f+".tls_policy", fmt.Sprintf("%q is not a TLS policy", t.TLSPolicy), fmt.Sprintf("set it to %s", oneOf(tlsPolicies)))
 		} else if c.Profile == ProfileCNSA2 && t.TLSPolicy != "cnsa2" {
