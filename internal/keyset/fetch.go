@@ -323,7 +323,9 @@ func isLoopback(h string) bool {
 }
 
 func newClient(caFile string) (*http.Client, error) {
-	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+	// The edge that serves the key set is pquantproxy, which only speaks
+	// TLS 1.3, so nothing older is accepted here.
+	tc := &tls.Config{MinVersion: tls.VersionTLS13}
 	if caFile != "" {
 		pem, err := os.ReadFile(filepath.Clean(caFile))
 		if err != nil {

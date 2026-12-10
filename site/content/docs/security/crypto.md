@@ -142,7 +142,9 @@ Values larger than 64 KiB are not countersigned.
 ## Native ML-DSA tokens (RFC 9964)
 
 An IdP that signs tokens with ML-DSA itself needs no edge. The guard
-fetches the IdP's JWKS over HTTPS (found through OIDC discovery), reads
+fetches the IdP's JWKS over HTTPS with TLS 1.3 (found through OIDC
+discovery; `native.allow_tls12: true` accepts TLS 1.2 from an IdP that
+cannot do better), reads
 `AKP` keys with `alg` `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, and verifies
 the JWS with an empty context. It also checks `iss`, `aud` (if
 configured), `exp` and `nbf`.

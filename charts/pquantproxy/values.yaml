@@ -210,6 +210,16 @@ decisionLog:
   # -- Storage class. Empty: the cluster default.
   storageClass: ""
 
+admin:
+  tokenSecret:
+    # -- Secret holding a token (32 characters or more) that /status,
+    # /coverage and /metrics on the admin port then require. Health probes
+    # stay open. The ServiceMonitor sends it. Empty: the admin port has no
+    # token, so limit who can reach it (networkPolicy.enabled).
+    name: ""
+    # -- Key in that Secret.
+    key: token
+
 monitoring:
   # -- ServiceMonitor for the Prometheus Operator.
   serviceMonitor: false

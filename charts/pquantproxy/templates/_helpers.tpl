@@ -60,6 +60,9 @@ app.kubernetes.io/component: {{ .component }}
 version: 2
 profile: {{ .Values.profile }}
 admin: 0.0.0.0:9090
+{{- if .Values.admin.tokenSecret.name }}
+admin_token_file: /etc/pquantproxy/admin/{{ .Values.admin.tokenSecret.key }}
+{{- end }}
 drain_delay: 5s
 reload_interval: 10s
 {{- if eq $front "inline" }}
@@ -127,6 +130,9 @@ signer.type aws-kms, vault-transit or vault-kv before you rely on enforce.
 version: 2
 profile: {{ $r.Values.profile }}
 admin: {{ .admin }}
+{{- if and $r.Values.admin.tokenSecret.name (hasPrefix "0.0.0.0" .admin) }}
+admin_token_file: /etc/pquantproxy/admin/{{ $r.Values.admin.tokenSecret.key }}
+{{- end }}
 listen: {{ .listen }}
 drain_delay: 5s
 reload_interval: 10s

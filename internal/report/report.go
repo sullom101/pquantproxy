@@ -34,6 +34,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/sullom101/pquantproxy/internal/config"
+	"github.com/sullom101/pquantproxy/internal/coverage"
 	"github.com/sullom101/pquantproxy/internal/decision"
 	"github.com/sullom101/pquantproxy/internal/keyset"
 	"github.com/sullom101/pquantproxy/internal/policy"
@@ -77,11 +78,17 @@ func FetchStatus(ctx context.Context, admin string, client *http.Client) (EdgeSt
 	if err != nil {
 		return EdgeStatus{}, err
 	}
+	if tok := os.Getenv(coverage.AdminTokenEnv); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return EdgeStatus{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return EdgeStatus{}, fmt.Errorf("%s/status needs the admin token: put the contents of the proxy's admin_token_file in the environment variable %s", u, coverage.AdminTokenEnv)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return EdgeStatus{}, fmt.Errorf("%s/status answered %s", u, resp.Status)
 	}

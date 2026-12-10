@@ -33,3 +33,4 @@ decisionLog: {persistence: true, size: 2Gi}
 monitoring: {serviceMonitor: true, prometheusRule: true, grafanaDashboard: true}
 serviceAccount:
   annotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::111122223333:role/pquantproxy"}
+admin: {tokenSecret: {name: pquantproxy-admin-token}}

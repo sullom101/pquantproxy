@@ -71,6 +71,9 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/pquantproxy/config, readOnly: true}
             - {name: cache, mountPath: /var/lib/pquantproxy}
+            {{- if .Values.admin.tokenSecret.name }}
+            - {name: admin-token, mountPath: /etc/pquantproxy/admin, readOnly: true}
+            {{- end }}
             {{- if .Values.trust.secretName }}
             - {name: trust, mountPath: /etc/pquantproxy/trust, readOnly: true}
             {{- end }}
@@ -85,6 +88,10 @@ spec:
           configMap: {name: {{ include "pquantproxy.fullname" . }}-config}
         - name: cache
           emptyDir: {sizeLimit: 64Mi}
+        {{- if .Values.admin.tokenSecret.name }}
+        - name: admin-token
+          secret: {secretName: {{ .Values.admin.tokenSecret.name }}}
+        {{- end }}
         {{- if .Values.trust.secretName }}
         - name: trust
           secret: {secretName: {{ .Values.trust.secretName }}}

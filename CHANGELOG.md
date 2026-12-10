@@ -32,6 +32,29 @@ minor release may break things; this file says what.
   countersigns a form on any IdP page, including one that only echoes a
   request parameter. The default is unchanged (any path); set it.
 
+- **The admin port can require a token.** With `admin_token_file` set,
+  `/status`, `/coverage` and `/metrics` need `Authorization: Bearer
+  <token>`; `/healthz`, `/readyz` and `/keyset` stay open. Without it the
+  port is as open as before, and startup and `pquantproxy check` now warn
+  when it is not on a loopback address. Helm: `admin.tokenSecret`. The
+  commands that read a guard's admin port take the token from
+  `PQUANTPROXY_ADMIN_TOKEN`.
+- **Key sets and native JWKS are fetched over TLS 1.3 only.** TLS 1.2 used
+  to be accepted. **This breaks a guard whose IdP serves its JWKS over
+  TLS 1.2 only**: set `native.allow_tls12: true` for that IdP. A key set
+  URL served by something other than a pquantproxy edge must offer TLS 1.3.
+- **Tunnels limit connections and idle time.** `max_connections` (default
+  1024) and `idle_timeout` (default 1h) are new. **A tunnel connection
+  that is silent for an hour is now closed**; raise `idle_timeout` if your
+  LDAP or RADIUS clients hold quiet connections longer than that.
+
+### Fixed
+
+- **A restart right after the first key fetch could find no cache.** The
+  guard reported ready, and showed native keys as loaded, a moment before
+  it wrote the disk cache. A guard that stopped in between then could not
+  verify without the network. The cache is now written first.
+
 ### Changed
 
 - **Envoy Gateway is tested in CI.** The nightly Kubernetes test now also

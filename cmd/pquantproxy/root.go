@@ -205,7 +205,7 @@ func fetchKeyset(u, caFile string) ([]byte, error) {
 	if err := keyset.CheckURL(u); err != nil {
 		return nil, err
 	}
-	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+	tc := &tls.Config{MinVersion: tls.VersionTLS13}
 	if caFile != "" {
 		pem, err := os.ReadFile(filepath.Clean(caFile))
 		if err != nil {

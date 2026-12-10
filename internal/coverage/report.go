@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -55,6 +56,11 @@ type Client struct {
 	MonitorPass int64  `json:"monitor_pass"`
 }
 
+// AdminTokenEnv names the environment variable the commands that read a
+// proxy's admin server (coverage, check, mode, report) take the admin
+// token from.
+const AdminTokenEnv = "PQUANTPROXY_ADMIN_TOKEN" //nolint:gosec // the name of a variable, not a credential
+
 // Fetch reads /coverage from a guard's admin address (http://host:port).
 func Fetch(ctx context.Context, admin string, client *http.Client) (*Report, error) {
 	if client == nil {
@@ -68,11 +74,17 @@ func Fetch(ctx context.Context, admin string, client *http.Client) (*Report, err
 	if err != nil {
 		return nil, err
 	}
+	if tok := os.Getenv(AdminTokenEnv); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%s/coverage needs the admin token: put the contents of the proxy's admin_token_file in the environment variable %s", u, AdminTokenEnv)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s/coverage answered %s", u, resp.Status)
 	}

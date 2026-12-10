@@ -88,6 +88,7 @@ type IDP struct {
 	Algorithms []keys.Algorithm
 	CA         string // PEM bundle; empty: system roots
 	CacheDir   string // last good JWKS kept here; empty: none
+	AllowTLS12 bool   // accept TLS 1.2 from the IdP; default TLS 1.3 only
 }
 
 // Options configures a Verifier.
@@ -167,7 +168,7 @@ func New(idps []IDP, o Options) (*Verifier, error) {
 			d.algs = append(d.algs, string(a))
 		}
 		if d.client == nil {
-			cl, err := newClient(c.CA)
+			cl, err := newClient(c.CA, c.AllowTLS12)
 			if err != nil {
 				return nil, fmt.Errorf("IdP %q native.ca: %w", c.Name, err)
 			}
@@ -188,8 +189,14 @@ func New(idps []IDP, o Options) (*Verifier, error) {
 	return v, nil
 }
 
-func newClient(caFile string) (*http.Client, error) {
-	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+// newClient fetches over TLS 1.3 only, unless the IdP entry allows 1.2.
+// The JWKS is trusted because of this connection (nothing else signs it),
+// so the floor matters more here than for the signed key set.
+func newClient(caFile string, allowTLS12 bool) (*http.Client, error) {
+	tc := &tls.Config{MinVersion: tls.VersionTLS13}
+	if allowTLS12 {
+		tc.MinVersion = tls.VersionTLS12
+	}
 	if caFile != "" {
 		pem, err := os.ReadFile(filepath.Clean(caFile))
 		if err != nil {
