@@ -1,6 +1,10 @@
 name: ci
+# A pull request commit is tested once, by pull_request. Testing it again
+# on push doubled the macOS jobs, and GitHub cancelled the second one when
+# it had no macOS runner free.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
