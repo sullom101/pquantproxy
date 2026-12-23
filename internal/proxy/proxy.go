@@ -20,7 +20,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"expvar"
 	"fmt"
 	"io"
 	"log/slog"
@@ -54,11 +53,6 @@ const (
 
 const maxInspectBody = 1 << 20 // largest body the proxy will parse
 
-var (
-	mHandshakes   = expvar.NewMap("pq_tls_handshakes_by_group")
-	mUpstreamErrs = expvar.NewInt("pq_upstream_errors")
-)
-
 func stripSpoofable(h http.Header) {
 	h.Del(HeaderVerifiedKID)
 	h.Del(HeaderTLSGroup)
@@ -69,7 +63,6 @@ func noteTLS(r *http.Request, log *slog.Logger) string {
 		return "plaintext"
 	}
 	g := pqtls.GroupName(r.TLS.CurveID)
-	mHandshakes.Add(g, 1)
 	if !pqtls.IsPostQuantum(r.TLS.CurveID) {
 		log.Warn("classical key exchange accepted (pq-preferred policy)", "group", g, "remote", r.RemoteAddr)
 	}
@@ -92,7 +85,6 @@ func newReverseProxy(backend http.RoundTripper, preserveHost, forwardedHeaders b
 		},
 		Transport: backend,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			mUpstreamErrs.Add(1)
 			log.Error("upstream request failed", "path", r.URL.Path, "err", err)
 			http.Error(w, "the protected service did not respond", http.StatusBadGateway)
 		},
@@ -580,32 +572,56 @@ func NewEgress(c EgressConfig) http.Handler {
 		cs      string
 		renewAt time.Time
 	}
+	// call is one signature being made; requests with the same token wait
+	// for it instead of signing again.
+	type call struct {
+		done chan struct{}
+		cs   string
+		err  error
+	}
 	var (
-		mu    sync.Mutex
-		cache = map[[32]byte]entry{}
+		mu       sync.Mutex // guards cache and inflight; never held while signing
+		cache    = map[[32]byte]entry{}
+		inflight = map[[32]byte]*call{}
 	)
 	sign := func(tok string) (string, error) {
 		k := sha256.Sum256([]byte(tok))
 		now := c.Now()
 		mu.Lock()
-		defer mu.Unlock()
 		if e, ok := cache[k]; ok && now.Before(e.renewAt) {
+			mu.Unlock()
 			return e.cs, nil
 		}
+		if cl, ok := inflight[k]; ok {
+			mu.Unlock()
+			<-cl.done
+			return cl.cs, cl.err
+		}
+		cl := &call{done: make(chan struct{}), err: errors.New("signing did not finish")}
+		inflight[k] = cl
+		mu.Unlock()
+		// Signing runs outside the lock: a slow key (a KMS call can take
+		// up to keys.SignTimeout) delays only requests with this token.
+		defer func() {
+			mu.Lock()
+			delete(inflight, k)
+			if cl.err == nil {
+				if len(cache) > 4096 {
+					clear(cache)
+				}
+				// Reuse until 80% of the lifetime, so a guard never sees
+				// one that is about to expire.
+				cache[k] = entry{cl.cs, now.Add(c.TTL * 4 / 5)}
+			}
+			mu.Unlock()
+			close(cl.done)
+		}()
 		cs, err := signWith(brk, []byte(tok), countersign.Claims{
 			Use: countersign.UseSCIM, IDP: c.IDP, Iss: c.Iss, IAT: now.Unix(), Exp: now.Add(c.TTL).Unix(),
 		})
 		count(c.Route, countersign.UseSCIM, resultOf(err))
-		if err != nil {
-			return "", err
-		}
-		if len(cache) > 4096 {
-			clear(cache)
-		}
-		// Reuse until 80% of the lifetime, so a guard never sees one
-		// that is about to expire.
-		cache[k] = entry{cs, now.Add(c.TTL * 4 / 5)}
-		return cs, nil
+		cl.cs, cl.err = cs, err
+		return cs, err
 	}
 	rp := newReverseProxy(c.Backend, false, false, c.Log)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

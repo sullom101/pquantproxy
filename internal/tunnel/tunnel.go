@@ -13,7 +13,6 @@ package tunnel
 import (
 	"context"
 	"crypto/tls"
-	"expvar"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,12 +25,25 @@ import (
 	"github.com/sullom101/pquantproxy/internal/pqtls"
 )
 
-var mConns = expvar.NewMap("pq_tunnel_connections")
+// Results reported to the onConn function of Listen.
+const (
+	ResultOK              = "ok"               // connected through to the upstream
+	ResultHandshakeFailed = "handshake_failed" // the client's TLS handshake failed
+	ResultUpstreamFailed  = "upstream_failed"  // the upstream could not be reached
+	ResultOverLimit       = "over_limit"       // refused: the tunnel is at max_connections
+	ResultIdleClosed      = "idle_closed"      // closed after idle_timeout (it was also counted as ok)
+)
 
 // Listen opens the tunnel's listener and returns a function that serves it
 // until ctx is cancelled. Opening first means a port clash is reported at
-// startup, not later.
-func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Context), error) {
+// startup, not later. onConn (optional) is called with the tunnel name and
+// a Result constant for each connection, for metrics.
+func Listen(t config.Tunnel, log *slog.Logger, onConn func(tunnel, result string)) (net.Listener, func(context.Context), error) {
+	count := func(result string) {
+		if onConn != nil {
+			onConn(t.Name, result)
+		}
+	}
 	pol, err := pqtls.ParsePolicy(t.TLSPolicy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("tunnel %q: %w", t.Name, err)
@@ -99,7 +111,7 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 				// Full: refuse before the TLS handshake, so a flood of
 				// connections costs almost nothing. Count it first, so the
 				// counter never lags behind what the client saw.
-				mConns.Add(t.Name+"/over_limit", 1)
+				count(ResultOverLimit)
 				_ = c.Close()
 				if now, last := time.Now().Unix(), lastFullLog.Load(); now-last >= 10 && lastFullLog.CompareAndSwap(last, now) {
 					log.Warn("connection refused: the tunnel is at max_connections", "max_connections", maxConns, "remote", c.RemoteAddr().String())
@@ -114,21 +126,21 @@ func Listen(t config.Tunnel, log *slog.Logger) (net.Listener, func(context.Conte
 					err := tc.HandshakeContext(hctx)
 					cancel()
 					if err != nil {
-						mConns.Add(t.Name+"/handshake_failed", 1)
+						count(ResultHandshakeFailed)
 						log.Warn("handshake refused", "remote", c.RemoteAddr().String(), "err", err)
 						return
 					}
 				}
 				up, err := dial(ctx)
 				if err != nil {
-					mConns.Add(t.Name+"/upstream_failed", 1)
+					count(ResultUpstreamFailed)
 					log.Error("could not reach upstream", "upstream", t.Upstream, "err", err)
 					return
 				}
 				defer func() { _ = up.Close() }()
-				mConns.Add(t.Name+"/ok", 1)
+				count(ResultOK)
 				if pipe(c, up, idle) {
-					mConns.Add(t.Name+"/idle_closed", 1)
+					count(ResultIdleClosed)
 				}
 			}()
 		}

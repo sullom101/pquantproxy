@@ -560,3 +560,37 @@ func TestAdminToken(t *testing.T) {
 		t.Error("an admin_token_file change was accepted on reload")
 	}
 }
+
+// Upstream failures and tunnel connections are counted in /metrics, the one
+// place operators look. (They used to be expvar counters that no endpoint
+// served.)
+func TestMetricsCountUpstreamAndTunnelFailures(t *testing.T) {
+	f := newFixture(t)
+	f.start(t)
+	addrs := f.srv.Load().Addrs()
+	// The route's only upstream is a closed port: the request is let
+	// through (monitor mode) and then fails.
+	c := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}}} //nolint:gosec // test against a self-signed certificate
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", "https://"+addrs["inline"]+"/", nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", resp.StatusCode)
+	}
+	if got := f.m.UpstreamErrors.Value("app"); got != 1 {
+		t.Fatalf("pquantproxy_upstream_errors_total{route=app} = %v, want 1", got)
+	}
+	// The tunnel's upstream is a closed port too.
+	conn, err := dial(t, addrs["tunnel/0"], time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	waitFor(t, "tunnel metric", func() bool {
+		_, m := f.admin(t, "/metrics")
+		return strings.Contains(m, `pquantproxy_tunnel_connections_total{tunnel="`) && strings.Contains(m, `result="upstream_failed"} 1`)
+	})
+}

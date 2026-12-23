@@ -33,6 +33,8 @@ pquantproxy_policy_mode{rule="enforce-staff",mode="enforce"} 1
 # TYPE pquantproxy_sign_seconds histogram
 # HELP pquantproxy_tls_handshakes_total Completed TLS handshakes by key exchange group.
 # TYPE pquantproxy_tls_handshakes_total counter
+# HELP pquantproxy_tunnel_connections_total Tunnel connections by result: ok (connected through), handshake_failed, upstream_failed, over_limit (refused at max_connections), idle_closed (closed after idle_timeout; also counted as ok when it connected).
+# TYPE pquantproxy_tunnel_connections_total counter
 # HELP pquantproxy_upstream_errors_total Requests that no upstream target could answer.
 # TYPE pquantproxy_upstream_errors_total counter
 # HELP pquantproxy_upstream_up 1 when an upstream target passes health checks.
